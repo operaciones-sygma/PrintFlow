@@ -10,7 +10,8 @@
 import fs from 'node:fs';
 
 const aqui = new URL('.', import.meta.url);
-const base = fs.readFileSync(new URL('contrasena_al_entrar_base.sql', aqui), 'utf8');
+// sin los \r: en una copia con core.autocrlf el archivo llega con CRLF y las anclas de los sabotajes no se encontrarían
+const base = fs.readFileSync(new URL('contrasena_al_entrar_base.sql', aqui), 'utf8').replace(/\r\n/g, '\n');
 
 const SABOTAJES = {
   'sin la huella (quita la marca aunque siga la temporal)': [
