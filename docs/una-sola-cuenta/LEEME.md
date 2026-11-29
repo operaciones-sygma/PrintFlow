@@ -101,14 +101,19 @@ Con el OK de Marcelo de las 19:53 (*«sí, te doy mi OK, sigo tus recomendacione
   - Ahora buscan a cada quien por su usuario: PrintFlow e442ec2 y CobranzaFlow v3.7.1060.
   - La copia de la base de las pruebas de Almacén (`tests/invariantes/esquema.sql`) se regeneró con las 3 funciones nuevas.
   - La base no trae escrito ningún id de cuenta: lo medí sólo leyendo en funciones, RLS, vistas, valores por defecto y cron.
-- 🔥 **Antes de ligar a Karla.** Lo vio el ensayo de su `ligar` dentro de `probar-corregir-precio-base`, que se deshace: caen cp-50 y cp-52.
-  - `public._precio_al_final_quien` mira primero `public.users`. A una cuenta que está en las dos tablas le dice app «printflow», y
-    `corregir_precio_orden` le rechaza los renglones de Conceptos de CobranzaFlow.
-  - A Marcelo ya le pasa desde las 19:57. Mientras tanto esa corrección la hace Karla; si Marcelo la necesita antes, `regresar('marcelo')` con su OK.
-  - También cambian de firma, no de permisos:
+- ✅ **Antes de ligar a Karla: arreglado el 29-nov** en CobranzaFlow v3.7.1061. La base se aplicó a las 11:58 por la API, con el OK de Marcelo
+  («OK aplicar y subir la 1061»), versión `20261129175841`. Lo había visto el ensayo de su `ligar` dentro de `probar-corregir-precio-base`, que se
+  deshace: caían cp-50 y cp-52.
+  - `public._precio_al_final_quien` miraba primero `public.users`. A una cuenta que está en las dos tablas le decía app «printflow», y
+    `corregir_precio_orden` le rechazaba los renglones de Conceptos de CobranzaFlow. A Marcelo le pasó del 27-nov a las 19:57 al 29-nov a las 11:58.
+  - Ahora la base lo saca de lo que le mandan. Los renglones sólo los manda Conceptos de CobranzaFlow, así que, si llegan, cuenta la cuenta de
+    CobranzaFlow de la persona (`_precio_al_final_quien(p_canal)`). Sin renglones, como siempre: primero PrintFlow. La pantalla de PrintFlow no cambia.
+  - Probado con Karla ligada dentro de la prueba y con los cuatro ligados en simulación: 111 de 111. Vuelta atrás:
+    `../cobranzaflow/docs/migrations/v3.7.1061_VUELTA_ATRAS.sql`.
+  - Lo de la base ya no frena el `ligar` de Karla.
+  - Siguen cambiando de firma, no de permisos:
     - `audit_stamp_actor`: lo que Marcelo hace en PrintFlow se firma «marcelo», no «admin (PrintFlow)».
     - `pf_uid_username`: «admin» en las funciones compartidas.
-  - Con una sola cuenta la base ya no sabe desde qué app la llaman: es una decisión de diseño y un arreglo de base, con su ensayo y el OK de Marcelo.
 - **Después de cada `ligar`**, correr las pruebas que usan a las personas de verdad contra la base:
   - en PrintFlow, `node tests/romper/permisos.mjs` y `archivos.mjs`;
   - en CobranzaFlow, `node scripts/probar-corregir-precio-base.mjs` y `probar-grupos-base.mjs`.
