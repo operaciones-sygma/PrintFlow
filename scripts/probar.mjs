@@ -54,6 +54,8 @@ const TANDAS = [
   { nombre: "planta", gen: "tests/banco/gen-planta.mjs", romper: "tests/romper/planta.mjs", puerto: 5193 },
   // sin banco: la segunda oportunidad y sus candados (scripts/reintento.mjs e inestables.mjs, iguales en las cuatro apps; 8-oct)
   { nombre: "reintento", romper: "scripts/probar-reintento.mjs" },
+  // sin banco (v10.84.197): src/lib/contrasenaNueva.js, el mismo en las cinco apps (su huella)
+  { nombre: "contrasena-nueva", romper: "scripts/probar-contrasena-nueva.mjs" },
   // sin banco: el candado prueba lo que se sube, no la carpeta (15-oct, como CobranzaFlow v3.7.1009): el gancho de verdad en un repo temporal
   { nombre: "candado", romper: "tests/romper/candado.mjs" },
   // sin banco ni navegador: la contraseña de sitio (middleware.js, v10.84.162: Marcelo, 19-oct, «el acceso igual que en CobranzaFlow», la misma
@@ -96,6 +98,8 @@ const TANDAS = [
   { nombre: "sesion-4", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "4" } },
   // v10.84.193 — y en cinco: salir de Diseño pregunta cómo autorizó el cliente (ISO 9001), desde ses-400, en su carpeta y su puerto (el 5474)
   { nombre: "sesion-5", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "5" } },
+  // v10.84.197 — y en seis: «Pon tu contraseña nueva» (los casos de las cinco apps), desde ses-500, en su carpeta y su puerto (el 5475)
+  { nombre: "sesion-6", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "6" } },
   // las puertas de cancelar: la orden, la orden con folio, una parte y el plan matriz (v10.84.73, la critique de la noche del 12-oct);
   // el banco extrae las cuatro ventanas con extraer.mjs y simula lo que hace App al confirmar
   { nombre: "cancelar", gen: "tests/banco/gen-cancelar.mjs", romper: "tests/romper/cancelar.mjs", puerto: 5187 },

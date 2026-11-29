@@ -362,6 +362,8 @@ const NAV_SECTIONS=[["op","Operación"],["com","Comercial"],["ctrl","Control"],[
 //   788 px y las dos columnas del reacomodo no salían en la app (el banco de pruebas no tenía este tope: lo copia desde v10.84.79).
 const VIEW_MAXW={form:1212,tasks:"none",orders:"none",oc:"none",chemicals:"none",pipeline:1680,archive:1680,wip:1680,health:1680,torre:1680,audit:1680,analytics:1680,devoluciones:1680,cancelaciones:1680,espera:"none",plano:"none"};
 import { createClient } from "@supabase/supabase-js";
+import { createPortal } from "react-dom";   // v10.84.197 — «Pon tu contraseña nueva» va encima de la app
+import { usePonLaTuya, useCapa, atraparTab as atraparTabDeLaCapa, MINIMO } from "./lib/contrasenaNueva.js";   // v10.84.197 — el mismo en las cinco apps (su prueba compara la huella)
 
 // ═══ SUPABASE CONNECTION ═══
 // v10.84.71 — ¿había una sesión guardada al cargar la página? Se mira ANTES de crear el cliente: al arrancar, la librería intenta
@@ -3255,12 +3257,77 @@ function Login({onLogin,aviso,onReintentar,onIntentar}) {
         </div>
         <div style={{textAlign:"left",marginBottom:16}}>
           <label style={lbl}>Contraseña</label>
-          <input style={inp} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Contraseña" onKeyDown={e=>e.key==="Enter"&&submit()}/>
+          <input style={inp} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Contraseña" autoComplete="current-password" onKeyDown={e=>e.key==="Enter"&&submit()}/>{/* v10.84.197 — current-password: el navegador llena la que guardó en «Pon tu contraseña nueva» */}
         </div>
         {error && <div role="alert" style={{color:C.dnInk,fontSize:12,fontWeight:600,marginBottom:12,lineHeight:1.45}}>{error}</div>}
         <button onClick={submit} disabled={loading} style={{...bt(loading?C.bdSt:C.ac),width:"100%",justifyContent:"center",padding:"14px",fontSize:15,borderRadius:14,cursor:loading?"not-allowed":"pointer"}}>{loading?<><HourglassIcon size={15} weight="bold"/>Verificando...</>:"Entrar"}</button>
       </div>
     </div>
+  );
+}
+
+// ─── «PON TU CONTRASEÑA NUEVA» (v10.84.197, 29-nov-2026) ───────────────
+// Marcelo, 27 y 29-nov: la misma contraseña temporal para todos y que, la primera vez que entren, cada una de las cinco apps les pida escoger
+// la suya; que la compu la recuerde y que las veces siguientes sea una entrada normal. Lo que decide vive en src/lib/contrasenaNueva.js (el
+// mismo archivo en las cinco apps: la marca de la cuenta, lo que se revisa, lo que contestó Auth y «Reintentar»); aquí, la pantalla, con el
+// estilo de la de entrar. Va en un portal encima de la app (la de abajo inerte): a quien ya estaba adentro no se le pierde lo que tenía
+// abierto. No se cierra con Esc ni con un clic: se sale con «Salir». Tanda sesion-6 (ses-500 en adelante: los casos de las cinco apps).
+function PonLaTuya({adentro,onSalir,onListo}) {
+  const {visible,correo,estado,falla,enviar,limpiarFalla}=usePonLaTuya(supabase,{adentro,onListo});
+  const [nueva,setNueva]=useState("");
+  const [otra,setOtra]=useState("");
+  const [ver,setVer]=useState(false);
+  const dialogoRef=useRef(null),nuevaRef=useRef(null),otraRef=useRef(null);
+  useCapa(visible,nuevaRef);
+  useEffect(()=>{if(!visible){setNueva("");setOtra("");setVer(false)}},[visible]);
+  useEffect(()=>{if(falla?.campo==="otraVez")otraRef.current?.focus();else if(falla?.campo==="nueva")nuevaRef.current?.focus()},[falla]);
+  if(!visible)return null;
+  const ocupado=estado==="guardando";
+  const soloFalta=falla?.tipo==="falta-un-paso";   // ya cambió: sólo falta quitar la marca o renovar
+  const volverAEntrar=falla?.tipo==="volver-a-entrar"||falla?.tipo==="sesion-cerrada";
+  const cerrada=ocupado||soloFalta||volverAEntrar;
+  const errNueva=falla?.campo==="nueva"?falla.texto:null, errOtra=falla?.campo==="otraVez"?falla.texto:null, errGeneral=falla&&!falla.campo?falla.texto:null;
+  const alEnviar=e=>{e.preventDefault();if(volverAEntrar){onSalir();return}setVer(false);enviar(nueva,otra)};
+  const casilla={...inp,fontSize:16};   // 16: en el teléfono, una casilla de menos hace zoom al tocarla
+  return createPortal(
+    <div style={{position:"fixed",inset:0,zIndex:2147483000,background:C.bg,overflowY:"auto",display:"flex",padding:"24px 0",fontFamily:"'Geist',sans-serif"}}>
+      <div ref={dialogoRef} role="dialog" aria-modal="true" aria-labelledby="pon-la-tuya-titulo" aria-describedby="pon-la-tuya-que" onKeyDown={e=>atraparTabDeLaCapa(e,dialogoRef.current)}
+        style={{maxWidth:400,width:"100%",padding:"0 24px",margin:"auto",boxSizing:"border-box"}}>
+        <img src={LOGO} alt="" style={{width:72,height:72,borderRadius:16,display:"block",margin:"0 auto 14px"}}/>
+        <h1 id="pon-la-tuya-titulo" style={{fontSize:26,fontWeight:800,letterSpacing:"-0.02em",color:C.tx,margin:"0 0 8px",textAlign:"center"}}>Pon tu contraseña nueva</h1>
+        <p id="pon-la-tuya-que" style={{fontSize:13,lineHeight:1.55,color:C.t2,margin:"0 0 22px",textAlign:"center"}}>Tu cuenta tiene una contraseña temporal. Escoge una que sólo sepas tú: es la misma para todas las apps de SYGMA. Cuando el navegador te ofrezca guardarla, dale «Guardar».</p>
+        <form onSubmit={alEnviar} noValidate>
+          <div style={{marginBottom:12}}>
+            <label htmlFor="pon-la-tuya-cuenta" style={lbl}>Tu cuenta</label>
+            <input id="pon-la-tuya-cuenta" type="email" name="username" autoComplete="username" value={correo} readOnly style={{...casilla,background:C.sf,color:C.t2,textOverflow:"ellipsis"}}/>
+          </div>
+          <div style={{marginBottom:12}}>
+            <label htmlFor="pon-la-tuya-nueva" style={lbl}>Contraseña nueva</label>
+            <input id="pon-la-tuya-nueva" ref={nuevaRef} type={ver?"text":"password"} name="new-password" autoComplete="new-password" value={nueva} disabled={cerrada}
+              onChange={e=>{setNueva(e.target.value);if(falla?.campo)limpiarFalla()}} aria-invalid={errNueva?"true":undefined} aria-describedby={errNueva?"pon-la-tuya-minimo pon-la-tuya-err-nueva":"pon-la-tuya-minimo"}
+              style={{...casilla,boxShadow:"0 0 0 1px "+(errNueva?C.dn:C.bd)}}/>
+            <div id="pon-la-tuya-minimo" style={{fontSize:12,color:C.t2,marginTop:6}}>Mínimo {MINIMO} caracteres.</div>
+            {errNueva&&<div id="pon-la-tuya-err-nueva" style={{fontSize:12,fontWeight:600,color:C.dnInk,marginTop:4,lineHeight:1.45}}>{errNueva}</div>}
+          </div>
+          <div style={{marginBottom:12}}>
+            <label htmlFor="pon-la-tuya-otra" style={lbl}>Escríbela otra vez</label>
+            <input id="pon-la-tuya-otra" ref={otraRef} type={ver?"text":"password"} name="new-password-confirm" autoComplete="new-password" value={otra} disabled={cerrada}
+              onChange={e=>{setOtra(e.target.value);if(falla?.campo)limpiarFalla()}} aria-invalid={errOtra?"true":undefined} aria-describedby={errOtra?"pon-la-tuya-err-otra":undefined}
+              style={{...casilla,boxShadow:"0 0 0 1px "+(errOtra?C.dn:C.bd)}}/>
+            {errOtra&&<div id="pon-la-tuya-err-otra" style={{fontSize:12,fontWeight:600,color:C.dnInk,marginTop:4,lineHeight:1.45}}>{errOtra}</div>}
+          </div>
+          <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,color:C.t2,cursor:"pointer",margin:"0 0 16px"}}>
+            <input type="checkbox" checked={ver} onChange={e=>setVer(e.target.checked)} disabled={cerrada}/>Ver lo que escribo
+          </label>
+          {errGeneral&&<div role="alert" style={{background:(soloFalta?C.wn:C.dn)+"14",border:"1px solid "+(soloFalta?C.wn:C.dn)+"40",borderRadius:10,padding:"10px 12px",margin:"0 0 14px",fontSize:13,lineHeight:1.45,color:C.tx}}>{errGeneral}</div>}
+          <button type="submit" disabled={ocupado} style={{...bt(ocupado?C.bdSt:C.ac),width:"100%",justifyContent:"center",padding:"14px",fontSize:15,borderRadius:14,cursor:ocupado?"wait":"pointer"}}>
+            {ocupado?"Guardando…":volverAEntrar?"Volver a entrar":soloFalta?"Reintentar":"Guardar y entrar"}
+          </button>
+          {!volverAEntrar&&<button type="button" onClick={onSalir} disabled={ocupado} style={{...bt(C.sf,C.tx),width:"100%",justifyContent:"center",padding:"12px",fontSize:14,borderRadius:14,marginTop:10,boxShadow:"0 0 0 1px "+C.bdSt}}>Salir</button>}
+        </form>
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -25269,6 +25336,8 @@ export default function PrintFlow() {
   return (
     <div style={{minHeight:"100vh",background:C.canvas,fontFamily:"'Geist',sans-serif",color:C.tx,display:"flex",alignItems:"flex-start",fontVariantNumeric:"tabular-nums"}}>
       <link href={FNT} rel="stylesheet"/>
+      {/* v10.84.197 — la primera vez con la contraseña temporal (la marca de la cuenta), antes de todo: encima de la app, en un portal */}
+      <PonLaTuya adentro={!!user} onSalir={logout} onListo={()=>showToast("Listo: ya quedó tu contraseña nueva.")}/>
       <style>{`
 @keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
 @keyframes menuFade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}

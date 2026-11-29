@@ -12,17 +12,19 @@
 // hecha con un tiempo fijo: espera la señal (la app abierta, o la pantalla de entrar sin «Verificando…»).
 // Uso: node tests/romper/sesion.mjs [dir-capturas]   (lo corre scripts/probar.mjs)   ·   SOLO=<regex> corre sólo esos casos
 //   SESION_PARTE=1 hasta ses-119, 2 desde ses-120, 3 desde ses-200 (v10.84.173 y v10.84.189: ya no cabía en los 12 minutos de una tanda; cada parte compila aparte y en su puerto),
-//   4 desde ses-300 (v10.84.190, la cuenta: una sola cuenta nombre@sygma.mx), 5 desde ses-400 (v10.84.193, salir de Diseño pregunta cómo autorizó el cliente);
+//   4 desde ses-300 (v10.84.190, la cuenta: una sola cuenta nombre@sygma.mx), 5 desde ses-400 (v10.84.193, salir de Diseño pregunta cómo autorizó el cliente),
+//   6 desde ses-500 (v10.84.197, «Pon tu contraseña nueva»: los casos de las cinco apps, tests/romper/contrasena-casos.mjs);
 //   sin SESION_PARTE, todos
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { casosDeContrasena, nuevoServidor, instalar } from "./contrasena-casos.mjs";   // v10.84.197 — los mismos casos en las cinco apps
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = process.argv[2] || path.join(RAIZ, "tests", "salida", "sesion");
 const PARTE = process.env.SESION_PARTE || "";
-const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" ? "-" + PARTE : ""));
+const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" ? "-" + PARTE : ""));
 fs.mkdirSync(OUT, { recursive: true });
 const SIMULADA = "https://simulada.supabase.co";
 const ANON = "llave-anon-simulada";
@@ -49,7 +51,7 @@ try {
 }
 // (16-oct, la auditoría del candado: era el 5190, el del banco de «plan»; de a 6 tandas corrieron juntas y «plan» no pudo servir su banco. Ahora un
 //   puerto fuera de los de los bancos, 5183-5199; can-g10 lo vigila)
-const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", ...(PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
+const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", ...(PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
 const BASE = String(servidor.resolvedUrls?.local?.[0] || "http://127.0.0.1:5470/").replace(/\/$/, "");
 const ORIGEN = new URL(BASE).origin;
 
@@ -312,7 +314,7 @@ const cualesAnonimas = (s, t0) => s.peticiones.filter(x => x.t >= t0 && x.quien 
 
 async function caso(nombre, fn, { viewport = { width: 1366, height: 768 } } = {}) {
   const numeroDelCaso = Number((/^ses-(\d+)/.exec(nombre) || [])[1]);
-  if (PARTE && (numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
+  if (PARTE && (numeroDelCaso >= 500 ? "6" : numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
   if (process.env.SOLO && !new RegExp(process.env.SOLO).test(nombre)) return;
   const s = simulada();
   const ctx = await browser.newContext({ viewport });
@@ -4355,6 +4357,69 @@ await caso("ses-359-a-390-el-aviso-cabe-con-un-correo-largo", async ({ p, s }) =
   const aviso = await p.locator('[role="alert"]').first().evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }).catch(() => false);
   ok("ses-359-a-390-el-aviso-cabe-con-un-correo-largo", e === "login" && COMO_SE_ENTRA("bartholomew.fitzgerald-montenegro@sygma.mx").test(t) && aviso && await cabeEnPantalla(p), `${e}; dentro ${aviso}; «${t}»`);
 }, { viewport: { width: 390, height: 844 } });
+
+// ── v10.84.197 — «Pon tu contraseña nueva» (SESION_PARTE=6, desde ses-500): los casos de las cinco apps (contrasena-casos.mjs), con la app real de
+//   aquí y la Supabase de mentira de esta tanda. Karla entra con su contraseña; el caso recarga y la marca llega por Auth (lo contesta el caso, que
+//   también hace de Auth al cambiarla y de la función de la base al quitar la marca). Nada sale a producción.
+if (!PARTE || PARTE === "6") {
+  await casosDeContrasena({
+    ok: (id, c, desc, det) => ok(id, c, det ? desc + " · " + det : desc),
+    adentro: async p => (await estado(p)) === "app",
+    enEntrar: async p => (await estado(p)) === "login",
+    abrir: async ({ viewport, movil, colorScheme, nombre }) => {
+      const s = simulada();
+      const ctx = await browser.newContext({ viewport, isMobile: !!movil, hasTouch: !!movil, colorScheme });
+      await ctx.addInitScript(() => { for (const r of ["admin", "karla", "secretaria", "vendedor", "produccion", "preprensa", "german", "visor", "almacen"]) { try { localStorage.setItem("pf-welcome-" + r, "true"); } catch { /* sin almacenamiento */ } } });
+      await rutear(ctx, s);
+      const errs = [];
+      const p = await ctx.newPage(); p.setDefaultTimeout(10000);
+      p.on("pageerror", e => errs.push("pageerror: " + e.message));
+      await abrirYEntrar(p, s, "karla");
+      return { page: p, salidas: s.salidas, cerrar: async () => { if (errs.length) ok(nombre + "-errores", false, errs.join(" | ").slice(0, 300)); await ctx.close(); } };
+    },
+  }, { prefijo: "ses-5", junta: "", celular: true, solo: process.env.SOLO ? new RegExp(process.env.SOLO) : null });
+
+  // Los de PrintFlow (la vuelta 2: por donde no se diseñó). Con la marca en la cuenta, como los de arriba.
+  const dialogoPF = p => p.getByRole("dialog", { name: /contraseña nueva/i });
+  const conLaMarca = async (nombre, fn) => {
+    if (process.env.SOLO && !new RegExp(process.env.SOLO).test(nombre)) return;
+    const s = simulada();
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await ctx.addInitScript(() => { for (const r of ["admin", "karla", "secretaria", "vendedor", "produccion", "preprensa", "german", "visor", "almacen"]) { try { localStorage.setItem("pf-welcome-" + r, "true"); } catch { /* sin almacenamiento */ } } });
+    await rutear(ctx, s);
+    const p = await ctx.newPage(); p.setDefaultTimeout(10000);
+    const errs = []; p.on("pageerror", e => errs.push("pageerror: " + e.message));
+    try {
+      await abrirYEntrar(p, s, "karla");
+      const srv = nuevoServidor();
+      await instalar(p, srv);
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await dialogoPF(p).waitFor({ timeout: 15000 });
+      await fn(p, s, srv);
+    } catch (e) { ok(nombre, false, "la prueba se cayó: " + String(e?.message || e).split("\n")[0]); }
+    if (errs.length) ok(nombre + "-errores", false, errs.join(" | ").slice(0, 300));
+    await ctx.close();
+  };
+  await conLaMarca("ses-530", async (p, s) => {
+    // sale sin ponerla y vuelve a entrar con su contraseña: la marca sigue, así que se la vuelve a pedir; y la entrada deja que el navegador llene la guardada
+    await dialogoPF(p).getByRole("button", { name: "Salir" }).click();
+    const e0 = await esperarEntrada(p);
+    const llenable = await p.evaluate(() => ({ correo: document.querySelector('input[autocomplete="username"]')?.getAttribute("autocomplete"), contrasena: document.querySelector('input[type="password"]')?.getAttribute("autocomplete") }));
+    ok("ses-530b", e0 === "login" && llenable.correo === "username" && llenable.contrasena === "current-password", "la pantalla de entrar deja que el navegador llene la contraseña que guardó (username y current-password) · " + JSON.stringify(llenable));
+    await entrar(p, s, "karla");
+    const otraVez = await dialogoPF(p).isVisible().catch(() => false) || await dialogoPF(p).waitFor({ timeout: 10000 }).then(() => true, () => false);
+    ok("ses-530", otraVez && soloLocales(s), "si sale sin ponerla y vuelve a entrar, se la vuelve a pedir (la marca no se va hasta que la cambia); la salida fue sólo de aquí · salidas " + JSON.stringify(s.salidas));
+  });
+  await conLaMarca("ses-531", async p => {
+    // al terminar, PrintFlow lo dice con su aviso de siempre y la app se usa
+    const casillas = dialogoPF(p).locator('input[autocomplete="new-password"]');
+    await casillas.nth(0).fill("Listo-2026"); await casillas.nth(1).fill("Listo-2026");
+    await dialogoPF(p).getByRole("button", { name: "Guardar y entrar" }).click();
+    const seFue = await dialogoPF(p).waitFor({ state: "hidden", timeout: 10000 }).then(() => true, () => false);
+    const aviso = await p.getByText("Listo: ya quedó tu contraseña nueva.").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    ok("ses-531", seFue && aviso && (await estado(p)) === "app", "al terminar, PrintFlow lo dice con su aviso («Listo: ya quedó tu contraseña nueva.») y la app se usa · se fue " + seFue + " · aviso " + aviso);
+  });
+}
 
 await browser.close();
 await servidor.close();
