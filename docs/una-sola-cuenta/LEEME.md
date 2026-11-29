@@ -47,6 +47,12 @@ ser nombre@sygma.mx»*. 6-nov: los pasos 1 a 3, ya, sin que nadie pierda acceso;
 - `armar_paso4.py`: de donde salen `paso4_base.sql`, su vuelta atrás y el ensayo. Se cambia aquí, no en los `.sql`.
 - `mensajes.md`: los textos para la gente, para Central y para Sygma Central.
 - `cambiar_contrasena.sql`: una contraseña nueva para Arturo, Gerardo, Germán o Noemí, en el editor del panel («Contraseñas», abajo).
+- La contraseña temporal («La contraseña temporal y "Pon tu contraseña nueva"», abajo):
+  - `contrasena_al_entrar_base.sql`: la función `public.quitar_marca_de_temporal()`. `contrasena_al_entrar_vuelta_atras.sql`, su vuelta atrás.
+  - `ensayar-contrasena.mjs`: el ensayo de la base contra producción, dentro de un DO que siempre truena (con `--sabotajes`).
+  - `aplicar-contrasena.mjs`: la aplica por la API, con su renglón en `schema_migrations`, y revisa los permisos. Sin `--aplicar`, sólo dice qué haría.
+  - `poner_temporal.mjs`: pone la temporal y su marca a una lista de cuentas. Sin `--aplicar`, sólo lee cómo está cada una.
+  - `medir-temporal.sql`: quién tiene la marca y quién ya puso la suya, sólo leyendo.
 
 ## Contraseñas (Marcelo, 8-nov)
 
@@ -69,6 +75,68 @@ ser nombre@sygma.mx»*. 6-nov: los pasos 1 a 3, ya, sin que nadie pierda acceso;
   cinco apps que, la primera vez que entran, pide poner la suya.
   - Va en otra conversación. La temporal no se escribe en archivos ni en mensajes.
   - Las de Gerardo, Germán y Noemí no se cambiaron del 26 al 28: esperan a esa pantalla.
+
+## La contraseña temporal y «Pon tu contraseña nueva» (29-nov)
+
+Marcelo, 29-nov: *«Pon la misma contraseña temporal a todos y haz que, la primera vez que entren, cada una de las cinco apps les pida escoger su
+contraseña nueva; que la compu la recuerde y que las veces siguientes sea una entrada normal. Después liga a Karla, Genaro, Dulce y Lupita a su
+cuenta nombre@sygma.mx.»* Y: *«es una misma contraseña para todas las app, es un mismo usuario para todas las apps»*. Así es: las cinco entran con
+la misma cuenta de Supabase Auth, así que hay **una sola contraseña por persona**. La que se pone en una app sirve en las cinco, y no hay manera de
+tener otra en otra app.
+
+**Cómo funciona.**
+- **La marca.** La temporal se pone con su marca, `auth.users.raw_app_meta_data.contrasena_temporal = {huella, desde}`. La huella son los 29
+  primeros caracteres de su hash (el costo y la sal). La persona no la puede tocar: `app_metadata` sólo lo cambia la llave de servicio.
+- **La pantalla.** Con la marca, cada app, en cuanto se entra, saca «Pon tu contraseña nueva» encima de todo. Lo que decide es
+  `src/lib/contrasenaNueva.js`, el mismo archivo en las cinco (en el Cotizador, `app/src/lib/`), y su prueba compara la huella. Pide la nueva dos
+  veces; Auth la cambia (`updateUser`), la base quita la marca y la sesión se renueva.
+- **Que la compu la recuerde.** La cuenta va en una casilla `username` y la nueva en dos `new-password`; al terminar se le ofrece al navegador
+  (`navigator.credentials.store`), y la entrada de cada app dice `username` y `current-password`, así que las veces siguientes la llena.
+- **La base** (`contrasena_al_entrar_base.sql`): `public.quitar_marca_de_temporal()`, `security definer`, sólo para `authenticated`. Quita la
+  marca sólo de quien la llama y sólo si su contraseña ya no es la temporal (la huella cambió): nadie se libra de la pantalla sin poner la suya.
+  - Contesta `quitada`, `sin_marca` o `sigue_la_temporal`.
+  - Una marca sin huella se quita, para que nadie se quede atorado.
+- **Lo que hace Auth** (medido el 29-nov; GoTrue v2.199.0, leído en su código):
+  - el mínimo es 6, sin más reglas ni la lista de contraseñas filtradas;
+  - no pide la contraseña de antes;
+  - una de 5 o menos la rechaza (`weak_password`) y la misma de ahora también (`same_password`); con la temporal de 5, nadie se la puede «quedar»;
+  - entrar con la temporal sí deja (`weak_password` sólo avisa al entrar);
+  - 🔑 **al cambiarla cierra las demás sesiones de esa cuenta** (`LogoutAllExceptMe`): quien la tenía abierta en otra app o en otro equipo vuelve a
+    entrar, ya con la suya;
+  - el token dura una hora.
+- **Quien está adentro cuando se pone la temporal** no sale. La marca le llega cuando su sesión se renueva (a más tardar en una hora) y ahí le sale
+  la pantalla. Para poner la suya no necesita saber la temporal.
+- **Quien ya la puso en otra app** y allá no se alcanzó a quitar la marca (se cayó la red): al abrir, la app la quita sola y no le pide nada.
+
+**Cuidado con la temporal.**
+- No se escribe en el código, en archivos, en commits ni en mensajes.
+- `poner_temporal.mjs` la recibe en la variable `TEMPORAL` (o por la entrada estándar), la cifra ahí mismo (bcrypt, costo 10, otra sal en cada
+  cuenta) y nunca la imprime.
+- A la base sólo llegan los hashes, en un UPDATE de primer nivel. `pg_stat_statements` guarda sus constantes como `$1` y `log_statement=ddl` no lo
+  anota (medido el 29-nov). **Un DO sí se guarda entero** en `pg_stat_statements`: por eso no se usa un DO.
+- Un hash de una contraseña de 5 se adivina rápido: tampoco el hash se copia a ningún lado.
+
+**El orden** (cada paso con el turno de Central; los OK, de Marcelo):
+1. **La base**, con su OK: `node docs/una-sola-cuenta/ensayar-contrasena.mjs` y `--sabotajes` (tienen que decir «ENSAYO OK» y que los 8 caen),
+   luego `node docs/una-sola-cuenta/aplicar-contrasena.mjs --aplicar`, y las invariantes de CobranzaFlow y de Almacén.
+   - Sin la base, la pantalla nunca sale (nadie tiene marca), así que subir las apps después no rompe nada.
+2. **Las cinco apps, una a la vez**, cada una con su candado: CobranzaFlow v3.7.1062 (con su OK), PrintFlow v10.84.197, Almacén, Contabilidad y el
+   Cotizador. Después de cada una, su READY y una revisión en producción sin escribir.
+3. **La temporal, primero a Marcelo**: `poner_temporal.mjs --aplicar marcelo@sygma.mx`. Entra con ella en una app, pone la suya, y
+   `medir-temporal.sql` lo confirma. Así se ve de verdad antes de dársela a nadie.
+4. **La temporal a los demás**, con la lista que confirme Marcelo. Sin `--aplicar` el script dice cómo está cada cuenta (si existe, si ya trae la
+   marca, cuándo entró, sus sesiones, en qué apps tiene perfil).
+5. **Ligar a Karla, Genaro, Dulce y Lupita** a su `nombre@sygma.mx`: `cuentas_29nov.ligar('karla', p_sin_comprobar => true)`, con el OK de
+   Marcelo.
+   - Con la temporal ya saben la contraseña de la cuenta nueva, que es lo que faltaba el 27-nov para usar `p_sin_comprobar`.
+   - Conviene ligar a cada uno cuando Marcelo le da la temporal: a partir de ahí entra a las cinco con su correo.
+   - Después de cada `ligar`, las pruebas que usan a las personas contra la base (en «El 27-nov, lo que se hizo», arriba).
+   - `apagar_vieja`, cuando cada uno ya haya entrado con la nueva.
+6. **Avisarle a la gente** (`mensajes.md`). La temporal se da en persona.
+7. **Al final del día**, `medir-temporal.sql`: quién sigue con la temporal.
+
+**Vuelta atrás.** Primero las pantallas (el CHANGELOG de cada app dice cómo), después `contrasena_al_entrar_vuelta_atras.sql`: quita todas las
+marcas, la función y su renglón en `schema_migrations`. Quitar la marca no cambia contraseñas: quien todavía tenía la temporal se queda con ella.
 
 ## El 27-nov, lo que se hizo
 

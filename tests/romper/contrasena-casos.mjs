@@ -392,9 +392,10 @@ export async function casosDeContrasena(ad, { prefijo = 'cn', junta = '-', celul
         const fondo = (el) => { while (el) { const b = getComputedStyle(el).backgroundColor; if (b && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(b)) return b; el = el.parentElement; } return 'rgb(255,255,255)'; };
         const t = document.querySelector('[role="dialog"] h1, [role="dialog"] h2');
         const a = lum(getComputedStyle(t).color), b = lum(fondo(t));
-        return { contraste: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+        return { contraste: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), fondoOscuro: b < 0.2 };
       });
-      ok(P('22'), m.contraste >= 4.5, 'en modo oscuro se lee (el texto contra su fondo, 4.5 a 1 o más)', JSON.stringify(m));
+      // de verdad en oscuro (el fondo oscuro): cada app prende el suyo con su botón, y medir en claro pasaría sin probar nada
+      ok(P('22'), m.fondoOscuro && m.contraste >= 4.5, 'en modo oscuro (de verdad: el fondo oscuro) se lee: el texto contra su fondo, 4.5 a 1 o más', JSON.stringify(m));
     });
   }
 }

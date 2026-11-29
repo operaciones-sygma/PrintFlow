@@ -12,6 +12,33 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.197 — «Pon tu contraseña nueva»: la primera vez que se entra con la contraseña temporal — 29-nov-2026
+
+> **SIN SUBIR** (rama `contrasena-al-entrar`, en la copia aparte `PrintFlow-contrasena`). Sube después de la base y antes de poner la
+> contraseña temporal a nadie. **La base, sin aplicar** (espera el OK de Marcelo): `docs/una-sola-cuenta/contrasena_al_entrar_base.sql`.
+
+Marcelo, 27 y 29-nov: la misma contraseña temporal para todos y que, la primera vez que entren, cada una de las cinco apps les pida escoger la suya; que la compu la recuerde y que las veces siguientes sea una entrada normal. Es para Karla, Genaro, Dulce y Lupita, que todavía no se ligan a su `nombre@sygma.mx`. **Es una sola contraseña por cuenta**: la que se pone en una app sirve en las cinco. El plan, la base, lo que hace Auth y el orden, en `docs/una-sola-cuenta/LEEME.md` («Contraseñas»).
+
+**Qué pasaba.** No había cómo. Una contraseña temporal se quedaba para siempre si nadie la cambiaba, y ninguna app pedía cambiarla.
+
+**Qué se cambió.**
+- **La cuenta trae una marca** (`app_metadata.contrasena_temporal`: la huella de la temporal y desde cuándo; la pone la base al poner la temporal, y sólo la base: `app_metadata` no lo escribe el usuario). Con ella, en cuanto se entra, sale «Pon tu contraseña nueva» encima de la app (`PonLaTuya`, en un portal; la app de abajo, inerte y sin teclas). No se cierra con Esc ni con un clic: se sale con «Salir», sólo de esta app.
+- Pide la nueva dos veces, dice el mínimo (6, el de Auth) y deja ver lo escrito. Al guardar: Auth la cambia (`updateUser`), la base quita la marca (`public.quitar_marca_de_temporal()`, sólo si la contraseña ya no es la temporal) y la sesión se renueva. Sale «Listo: ya quedó tu contraseña nueva.» y se sigue donde se estaba.
+- **Que la compu la recuerde:** la casilla de la cuenta es `username`, las dos nuevas `new-password`, y al terminar se le ofrece al navegador (`navigator.credentials.store`). La entrada ahora dice `current-password`: las veces siguientes, la llena.
+- Lo que decide (la marca, qué se revisa, qué contestó Auth, «Reintentar» cuando ya cambió y sólo falta quitar la marca, la red que se cae) vive en `src/lib/contrasenaNueva.js`, **el mismo archivo en las cinco apps**; su prueba, `scripts/probar-contrasena-nueva.mjs` (41 casos, también la huella), es la misma en los cinco repos. El `atraparTab` del módulo entra como `atraparTabDeLaCapa`: App ya tiene el suyo.
+- Quien ya la cambió en otra app y allá no se alcanzó a quitar la marca: al abrir, la marca se quita sola y no se le pide nada.
+- **Auth cierra las otras sesiones de esa cuenta** al cambiar la contraseña (GoTrue v2.199.0, `LogoutAllExceptMe`): quien la tenía abierta en otra app o en otro equipo vuelve a entrar, ya con la nueva.
+
+**La base** (`docs/una-sola-cuenta/contrasena_al_entrar_base.sql`, sin aplicar): `public.quitar_marca_de_temporal()`, `security definer`, sólo para `authenticated` (anon y public, revocados). Quita la marca sólo de quien la llama (`auth.uid()`) y sólo si su contraseña ya no es la temporal. Su vuelta atrás, `contrasena_al_entrar_vuelta_atras.sql` (primero la pantalla). Ensayada contra producción en una transacción que siempre truena (`ensayar-contrasena.mjs`, el 29-nov a las 13:52): 8 de 8, y sus 8 sabotajes caen; no quedó nada.
+
+**Cómo se probó** (sin escribir en producción: Auth y la base, simulados en el navegador; ninguna contraseña cambia).
+- Tanda `sesion-6` (`SESION_PARTE=6`, ses-501 en adelante, puerto 5475): los casos de las cinco apps (`tests/romper/contrasena-casos.mjs`) y ses-530 y ses-531, de aquí.
+- **Vuelta 1**, contra la compilación de antes (`a4d6f77`): fallaban 19 de 21 (la pantalla no existía).
+- **Vuelta 2**, por donde no se diseñó: 5 caracteres, las dos distintas, la misma temporal, Auth que pide más, la red que se cae al guardar y al quitar la marca, doble clic y Enter, Esc y clic fuera con algo escrito, la sesión que se renueva o se cierra en otro lado, salir y volver a entrar, un correo larguísimo, 1366 y 1920. 24 de 24. Encontró una de la prueba: ses-513 («Salir» sólo de aquí) pasaba sin ver la salida, que le llega a Auth después de pintar la pantalla de entrar; ahora la espera y pide al menos una.
+- **9 sabotajes** de la pantalla, todos caen.
+
+---
+
 ## v10.84.196 — Una sola cuenta, paso 5: lo que dice la pantalla de entrar desde el cambio de cuentas — 27-nov-2026
 
 > **EN PRODUCCIÓN el 27-nov a las 20:54**, después de la base del paso 4 (19:56) y con el OK de Marcelo de las 19:53 (*«sí, te doy mi OK, sigo tus recomendaciones»*).

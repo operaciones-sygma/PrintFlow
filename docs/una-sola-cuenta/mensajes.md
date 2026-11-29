@@ -24,6 +24,22 @@ Sin mandar. Cada uno, cuando el `LEEME.md` lo diga; los de la gente, por WhatsAp
 
 **Lucero y Manuel:** nada. Ya entran así.
 
+## La contraseña temporal (29-nov; cuando las cinco apps ya tengan «Pon tu contraseña nueva» y Marcelo ya haya puesto la suya)
+
+La temporal se da en persona o por llamada: **ningún texto la lleva**. Quien está adentro no necesita saberla: en menos de una hora le sale la pantalla.
+
+**A quien ya entraba con su correo (Arturo, Gerardo, Germán, Noemí, Lucero, Manuel, Víctor):**
+
+> Hola [nombre]. Hoy te toca poner tu contraseña. Es una sola para todas las apps de SYGMA, con tu misma cuenta: **[nombre]@sygma.mx**. Si ya estabas adentro, en menos de una hora la app te pide escoger la tuya: escríbela dos veces y dale «Guardar y entrar». Si no estabas adentro, entra con la contraseña temporal que te di y ahí te la pide. Cuando el navegador te ofrezca guardarla, dale «Guardar»: así la próxima vez entras como siempre. Si no te deja, avísame.
+
+**Karla, Genaro, Dulce y Lupita (se ligan el mismo día):**
+
+> Hola [nombre]. Desde hoy entras a todas las apps de SYGMA (CobranzaFlow, PrintFlow, Almacén…) con la misma cuenta: **[nombre]@sygma.mx**, ya no con tu nombre a secas. Entra con la contraseña temporal que te di: la primera vez, la app te pide escoger la tuya. Escríbela dos veces y dale «Guardar y entrar»; cuando el navegador te ofrezca guardarla, dale «Guardar». Es la misma para todas las apps. Lo que tenías sigue igual: tus órdenes, tus avisos y tus permisos. Si no te deja, avísame.
+
+**Sygma Central (cuando las cinco estén arriba):**
+
+> «Pon tu contraseña nueva», en producción en las cinco apps: CobranzaFlow v3.7.1062, PrintFlow v10.84.197, Almacén, Contabilidad y el Cotizador ([fechas y horas de cada una]). Es una sola cuenta y una sola contraseña por persona en las cinco (Supabase Auth). Cuando una cuenta trae la marca de la contraseña temporal (`app_metadata.contrasena_temporal`, la pone `poner_temporal.mjs`), la app saca antes que nada «Pon tu contraseña nueva»: «Tu cuenta tiene una contraseña temporal. Escoge una que sólo sepas tú: es la misma para todas las apps de SYGMA. Cuando el navegador te ofrezca guardarla, dale «Guardar».» Casillas «Tu cuenta», «Contraseña nueva» («Mínimo 6 caracteres.») y «Escríbela otra vez», «Ver lo que escribo», y los botones «Guardar y entrar» y «Salir». Al terminar: «Listo: ya quedó tu contraseña nueva.» Si la red se cae a medio camino: «Tu contraseña nueva ya quedó guardada. Falta un paso para entrar: dale «Reintentar».» La base, `public.quitar_marca_de_temporal()` (versión [la de schema_migrations]). Los demás textos, en `src/lib/contrasenaNueva.js` (el mismo en las cinco). Lee `PrintFlow/docs/una-sola-cuenta/LEEME.md`, «La contraseña temporal».
+
 ## Para las conversaciones
 
 **Sygma Central (cuando Almacén y PrintFlow ya estén arriba; el mapa cambia, y se sube en seguida):**
