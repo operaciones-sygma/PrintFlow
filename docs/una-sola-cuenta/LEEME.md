@@ -10,7 +10,7 @@ ser nombre@sygma.mx»*. 6-nov: los pasos 1 a 3, ya, sin que nadie pierda acceso;
 | 1 | «Salir» de Contabilidad y del Cotizador, sólo de esa app | ver el CHANGELOG de cada una |
 | 2 | PrintFlow busca el perfil por la cuenta (`get_my_session`, v10.84.190) | **en producción**, 7-nov ~02:35 |
 | 3 | PrintFlow acepta también el correo completo, y sigue aceptando el nombre (v10.84.191) | **en producción**, 7-nov ~02:56 |
-| 4 | Cada quien a su `@sygma.mx`; apagar las cuentas viejas | **27-nov, en producción**: la base (19:56), los cuatro correos y Marcelo ligado (19:57). Karla, Genaro, Dulce y Lupita, después, con la contraseña temporal. `apagar_vieja`, de nadie todavía |
+| 4 | Cada quien a su `@sygma.mx`; apagar las cuentas viejas | **27-nov, en producción**: la base (19:56), los cuatro correos y Marcelo ligado (19:57). **Karla, Genaro, Dulce y Lupita, ligados el 30-nov a las 00:59**, con la contraseña temporal. `apagar_vieja`, de nadie todavía: va cuando cada uno entre con la nueva |
 | 5 | Central y avisarle a la gente | **27-nov**: las pantallas de PrintFlow (v10.84.196), Almacén y Contabilidad. El aviso a la gente va después, con la contraseña temporal |
 
 ## Quién cambia y cómo (medido el 6-nov, `medir.sql` lo vuelve a medir)
@@ -84,16 +84,26 @@ cuenta nombre@sygma.mx.»* Y: *«es una misma contraseña para todas las app, es
 la misma cuenta de Supabase Auth, así que hay **una sola contraseña por persona**. La que se pone en una app sirve en las cinco, y no hay manera de
 tener otra en otra app.
 
-**Cómo va (29-nov, 23:50).** Con el OK de Marcelo de las 20:49 («sí, OK base y subir CobranzaFlow, sigue tus recomendaciones») y los turnos de
+**Cómo va (30-nov, 01:05).** Con el OK de Marcelo de las 20:49 («sí, OK base y subir CobranzaFlow, sigue tus recomendaciones») y los turnos de
 Central:
 - **La base**, aplicada a las 20:55:06 (`20261130025506`): su ensayo 8 de 8 y sus 8 sabotajes cayeron; invariantes 94 de 94 y 34 de 34.
 - **Las cinco apps en producción**, cada una con su candado, su revisión sin escribir y su vuelta atrás ensayada (en su CHANGELOG): CobranzaFlow
   v3.7.1062 a las 21:20, PrintFlow v10.84.197 a las 22:25, Contabilidad a las 22:56, el Cotizador a las 23:21 y Almacén a las 23:45. Dos candados
   frenaron y se repitieron: el primero de PrintFlow (el montaje de la pantalla antes del estilo global que copian sus bancos) y el primero de
   Almacén (la API de administración de Supabase contestaba 502 y 504, y `base-real` no pudo correr).
-- Nadie tiene la marca todavía: la pantalla no le sale a nadie. La temporal va cuando estén arriba las cinco (el orden, abajo). Víctor y Manuel se
-  quedan fuera por ahora (lo recomendó Central: Víctor nunca ha entrado y Manuel no entra desde el 1-oct; con la misma temporal, el primero que la
-  supiera les escogería la contraseña); lo confirma Marcelo al dar la temporal.
+- **La temporal, 30-nov** (Marcelo, 00:17 y 00:55: la misma para todos, «ellos mañana la cambiarán»; la temporal no se escribe en ningún lado: un
+  script la tomó de su mensaje y se la pasó a `poner_temporal.mjs` por la variable):
+  - **Marcelo primero:** puesta a las 00:20; entró con ella a las 00:40:23 y puso la suya a las 00:40:46. La marca se quitó y Auth le cerró las otras
+    6 sesiones (le quedó 1), como dice GoTrue. «perfecto funcionó».
+  - **00:58:52, a nueve:** Karla, Genaro, Dulce, Lupita, Arturo, Gerardo, Germán, Noemí y Lucero (`medir-temporal`: las 9, «sigue_la_temporal»).
+    Víctor y Manuel se quedan fuera (lo recomendó Central: Víctor nunca ha entrado y Manuel no entra desde el 1-oct; con la misma temporal, el
+    primero que la supiera les escogería la contraseña). Quien tenía sesión abierta no salió: la pantalla le sale al recargar o en menos de una hora.
+  - **00:59, ligados** Karla, Genaro, Dulce y Lupita (`cuentas_29nov.ligar(…, p_sin_comprobar => true)`, `diferencias {}` en los cuatro; Lupita era
+    «secretaria»). Las pruebas de después de ligar, en verde: PrintFlow `permisos` 20/20 y `archivos` 12/12; CobranzaFlow `probar-corregir-precio-base`
+    111/111 y `probar-grupos-base` 53/53.
+  - **Falta:** `medir-temporal.sql` en el día (quién ya puso la suya y quién entró con la temporal: si alguien entró antes que su dueño, se ve aquí y
+    en `auth.sessions`); `apagar_vieja` de cada uno de los cuatro (y de `admin@padillahnos.local`) cuando ya haya entrado con la nueva; los avisos
+    de `mensajes.md`, por WhatsApp desde el teléfono de Marcelo, sin la temporal.
 
 **Cómo funciona.**
 - **La marca.** La temporal se pone con su marca, `auth.users.raw_app_meta_data.contrasena_temporal = {huella, desde}`. La huella son los 29
