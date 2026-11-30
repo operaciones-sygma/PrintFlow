@@ -36,6 +36,7 @@ Marcelo, 27 y 29-nov: la misma contraseña temporal para todos y que, la primera
 - **Vuelta 1**, contra la compilación de antes (`a4d6f77`): fallaban 19 de 21 (la pantalla no existía).
 - **Vuelta 2**, por donde no se diseñó: 5 caracteres, las dos distintas, la misma temporal, Auth que pide más, la red que se cae al guardar y al quitar la marca, doble clic y Enter, Esc y clic fuera con algo escrito, la sesión que se renueva o se cierra en otro lado, salir y volver a entrar, un correo larguísimo, 1366 y 1920. 24 de 24. Encontró una de la prueba: ses-513 («Salir» sólo de aquí) pasaba sin ver la salida, que le llega a Auth después de pintar la pantalla de entrar; ahora la espera y pide al menos una.
 - **9 sabotajes** de la pantalla, todos caen.
+- **Las partes 1 a 5 de `sesion`**, con el código nuevo (la única tanda que abre la app de verdad): 393 de 394. Cayó ses-165 («Tiempo por etapa», el resumen con la bitácora de la base), que **también cae con el código de antes**: no es de la 197. Era de la prueba. Contaba las horas desde el reloj de verdad, y un domingo (o un lunes temprano) las 40 horas desde que la orden se activó en la máquina son de fin de semana: 0 horas hábiles, y el encabezado no dice «lleva … en Máquina». El viernes pasaba; hoy habría frenado el candado. Ahora el reloj del navegador se fija en un miércoles a mediodía y las horas se cuentan desde ahí. Con el código de antes y con el nuevo, ses-163 a ses-169 pasan.
 
 ---
 

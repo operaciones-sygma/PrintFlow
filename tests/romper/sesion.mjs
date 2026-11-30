@@ -2543,13 +2543,19 @@ await caso("ses-164-tiempo-por-etapa-en-la-ficha-abierta", async ({ p, s }) => {
 });
 
 // v10.84.177 — con la app real: a Dirección el resumen se le ve sin abrir el panel, con la bitácora de la base, y el encabezado dice cuánto lleva
+// 29-nov-2026 (sólo la prueba): las horas contaban desde el reloj de verdad, y en domingo (o el lunes temprano) las 40 horas desde que se
+// activó en la máquina son de fin de semana: 0 horas hábiles, y el encabezado no dice «lleva … en Máquina». Caía con el código de antes y
+// con el de la 197; el viernes pasaba. Ahora el reloj del navegador se fija en un miércoles a mediodía y las horas se cuentan desde ahí.
+const MIERCOLES_165 = new Date("2026-11-25T13:00:00-06:00");
+const haceH165 = h => new Date(MIERCOLES_165.getTime() - h * 3600000).toISOString();
 await caso("ses-165-el-resumen-con-la-bitacora-de-la-base", async ({ p, s }) => {
-  const ev = (h, to_stage, by_user, action) => ({ order_id: "OP-P-0957", action, by_user, color: "#8e8e93", created_at: haceH(h), to_stage });
-  s.filas = { orders: [ordenK("P-0957", { stage: "in_production", created_at: haceH(120), validated_by_production: true, validated_by_preprensa: true, current_machine: "off_pm52", machine_queue_position: 0 })],
+  const ev = (h, to_stage, by_user, action) => ({ order_id: "OP-P-0957", action, by_user, color: "#8e8e93", created_at: haceH165(h), to_stage });
+  s.filas = { orders: [ordenK("P-0957", { stage: "in_production", created_at: haceH165(120), updated_at: haceH165(2), validated_by_production: true, validated_by_preprensa: true, current_machine: "off_pm52", machine_queue_position: 0 })],
     order_timeline: [ev(120, "draft", "secretaria", "📋 Orden creada"), ev(119, null, "preprensa", "✅ Validada por Pre-prensa"), ev(100, null, "produccion", "✅ Validada por Producción"),
       ev(100, "design", "produccion", "📝 → 🎨 Ambos validaron → Diseño"), ev(50, "in_production", "produccion", "🏭 Printmaster 52 (turno 2)"), ev(40, null, "system", "⏯️ Auto-activada (cola promoción)")] };
   await abrirYEntrar(p, s, "marcelo");
   await esperarMenu(p, /^Todas|^Pendientes/); await despertar(p);
+  await p.clock.setFixedTime(MIERCOLES_165);
   await p.locator('button[title="Todas"]').first().click(); await p.waitForTimeout(800);
   await fichaDe(p, "P-0957").click(); await p.waitForTimeout(600);
   const dlg = p.getByRole("dialog").first();
