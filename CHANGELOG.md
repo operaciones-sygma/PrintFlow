@@ -14,8 +14,26 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ## v10.84.197 — «Pon tu contraseña nueva»: la primera vez que se entra con la contraseña temporal — 29-nov-2026
 
-> **SIN SUBIR** (rama `contrasena-al-entrar`, en la copia aparte `PrintFlow-contrasena`). Sube después de la base y antes de poner la
-> contraseña temporal a nadie. **La base, sin aplicar** (espera el OK de Marcelo): `docs/una-sola-cuenta/contrasena_al_entrar_base.sql`.
+> **EN PRODUCCIÓN el 29-nov a las 22:25** (`a4d6f77..dcfa900`, desde la copia principal, con el turno de Central; el push de PrintFlow está
+> autorizado). Antes de poner la contraseña temporal a nadie.
+> - **La base, antes:** `docs/una-sola-cuenta/contrasena_al_entrar_base.sql`, con el OK de Marcelo (20:49), aplicada a las 20:55:06 por la API
+>   (`aplicar-contrasena.mjs`), en una transacción con su renglón en `schema_migrations` (`20261130025506`). Su ensayo contra producción, 8 de 8, y
+>   sus 8 sabotajes cayeron; después, sólo leyendo: security definer, `search_path` vacío, `anon` sin EXECUTE, `authenticated` con EXECUTE, 0
+>   marcas. Invariantes de CobranzaFlow 94 de 94 y de Almacén 34 de 34.
+> - READY `dpl_BvyPw5mBpj9cFJ4VcLuBiLVSwb5A` a las 22:25:10, en `produccion.sygma.mx` y `print-flow-eosin.vercel.app`.
+> - Candado: 3708 de 3708 (65 nuevas), de a 4, 1421 s, a la primera y sin inestables, al segundo intento: el primero frenó (abajo, «El primer
+>   candado frenó»).
+> - **Revisado en producción sin escribir, en los dos dominios:** los 8 archivos son la compilación del candado (7 idénticos byte a byte;
+>   `index.html`, salvo un `\r` de la copia local) y la pantalla viene en `index-*.js`; sin la contraseña de sitio, 401. El recorrido de sesión con
+>   el Auth y la base de verdad (`tests/recorrido/sesion.mjs`), de A a E en los dos: la app abre, al recargar se le pregunta a Auth y nada saca a
+>   nadie. Nadie tiene la marca todavía, así que la pantalla no le sale a nadie.
+> - **Vuelta atrás:** primero la pantalla y después la base.
+>   - Promover `dpl_AQtoBJKNATriqf4t9pzN9vrsaodG` (a4d6f77, la app de la 196). Deja de ser de un clic con el despliegue del commit de estos
+>     documentos.
+>   - O `git checkout a4d6f77 -- src scripts && git rm -q src/lib/contrasenaNueva.js scripts/probar-contrasena-nueva.mjs`, commit y subir.
+>     Ensayada en una copia aparte: deja `src` y `scripts` como a4d6f77 y `tests` como la 197 (con el arreglo de ses-165; `sesion-6` queda sin
+>     registrar y no corre). No con `git revert`: 9adc14c también trae la base y sus scripts, que otros commits cambiaron después.
+>   - La base, después: `docs/una-sola-cuenta/contrasena_al_entrar_vuelta_atras.sql`.
 
 Marcelo, 27 y 29-nov: la misma contraseña temporal para todos y que, la primera vez que entren, cada una de las cinco apps les pida escoger la suya; que la compu la recuerde y que las veces siguientes sea una entrada normal. Es para Karla, Genaro, Dulce y Lupita, que todavía no se ligan a su `nombre@sygma.mx`. **Es una sola contraseña por cuenta**: la que se pone en una app sirve en las cinco. El plan, la base, lo que hace Auth y el orden, en `docs/una-sola-cuenta/LEEME.md` («Contraseñas»).
 
