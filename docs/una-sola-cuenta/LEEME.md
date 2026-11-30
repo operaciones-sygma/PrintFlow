@@ -104,6 +104,11 @@ Central:
   - **Falta:** `medir-temporal.sql` en el día (quién ya puso la suya y quién entró con la temporal: si alguien entró antes que su dueño, se ve aquí y
     en `auth.sessions`); `apagar_vieja` de cada uno de los cuatro (y de `admin@padillahnos.local`) cuando ya haya entrado con la nueva; los avisos
     de `mensajes.md`, por WhatsApp desde el teléfono de Marcelo, sin la temporal.
+  - **Si a alguien se le olvida la suya** (desde el 30-nov a las 03:17, CobranzaFlow v3.7.1063): Marcelo entra a CobranzaFlow → Usuarios →
+    «Nueva contraseña». Le pone otra temporal con su marca, y al entrar a cualquiera de las cinco apps le pide escoger la suya. Arturo, Gerardo,
+    Germán y Noemí, que no tienen CobranzaFlow, salen abajo, en «Sólo en las otras apps». El mismo panel dice quién sigue con la temporal, cuándo
+    entró cada quien y cuántas sesiones tiene, y tiene «Cerrar sesiones» (se nota al recargar o en menos de una hora). La contraseña que escoge cada
+    quien no se ve en ningún lado: Auth sólo guarda su huella.
 
 **Cómo funciona.**
 - **La marca.** La temporal se pone con su marca, `auth.users.raw_app_meta_data.contrasena_temporal = {huella, desde}`. La huella son los 29
