@@ -25336,8 +25336,6 @@ export default function PrintFlow() {
   return (
     <div style={{minHeight:"100vh",background:C.canvas,fontFamily:"'Geist',sans-serif",color:C.tx,display:"flex",alignItems:"flex-start",fontVariantNumeric:"tabular-nums"}}>
       <link href={FNT} rel="stylesheet"/>
-      {/* v10.84.197 — la primera vez con la contraseña temporal (la marca de la cuenta), antes de todo: encima de la app, en un portal */}
-      <PonLaTuya adentro={!!user} onSalir={logout} onListo={()=>showToast("Listo: ya quedó tu contraseña nueva.")}/>
       <style>{`
 @keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
 @keyframes menuFade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
@@ -25362,6 +25360,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .pf-skel{background:linear-gradient(90deg,#ececef 25%,#f5f5f7 50%,#ececef 75%);background-size:360px 100%;animation:shimmer 1.15s linear infinite;border-radius:8px}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 `}</style>
+      {/* v10.84.197 — la primera vez con la contraseña temporal (la marca de la cuenta), antes de todo: encima de la app, en un portal. Va DESPUÉS
+          del estilo global: los bancos de la forma y del plano lo copian buscando el <style> justo debajo de <link href={FNT}> (tests/banco/gen-orden.mjs) */}
+      <PonLaTuya adentro={!!user} onSalir={logout} onListo={()=>showToast("Listo: ya quedó tu contraseña nueva.")}/>
       {/* ═══ SIDEBAR (v10.60.0 redesign) ═══ */}
       <div style={{width:sbPlegado?64:222,flexShrink:0,height:"100vh",position:"sticky",top:0,background:C.card,borderRight:"0.5px solid "+C.bd,display:"flex",flexDirection:"column",overflow:"hidden",zIndex:50}}>{/* v10.84.158 — sin animar el ancho (la critique del marco, el detector: animar `width` recalcula la página en cada cuadro) */}
         <div style={{display:"flex",alignItems:"center",gap:9,padding:"15px 16px",minHeight:58,flexShrink:0,position:"relative"}}>
