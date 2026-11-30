@@ -205,7 +205,10 @@ Con el OK de Marcelo de las 19:53 (*«sí, te doy mi OK, sigo tus recomendacione
     - `pf_uid_username`: «admin» en las funciones compartidas.
 - **Después de cada `ligar`**, correr las pruebas que usan a las personas de verdad contra la base:
   - en PrintFlow, `node tests/romper/permisos.mjs` y `archivos.mjs`;
-  - en CobranzaFlow, `node scripts/probar-corregir-precio-base.mjs` y `probar-grupos-base.mjs`.
+  - en CobranzaFlow, `node scripts/probar-corregir-precio-base.mjs` y `probar-grupos-base.mjs`, y desde el 30-nov también
+    `probar-bitacora-fiscal.mjs`, `probar-oc-sigue-a-su-orden-base.mjs` y `probar-clientes-parecidos.mjs`. Esas tres necesitan una sesión SÓLO de
+    PrintFlow, y el `ligar` de las 00:59 se las quitó: frenaron el candado de la 1063 de CobranzaFlow (30-nov, 02:22-02:44). Ahora la arman dentro
+    del caso, que se deshace, con el renglón de PrintFlow de esa persona en una cuenta de Auth sin perfil (el detalle, en su `docs/PENDIENTES.md`).
 
 ## El plan del 29-nov, en orden (se hizo el 27-nov: arriba)
 
