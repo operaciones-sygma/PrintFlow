@@ -84,11 +84,13 @@ cuenta nombre@sygma.mx.»* Y: *«es una misma contraseña para todas las app, es
 la misma cuenta de Supabase Auth, así que hay **una sola contraseña por persona**. La que se pone en una app sirve en las cinco, y no hay manera de
 tener otra en otra app.
 
-**Cómo va (29-nov, 22:30).** Con el OK de Marcelo de las 20:49 («sí, OK base y subir CobranzaFlow, sigue tus recomendaciones») y los turnos de
+**Cómo va (29-nov, 23:50).** Con el OK de Marcelo de las 20:49 («sí, OK base y subir CobranzaFlow, sigue tus recomendaciones») y los turnos de
 Central:
 - **La base**, aplicada a las 20:55:06 (`20261130025506`): su ensayo 8 de 8 y sus 8 sabotajes cayeron; invariantes 94 de 94 y 34 de 34.
-- **CobranzaFlow v3.7.1062**, en producción a las 21:20, y **PrintFlow v10.84.197**, a las 22:25. Almacén, Contabilidad y el Cotizador siguen, un
-  candado a la vez.
+- **Las cinco apps en producción**, cada una con su candado, su revisión sin escribir y su vuelta atrás ensayada (en su CHANGELOG): CobranzaFlow
+  v3.7.1062 a las 21:20, PrintFlow v10.84.197 a las 22:25, Contabilidad a las 22:56, el Cotizador a las 23:21 y Almacén a las 23:45. Dos candados
+  frenaron y se repitieron: el primero de PrintFlow (el montaje de la pantalla antes del estilo global que copian sus bancos) y el primero de
+  Almacén (la API de administración de Supabase contestaba 502 y 504, y `base-real` no pudo correr).
 - Nadie tiene la marca todavía: la pantalla no le sale a nadie. La temporal va cuando estén arriba las cinco (el orden, abajo). Víctor y Manuel se
   quedan fuera por ahora (lo recomendó Central: Víctor nunca ha entrado y Manuel no entra desde el 1-oct; con la misma temporal, el primero que la
   supiera les escogería la contraseña); lo confirma Marcelo al dar la temporal.
