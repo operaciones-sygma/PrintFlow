@@ -61,9 +61,25 @@ Marcelo, 2-dic a las 21:02: «se quedan las metas del 6.2: entregas 80 %, client
 - **Las 14 no conformidades detectadas en noviembre siguen «por revisar»:** 11 entregas tarde y 3 regresos.
 - Clientes satisfechos (8.51 de 9 en la encuesta de noviembre) y capacitación se miden fuera de PrintFlow; la pantalla dice dónde.
 
-**En producción.** Se anota al subir: primero la pantalla, con el candado; después la base, con su ensayo en producción y el OK.
+**En producción.**
+- **La pantalla:** 2-dic, READY a las 21:55:58 en `dpl_8XPz6J6M4Q5z5sSHihqXV2ZrXWi2`. Commits a949b63 (pruebas), 82bef2b (la migración, todavía sin aplicar), 301dbf2 (la pantalla), ec1844d y a8719f9 (docs).
+  - Candado: 3724 de 3724 (16 nuevas), de a 4, 1011 s, sin regresiones.
+  - Dos inestables, det-118 y aud-12: un recurso del banco que no cargó con `net::ERR_NO_BUFFER_SPACE` (la red de Windows), sin eventos 4231/4266. Ninguna se tocó en la 198; quedaron revisadas.
+  - Revisado en producción, sin escribir: los dos dominios sirven el mismo index y los mismos 6 archivos, byte a byte, con los textos nuevos. El recorrido de los 8 roles en eosin: nada truena.
+  - El recorrido no entra a «Indicadores del mes» y la cuenta de pruebas no puede leerlos (sólo Dirección): la pantalla con la base de antes la cubren ses-461 y ses-487.
+- **La base:** `v10_84_198_metas_del_6_2` aplicada el 2-dic a las 22:01:38 por la API de administración, versión `20261203040139`, con el OK de Marcelo de las 21:13:19 y el turno de Central.
+  - Antes, el ensayo en producción que se deshace dio octubre 31 de 40, noviembre 44 de 59 y diciembre 11 de 12, con la función ya puesta. Un primer intento falló en mi bloque de cierre (le faltaba `into r`) y no dejó nada (revisado).
+  - Revisado después, sólo leyendo:
+    - las 5 metas del 6.2, con su fuente;
+    - noviembre guardado otra vez («rehecho 2-dic: metas del 6.2, entrega del 9.1.3»): 74.6 %, 44 de 59, 15 tarde, 8 de maquila; sin quejas;
+    - `authenticated` y `anon` no ejecutan `indicadores_calcular`;
+    - el trabajo de cada noche, igual.
+  - Al guardar, `nc_detectar()` abrió tres no conformidades: NC-0015 (P-0791), NC-0016 (P-0770) y NC-0017 (P-0778). Son entregas tarde que se entregaron el 2-dic; las habría abierto igual el trabajo de las 00:15. No cambió ninguna de antes. Hay 17, todas «por revisar».
 
-**Vuelta atrás.** Se anota al subir. La base tiene la suya (`v10.84.198_metas_del_6_2_vuelta_atras.sql`). La pantalla de la 198 lee las dos formas, así que no hace falta regresarla.
+**Vuelta atrás.**
+- **La base:** `docs/migrations/v10.84.198_metas_del_6_2_vuelta_atras.sql`, con el OK de Marcelo y el turno de Central. Regresa las metas y la cuenta de la 195, quita `fuente` y vuelve a guardar noviembre con ellas, salvo que ya tenga revisión escrita. Ensayada en local.
+- **La pantalla:** promover `dpl_DQFmJLhvqpocuSYCZCQyQMg1Y7R4` (ba1f140, el código de la 197), o `git revert --no-edit 301dbf2 a949b63` y subir. El revert quedó ensayado en un worktree: deja `src` y `tests` como ba1f140, salvo `tests/LEEME.md`.
+- La pantalla de la 198 lee las dos formas de la base, así que cada parte se puede regresar sola. La de la 197 con la base nueva diría «Sin entregas con fecha»: si se regresa la pantalla, que sea con la base.
 
 **Sin probar.** El primer guardado real con la función nueva: el 1-ene a las 00:20, diciembre.
 
