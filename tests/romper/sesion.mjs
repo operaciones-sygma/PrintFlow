@@ -3913,6 +3913,132 @@ await caso("ses-479-volver-a-leer-no-borra-lo-escrito", async ({ p, s }) => {
   const v = await REV(NOV(p)).inputValue().catch(() => "(sin la caja)");
   ok("ses-479-volver-a-leer-no-borra-lo-escrito", v === "Escrito a medias", v);
 });
+// ════════════════════════ v10.84.198: las metas del 6.2 y la entrega a tiempo del 9.1.3 (Marcelo, 2-dic) ════════════════════════
+// «Se quedan las metas del 6.2: entregas 80 %, clientes 7 de 9, quejas atendidas en 10 días hábiles, capacitación 100 % y merma con línea base. Las entregas a
+//   tiempo se miden como el 9.1.3: las órdenes que vencen en el mes… lo demás que mides puede quedarse como dato, no como meta.» Lo que debería ver Dirección: las
+//   cinco del 6.2 en su orden; la entrega con las que vencían; lo que no mide PrintFlow dicho, sin «cumple»; sin quejas, sin un 100 % inventado; lo demás como dato.
+//   Un mes guardado con las metas de antes se sigue viendo con las suyas. Vuelta 1: escritas contra la 197.
+const METAS_62 = () => [
+  { clave: "entrega_a_tiempo", nombre: "Entregas a tiempo", meta: "80 % o más: de las órdenes que vencen en el mes, las que llegaron a Empaque o Salidas (la maquila, recibida) a más tardar su fecha", umbral: 80, sentido: "al_menos", orden: 1, desde: "2026-11-05", fuente: null },
+  { clave: "merma", nombre: "Merma", meta: "Se fija con la línea base de noviembre y diciembre de 2026", umbral: null, sentido: null, orden: 2, desde: "2026-11-05", fuente: null },
+  { clave: "satisfaccion", nombre: "Clientes satisfechos", meta: "7 o más de 9: la calificación promedio de la encuesta", umbral: 7, sentido: "al_menos", orden: 3, desde: "2026-11-05", fuente: "La encuesta de satisfacción (VEN-F-01), cada semestre" },
+  { clave: "quejas_atendidas", nombre: "Quejas atendidas a tiempo", meta: "100 % atendidas en 10 días hábiles", umbral: 100, sentido: "al_menos", orden: 4, desde: "2026-11-05", fuente: null },
+  { clave: "capacitacion", nombre: "Personal capacitado", meta: "100 % de las capacitaciones programadas", umbral: 100, sentido: "al_menos", orden: 5, desde: "2026-11-05", fuente: "El programa de capacitación (ADM-F-02), cada trimestre" }];
+const ENT_NOV = { regla: "9.1.3", vencen: 59, a_tiempo: 44, tarde: 15, sin_llegar: 0, de_maquila: 8, por_vencer: 0, pct: 74.6 };
+const QA0 = { recibidas: 0, a_tiempo: 0, tarde: 0, sin_atender: 0, en_plazo: 0, pct: null };
+const VALORES_62 = (x = {}) => VALORES({ entrega_a_tiempo: ENT_NOV, quejas_atendidas: QA0, ...x });
+const MES_NOV_62 = (x = {}) => MES_NOV({ valores: VALORES_62(), metas: METAS_62(), guardado_por: "rehecho 2-dic: metas del 6.2, entrega del 9.1.3", ...x });
+const DIC_HOY = (x = {}) => VALORES_62({ mes: "2026-12", entrega_a_tiempo: { regla: "9.1.3", vencen: 12, a_tiempo: 11, tarde: 1, sin_llegar: 0, de_maquila: 1, por_vencer: 80, pct: 91.7 }, quejas: { n: 0 }, regresos_por_falla: { n: 0, por_revisar: 0, no_eran: 0 }, ...x });
+const conInd62 = (meses = [MES_NOV_62()], enCurso = DIC_HOY()) => { const c = conInd(meses, enCurso); return { filas: { ...c.filas, metas_calidad: METAS_62() }, enCurso }; };
+const nombresDeFilas = (p, seccion) => p.getByRole("region", { name: seccion }).locator("tbody tr td:first-child").allInnerTexts().then(a => a.map(t => t.trim())).catch(() => []);
+const textoSec = (p, seccion) => p.getByRole("region", { name: seccion }).innerText().then(t => t.replace(/\s+/g, " ")).catch(() => "(sin la sección)");
+const SEC_NOV = "Indicadores de noviembre de 2026", SEC_HOY = "El mes en curso";
+const LAS_5 = ["Entregas a tiempo", "Merma", "Clientes satisfechos", "Quejas atendidas a tiempo", "Personal capacitado"];
+await caso("ses-480-las-cinco-metas-del-6-2-en-su-orden", async ({ p, s }) => {
+  const c = conInd62(); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const nov = await nombresDeFilas(p, SEC_NOV), hoy = await nombresDeFilas(p, SEC_HOY), merma = await filaDe(p, "Merma", SEC_NOV);
+  ok("ses-480-las-cinco-metas-del-6-2-en-su-orden", JSON.stringify(nov) === JSON.stringify(LAS_5) && JSON.stringify(hoy) === JSON.stringify(LAS_5) && /línea base/.test(merma) && /—$/.test(merma.trim()),
+    JSON.stringify(nov) + " | " + JSON.stringify(hoy));
+});
+await caso("ses-481-la-entrega-como-el-9-1-3", async ({ p, s }) => {
+  const c = conInd62(); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const f = await filaDe(p, "Entregas a tiempo", SEC_NOV);
+  ok("ses-481-la-entrega-como-el-9-1-3", /80 % o más/.test(f) && /74\.6% \(44 de 59 que vencían/.test(f) && /15 llegaron tarde/.test(f) && /✗ No cumple/.test(f) && !/con fecha|sin fecha/.test(f), f);
+});
+await caso("ses-482-el-mes-en-curso-no-cuenta-lo-que-vence-despues", async ({ p, s }) => {
+  const c = conInd62(); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const f = await filaDe(p, "Entregas a tiempo", SEC_HOY);
+  ok("ses-482-el-mes-en-curso-no-cuenta-lo-que-vence-despues", /91\.7% \(11 de 12 que vencían/.test(f) && /80 vencen después/.test(f) && /✓ Cumple/.test(f), f);
+});
+await caso("ses-483-lo-que-no-mide-printflow-lo-dice-sin-cumple", async ({ p, s }) => {
+  const c = conInd62(); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const cl = await filaDe(p, "Clientes satisfechos", SEC_NOV), ca = await filaDe(p, "Personal capacitado", SEC_NOV);
+  ok("ses-483-lo-que-no-mide-printflow-lo-dice-sin-cumple", [cl, ca].every(x => /Se mide fuera de PrintFlow/.test(x) && /—$/.test(x.trim()) && !/Sin dato|Cumple/.test(x)) && /VEN-F-01/.test(cl) && /ADM-F-02/.test(ca) && /7 o más de 9/.test(cl), cl + " | " + ca);
+});
+await caso("ses-484-sin-quejas-no-inventa-un-100", async ({ p, s }) => {
+  const c = conInd62(); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const f = await filaDe(p, "Quejas atendidas a tiempo", SEC_NOV);
+  ok("ses-484-sin-quejas-no-inventa-un-100", /Sin quejas en el mes/.test(f) && /—$/.test(f.trim()) && !/100%|Cumple|Sin dato/.test(f.replace(/100 % atendidas/, "")), f);
+});
+await caso("ses-485-quejas-atendidas-con-sus-cifras", async ({ p, s }) => {
+  const c = conInd62([MES_NOV_62({ valores: VALORES_62({ quejas_atendidas: { recibidas: 5, a_tiempo: 3, tarde: 1, sin_atender: 0, en_plazo: 1, pct: 75 }, quejas: { n: 5 } }) })]); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const f = await filaDe(p, "Quejas atendidas a tiempo", SEC_NOV);
+  ok("ses-485-quejas-atendidas-con-sus-cifras", /75% \(3 de 4 en 10 días hábiles/.test(f) && /1 tarde/.test(f) && /1 sigue en plazo/.test(f) && /✗ No cumple/.test(f), f);
+});
+await caso("ses-486-lo-demas-como-dato-sin-meta", async ({ p, s }) => {
+  const c = conInd62(); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const filas = await nombresDeFilas(p, SEC_NOV), t = await textoSec(p, SEC_NOV);
+  const dato = (t.match(/Datos del mes, sin meta:.*$/) || [""])[0];
+  ok("ses-486-lo-demas-como-dato-sin-meta", !filas.some(n => /Regresos|Devoluciones|Quejas del cliente/.test(n)) && /Regresos por falla: 2 \(1 por revisar/.test(dato) && /Devoluciones: 0/.test(dato) && /Quejas recibidas: 3/.test(dato) && /No conformidades del mes: 14/.test(dato) && /Salidas de Diseño a CTP o Lista: 95/.test(dato) && !/Cumple/.test(dato),
+    JSON.stringify(filas) + " | " + dato.slice(0, 220));
+});
+await caso("ses-487-un-mes-guardado-con-las-metas-de-antes-se-ve-con-las-suyas", async ({ p, s }) => {
+  const c = conInd62([MES_NOV()]); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const nov = await nombresDeFilas(p, SEC_NOV), hoy = await nombresDeFilas(p, SEC_HOY), e = await filaDe(p, "Entrega a tiempo", SEC_NOV);
+  ok("ses-487-un-mes-guardado-con-las-metas-de-antes-se-ve-con-las-suyas", JSON.stringify(nov) === JSON.stringify(["Entrega a tiempo", "Regresos de etapa por falla", "Devoluciones", "Quejas del cliente", "Merma"]) && JSON.stringify(hoy) === JSON.stringify(LAS_5) && /85\.5% \(47 de 55 con fecha/.test(e),
+    JSON.stringify(nov) + " | " + JSON.stringify(hoy));
+});
+for (const [id, vp] of [["ses-488a-a-1366", { width: 1366, height: 768 }], ["ses-488b-a-1920", { width: 1920, height: 1080 }]]) await caso(id + "-las-metas-del-6-2-con-datos-raros-no-se-salen", async ({ p, s }) => {
+  const largo = "Benachrichtigungseinstellungen".repeat(5) + " 🎉 عربي";
+  const metas = METAS_62().map(m => m.fuente ? { ...m, fuente: m.fuente + " " + largo } : m.clave === "merma" ? { ...m, meta: largo } : m);
+  const c = conInd62([MES_NOV_62({ metas, valores: VALORES_62({ quejas_atendidas: { recibidas: 1234, a_tiempo: 999, tarde: 200, sin_atender: 30, en_plazo: 5, pct: 81.3 } }) })]); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const r = await p.evaluate(() => ({ ancho: document.documentElement.scrollWidth, ventana: innerWidth, sale: [...document.querySelectorAll("section *")].filter(x => !/^(INPUT|TEXTAREA|TABLE|TBODY|THEAD|TR)$/.test(x.tagName) && x.scrollWidth > x.clientWidth + 2 && getComputedStyle(x).overflowX !== "auto").length }));
+  ok(id + "-las-metas-del-6-2-con-datos-raros-no-se-salen", r.ancho <= r.ventana && r.sale === 0, JSON.stringify(r));
+}, { viewport: vp });
+
+// v10.84.198 — vuelta 2, por donde no se diseñó: el mes en curso sin vencidas todavía, un mes sin órdenes que vencieran, quejas todas en plazo, una sola de
+//   cada cosa (los singulares), una meta que la pantalla no conoce (y una «de fuera» que trae cifra), un mes guardado sin metas.
+const ENT = x => ({ regla: "9.1.3", vencen: 0, a_tiempo: 0, tarde: 0, sin_llegar: 0, de_maquila: 0, por_vencer: 0, pct: null, ...x });
+await caso("ses-489-el-mes-en-curso-sin-vencidas-todavia", async ({ p, s }) => {
+  const c = conInd62([MES_NOV_62()], DIC_HOY({ entrega_a_tiempo: ENT({ por_vencer: 7 }) })); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const f = await filaDe(p, "Entregas a tiempo", SEC_HOY);
+  ok("ses-489-el-mes-en-curso-sin-vencidas-todavia", /Todavía no vence ninguna · 7 vencen después: todavía no cuentan/.test(f) && /—$/.test(f.trim()) && !/Cumple|NaN|null|0%/.test(f), f);
+});
+await caso("ses-490-un-mes-sin-ordenes-que-vencieran", async ({ p, s }) => {
+  const c = conInd62([MES_NOV_62({ valores: VALORES_62({ entrega_a_tiempo: ENT({}) }) })]); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const f = await filaDe(p, "Entregas a tiempo", SEC_NOV);
+  ok("ses-490-un-mes-sin-ordenes-que-vencieran", /Ninguna orden vencía en el mes/.test(f) && /—$/.test(f.trim()) && !/Cumple|NaN|null|0%/.test(f), f);
+});
+await caso("ses-491-quejas-todas-en-plazo", async ({ p, s }) => {
+  const c = conInd62([MES_NOV_62({ valores: VALORES_62({ quejas_atendidas: { recibidas: 2, a_tiempo: 0, tarde: 0, sin_atender: 0, en_plazo: 2, pct: null }, quejas: { n: 2 } }) })]); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const f = await filaDe(p, "Quejas atendidas a tiempo", SEC_NOV);
+  ok("ses-491-quejas-todas-en-plazo", /2 quejas, todas todavía en plazo/.test(f) && /—$/.test(f.trim()) && !/Cumple|NaN|null/.test(f), f);
+});
+await caso("ses-492-una-sola-de-cada-cosa-en-singular", async ({ p, s }) => {
+  const c = conInd62([MES_NOV_62()], DIC_HOY({ entrega_a_tiempo: ENT({ vencen: 3, a_tiempo: 1, tarde: 1, sin_llegar: 1, de_maquila: 1, por_vencer: 1, pct: 33.3 }), quejas_atendidas: { recibidas: 2, a_tiempo: 0, tarde: 0, sin_atender: 1, en_plazo: 1, pct: 0 } }));
+  s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const e = await filaDe(p, "Entregas a tiempo", SEC_HOY), q = await filaDe(p, "Quejas atendidas a tiempo", SEC_HOY);
+  ok("ses-492-una-sola-de-cada-cosa-en-singular", /33\.3% \(1 de 3 que vencían; 1 llegó tarde; 1 sin llegar\) · 1 de maquila, contada al recibirse · 1 vence después: todavía no cuenta/.test(e) && /✗ No cumple/.test(e) &&
+    /0% \(0 de 1 en 10 días hábiles; 1 sin atender y ya fuera de plazo\) · 1 sigue en plazo/.test(q) && /✗ No cumple/.test(q), e + " | " + q);
+});
+await caso("ses-493-una-meta-que-la-pantalla-no-conoce-y-una-de-fuera-con-cifra", async ({ p, s }) => {
+  const metas = [...METAS_62(), { clave: "x_nueva", nombre: "Algo nuevo", meta: "Lo que diga Dirección", umbral: 5, sentido: "al_menos", orden: 6, desde: "2026-12-01", fuente: null }];
+  const c = conInd62([MES_NOV_62({ metas, valores: VALORES_62({ satisfaccion: 8.5, capacitacion: { pct: 40 } }) })]); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const x = await filaDe(p, "Algo nuevo", SEC_NOV), cl = await filaDe(p, "Clientes satisfechos", SEC_NOV), ca = await filaDe(p, "Personal capacitado", SEC_NOV);
+  ok("ses-493-una-meta-que-la-pantalla-no-conoce-y-una-de-fuera-con-cifra", /Sin dato/.test(x) && /—$/.test(x.trim()) && [cl, ca].every(f => /Se mide fuera de PrintFlow/.test(f) && /—$/.test(f.trim()) && !/Cumple/.test(f)), [x, cl, ca].join(" | "));
+});
+await caso("ses-494-un-mes-guardado-sin-metas-se-lee-con-los-renglones-de-antes", async ({ p, s }) => {
+  const c = conInd62([MES_NOV_62({ metas: [] })]); s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const nov = await nombresDeFilas(p, SEC_NOV), e = await filaDe(p, "Entrega a tiempo", SEC_NOV);
+  ok("ses-494-un-mes-guardado-sin-metas-se-lee-con-los-renglones-de-antes", JSON.stringify(nov) === JSON.stringify(["Entrega a tiempo", "Regresos de etapa por falla", "Devoluciones", "Quejas del cliente", "Merma"]) && /74\.6% \(44 de 59 que vencían/.test(e) && /—$/.test(e.trim()),
+    JSON.stringify(nov) + " | " + e);
+});
+
 await caso("ses-446-el-historial-dice-quien-y-que", async ({ p, s }) => {
   s.filas = conNC([NCF("NC-0001", { es_no_conformidad: true, causa: "RGB", historial: [{ en: haceH(3), por: "admin", cambios: { es_no_conformidad: [null, true], causa: [null, "RGB"] } }], cambiada_en: haceH(3), cambiada_por: "admin" })]);
   await aNC(p, s);
