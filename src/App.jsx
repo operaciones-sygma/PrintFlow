@@ -20180,13 +20180,43 @@ function AnotarNoConformidad({orders,onAnotada,onClose}){
 // v10.84.195 — (vuelta 2) un mes guardado sin una cifra (el cálculo cambió después, o la llave no vino) dice «Sin dato» y no compara: antes decía «0 · ✓ Cumple»,
 //   «Sin entregas con fecha» o «No se registró merma», que es inventar. `nombre`, por si las metas guardadas con el mes no traen ese renglón.
 const SIN_DATO="Sin dato";
-const INDICADORES_DEL_MES=[
-  {clave:"entrega_a_tiempo",nombre:"Entrega a tiempo",valor:v=>v?.entrega_a_tiempo?.con_fecha?v.entrega_a_tiempo.pct??null:null,dice:v=>{const e=v?.entrega_a_tiempo;if(!e)return SIN_DATO;return e.con_fecha?e.pct+"% ("+e.a_tiempo+" de "+e.con_fecha+" con fecha"+(e.sin_fecha?"; "+e.sin_fecha+" sin fecha, no cuentan":"")+")":"Sin entregas con fecha"+(e.sin_fecha?" ("+e.sin_fecha+" sin fecha)":"")}},
-  {clave:"regresos_por_falla",nombre:"Regresos de etapa por falla",valor:v=>v?.regresos_por_falla?.n??null,dice:v=>{const r=v?.regresos_por_falla;if(!r||r.n==null)return SIN_DATO;return r.n+(r.por_revisar?" · "+r.por_revisar+" por revisar en «No conformidades»":"")+(r.no_eran?" · "+r.no_eran+" no eran":"")}},
-  {clave:"devoluciones",nombre:"Devoluciones",valor:v=>v?.devoluciones?.n??null,dice:v=>v?.devoluciones?.n==null?SIN_DATO:String(v.devoluciones.n)},
-  {clave:"quejas",nombre:"Quejas del cliente",valor:v=>v?.quejas?.n??null,dice:v=>v?.quejas?.n==null?SIN_DATO:String(v.quejas.n)},
-  {clave:"merma",nombre:"Merma",valor:()=>null,dice:v=>{const m=v?.merma;if(!m)return SIN_DATO;return m.renglones?m.renglones+(m.renglones===1?" registro en ":" registros en ")+m.ordenes+(m.ordenes===1?" orden":" órdenes")+" · "+Number(m.piezas||0).toLocaleString("es-MX")+" piezas, "+Number(m.pliegos||0).toLocaleString("es-MX")+" pliegos":"No se registró merma"}},
+// v10.84.198 — (Marcelo, 2-dic: «se quedan las metas del 6.2… las entregas a tiempo se miden como el 9.1.3… lo demás que mides puede quedarse como dato, no como
+//   meta») los renglones ya no son fijos: salen de las metas (las guardadas con el mes, o las de hoy) en su orden, y cada una se lee con su medidor. La que no mide
+//   PrintFlow (metas_calidad.fuente: la encuesta, la capacitación) dice dónde se mide y no marca «cumple»; lo demás que se mide va abajo, como dato sin meta. Un mes
+//   guardado con las metas de antes se sigue viendo con las suyas, y la entrega de antes con su forma («con fecha»).
+const cuantos=(n,uno,varios)=>n+" "+(n===1?uno:varios);
+const entregaDelMes=v=>{const e=v?.entrega_a_tiempo;if(!e)return null;if(e.regla==="9.1.3")return e.vencen?e.pct??null:null;return e.con_fecha?e.pct??null:null};
+const entregaDice=v=>{const e=v?.entrega_a_tiempo;if(!e)return SIN_DATO;
+  if(e.regla==="9.1.3"){   // v10.84.198 — las que VENCEN en el mes; a tiempo, la que llegó a Empaque o Salidas (la maquila, al recibirse) a más tardar su fecha
+    const resto=[e.tarde?cuantos(e.tarde,"llegó tarde","llegaron tarde"):null,e.sin_llegar?e.sin_llegar+" sin llegar":null].filter(Boolean);
+    const despues=e.por_vencer?" · "+cuantos(e.por_vencer,"vence después: todavía no cuenta","vencen después: todavía no cuentan"):"";
+    if(!e.vencen)return (e.por_vencer?"Todavía no vence ninguna":"Ninguna orden vencía en el mes")+despues;
+    return e.pct+"% ("+e.a_tiempo+" de "+e.vencen+" que vencían"+(resto.length?"; "+resto.join("; "):"")+")"+(e.de_maquila?" · "+e.de_maquila+" de maquila, "+(e.de_maquila===1?"contada":"contadas")+" al recibirse":"")+despues}
+  return e.con_fecha?e.pct+"% ("+e.a_tiempo+" de "+e.con_fecha+" con fecha"+(e.sin_fecha?"; "+e.sin_fecha+" sin fecha, no cuentan":"")+")":"Sin entregas con fecha"+(e.sin_fecha?" ("+e.sin_fecha+" sin fecha)":"")};
+// v10.84.198 — quejas atendidas a tiempo (6.2: 100 % en 10 días hábiles): sin quejas no hay porcentaje (no es «100 %»), y la que sigue en plazo todavía no cuenta
+const quejasDice=v=>{const q=v?.quejas_atendidas;if(!q)return SIN_DATO;if(!q.recibidas)return "Sin quejas en el mes";
+  const cuentan=q.recibidas-(q.en_plazo||0),plazo=q.en_plazo?" · "+cuantos(q.en_plazo,"sigue en plazo","siguen en plazo"):"";
+  if(!cuentan)return cuantos(q.recibidas,"queja","quejas")+(q.recibidas===1?", todavía en plazo":", todas todavía en plazo");
+  const resto=[q.tarde?q.tarde+" tarde":null,q.sin_atender?q.sin_atender+" sin atender y ya fuera de plazo":null].filter(Boolean);
+  return q.pct+"% ("+q.a_tiempo+" de "+cuentan+" en 10 días hábiles"+(resto.length?"; "+resto.join("; "):"")+")"+plazo};
+const MEDIDORES={
+  entrega_a_tiempo:{nombre:"Entrega a tiempo",valor:entregaDelMes,dice:entregaDice},
+  quejas_atendidas:{nombre:"Quejas atendidas a tiempo",valor:v=>{const q=v?.quejas_atendidas;return q&&q.recibidas&&q.pct!=null?q.pct:null},dice:quejasDice},
+  merma:{nombre:"Merma",valor:()=>null,dice:v=>{const m=v?.merma;if(!m)return SIN_DATO;return m.renglones?m.renglones+(m.renglones===1?" registro en ":" registros en ")+m.ordenes+(m.ordenes===1?" orden":" órdenes")+" · "+Number(m.piezas||0).toLocaleString("es-MX")+" piezas, "+Number(m.pliegos||0).toLocaleString("es-MX")+" pliegos":"No se registró merma"}},
+  regresos_por_falla:{nombre:"Regresos de etapa por falla",valor:v=>v?.regresos_por_falla?.n??null,dice:v=>{const r=v?.regresos_por_falla;if(!r||r.n==null)return SIN_DATO;return r.n+(r.por_revisar?" · "+r.por_revisar+" por revisar en «No conformidades»":"")+(r.no_eran?" · "+r.no_eran+" no eran":"")}},
+  devoluciones:{nombre:"Devoluciones",valor:v=>v?.devoluciones?.n??null,dice:v=>v?.devoluciones?.n==null?SIN_DATO:String(v.devoluciones.n)},
+  quejas:{nombre:"Quejas del cliente",valor:v=>v?.quejas?.n??null,dice:v=>v?.quejas?.n==null?SIN_DATO:String(v.quejas.n)},
+};
+// lo que se mide sin meta (si en ese mes no era meta): abajo de la tabla, sin «cumple»
+const DATOS_DEL_MES=[
+  {clave:"regresos_por_falla",dice:v=>{const r=v?.regresos_por_falla;if(!r||r.n==null)return null;const x=[r.por_revisar?r.por_revisar+" por revisar en «No conformidades»":null,r.no_eran?r.no_eran+" no eran":null].filter(Boolean);return "Regresos por falla: "+r.n+(x.length?" ("+x.join(", ")+")":"")}},
+  {clave:"devoluciones",dice:v=>v?.devoluciones?.n==null?null:"Devoluciones: "+v.devoluciones.n},
+  {clave:"quejas",dice:v=>v?.quejas?.n==null?null:"Quejas recibidas: "+v.quejas.n},
+  {clave:"no_conformidades",dice:v=>{const nc=v?.no_conformidades;return nc?"No conformidades del mes: "+(nc.del_mes??0)+" ("+(nc.abiertas??0)+" abiertas, "+(nc.cerradas??0)+" cerradas"+(nc.no_eran?", "+nc.no_eran+" no eran":"")+")":null}},
+  {clave:"diseno",dice:v=>{const d=v?.diseno;return d?"Salidas de Diseño a CTP o Lista: "+(d.salidas??0)+", con la autorización del cliente registrada "+(d.con_autorizacion??0):null}},
 ];
+// un mes guardado sin sus metas (no debería pasar: se copian al guardarlo) se lee con los renglones de la 195
+const METAS_DE_ANTES=["entrega_a_tiempo","regresos_por_falla","devoluciones","quejas","merma"].map((clave,i)=>({clave,nombre:MEDIDORES[clave].nombre,meta:null,orden:i+1}));
 const cumpleMeta=(meta,valor)=>{if(!meta||meta.umbral==null||!meta.sentido||valor==null)return null;const u=Number(meta.umbral),x=Number(valor);if(isNaN(u)||isNaN(x))return null;return meta.sentido==="al_menos"?x>=u:x<=u};
 const nombreDelMes=mes=>{const d=new Date(String(mes).slice(0,7)+"-15T12:00:00");return isNaN(d)?String(mes):d.toLocaleDateString("es-MX",{month:"long",year:"numeric"})};
 // v10.84.195 — (vuelta 2) los meses cerrados que ya debían estar guardados y no están: indicadores_guardar arranca en noviembre de 2026 y corre cada noche a las
@@ -20194,17 +20224,18 @@ const nombreDelMes=mes=>{const d=new Date(String(mes).slice(0,7)+"-15T12:00:00")
 //   (Marcelo viaja). Sin esto, el día que el trabajo no corriera, la pantalla seguiría diciendo «se guarda solo el 1 de diciembre».
 const mesesQueFaltan=(meses,ahora=Date.now())=>{const lim=new Date(ahora-7*3600000),hasta=lim.getUTCFullYear()*12+lim.getUTCMonth()-1,hay=new Set((meses||[]).map(m=>String(m.mes).slice(0,7))),r=[];for(let k=2026*12+10;k<=hasta;k++){const c=Math.floor(k/12)+"-"+String(k%12+1).padStart(2,"0");if(!hay.has(c))r.push(c)}return r};
 function TablaDelMes({valores,metas}){
-  const porClave=new Map((metas||[]).map(m=>[m.clave,m]));
-  const nc=valores?.no_conformidades,dis=valores?.diseno;   // v10.84.195 — (vuelta 2) sin su llave, el renglón de abajo no dice «0»
-  const pie=[nc&&"No conformidades del mes: "+(nc.del_mes??0)+" ("+(nc.abiertas??0)+" abiertas, "+(nc.cerradas??0)+" cerradas"+(nc.no_eran?", "+nc.no_eran+" no eran":"")+")",dis&&"Salidas de Diseño a CTP o Lista: "+(dis.salidas??0)+", con la autorización del cliente registrada "+(dis.con_autorizacion??0)].filter(Boolean);
+  // v10.84.198 — los renglones son las metas (en su orden); abajo, lo que se mide sin meta. (v10.84.195, vuelta 2: sin su llave, un dato no dice «0»)
+  const lista=(Array.isArray(metas)&&metas.length?metas:METAS_DE_ANTES).slice().sort((a,b)=>(a.orden??0)-(b.orden??0));
+  const sonMeta=new Set(lista.map(m=>m.clave));
+  const pie=DATOS_DEL_MES.filter(d=>!sonMeta.has(d.clave)).map(d=>d.dice(valores)).filter(Boolean);
   const celda={padding:"7px 8px",borderBottom:"0.5px solid "+C.bd,fontSize:12,verticalAlign:"top",overflowWrap:"anywhere"};
   return <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",tableLayout:"fixed",minWidth:560}}>
     <thead><tr>{["Indicador","Meta","Lo medido","¿Cumple?"].map((h,i)=><th key={h} style={{...celda,textAlign:"left",fontSize:10,fontWeight:700,color:C.t2,textTransform:"uppercase",width:i===3?96:i===0?"22%":undefined}}>{h}</th>)}</tr></thead>
-    <tbody>{INDICADORES_DEL_MES.map(ind=>{const m=porClave.get(ind.clave),c=cumpleMeta(m,ind.valor(valores));return <tr key={ind.clave}>
-      <td style={{...celda,fontWeight:700}}>{m?.nombre||ind.nombre}</td><td style={{...celda,color:C.t2}}>{m?.meta||"—"}</td><td style={celda}>{ind.dice(valores)}</td>
+    <tbody>{lista.map(m=>{const med=MEDIDORES[m.clave],fuera=!!m.fuente,c=fuera||!med?null:cumpleMeta(m,med.valor(valores));return <tr key={m.clave}>
+      <td style={{...celda,fontWeight:700}}>{m.nombre||med?.nombre||m.clave}</td><td style={{...celda,color:C.t2}}>{m.meta||"—"}</td><td style={celda}>{fuera?"Se mide fuera de PrintFlow: "+m.fuente:med?med.dice(valores):SIN_DATO}</td>
       <td style={{...celda,fontWeight:700,color:c===true?C.okInk:c===false?C.dnInk:C.t2}}>{c===true?"✓ Cumple":c===false?"✗ No cumple":"—"}</td></tr>})}</tbody>
   </table>
-  {pie.length>0&&<p style={{fontSize:12,color:C.t2,margin:"8px 0 0",lineHeight:1.5,overflowWrap:"anywhere"}}>{pie.join(". ")}.</p>}</div>;
+  {pie.length>0&&<p style={{fontSize:12,color:C.t2,margin:"8px 0 0",lineHeight:1.5,overflowWrap:"anywhere"}}>Datos del mes, sin meta: {pie.join(". ")}.</p>}</div>;
 }
 function RevisionDelMes({mes,onGuardada,onSucio}){
   const [revision,setRevision]=useState(mes.revision||"");
