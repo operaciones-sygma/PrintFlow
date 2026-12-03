@@ -12,6 +12,61 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.198 — «Indicadores del mes» con las metas del 6.2 y la entrega a tiempo medida como el 9.1.3 — 2-dic-2026
+
+Marcelo, 2-dic a las 21:03: «se quedan las metas del 6.2: entregas 80 %, clientes 7 de 9, quejas atendidas en 10 días hábiles, capacitación 100 % y merma con línea base. Las entregas a tiempo se miden como el 9.1.3: las órdenes que vencen en el mes, y cuenta como entregada la que llegó a Empaque o Salidas. Ajusta metas_calidad y el indicador de entregas; lo demás que mides puede quedarse como dato, no como meta.» Y a las tres preguntas que se le hicieron (21:15), las tres recomendadas: aplicar `v10_84_198_metas_del_6_2` cuando pase su ensayo, volver a guardar noviembre (no tenía revisión escrita), y una queja cuenta como atendida cuando se anota qué se hizo.
+
+**Qué pasaba.**
+- **Dos juegos de metas para la misma auditoría (jueves 10-dic).** PrintFlow traía las «recomendadas» del 27-nov: entrega 85 %, regresos 1 o menos, devoluciones 0, quejas 2 o menos y que la merma se registre. Las del 6.2 (DIR-D-10, aprobadas por el Director General el 5-nov) son otras: entregas 80 %, clientes 7 de 9, quejas atendidas en 10 días hábiles, capacitación 100 % y merma con línea base.
+- **Y dos formas de medir la entrega.** PrintFlow contaba las entregadas en el mes: noviembre, 84.1 % (53 de 63), contra 85 %. El 9.1.3 cuenta las órdenes que vencen en el mes: noviembre, 44 de 57 (77 %) medido el 30-nov.
+- La pantalla traía sus renglones escritos a mano: no podía enseñar otras metas.
+
+**Qué se cambió.**
+- **La base** (`docs/migrations/v10.84.198_metas_del_6_2.sql`, con su vuelta atrás y su ensayo local al lado):
+  - `metas_calidad`: las 5 del 6.2, en su orden (entregas, merma, clientes, quejas, capacitación). La columna nueva `fuente` dice dónde se mide la que no mide PrintFlow: la encuesta (VEN-F-01) y el programa de capacitación (ADM-F-02).
+  - `indicadores_calcular`, la entrega como el 9.1.3. Cuentan las órdenes no canceladas que vencen en el mes, sin la venta de inventario ni el pedido web rechazado. Es a tiempo la que llegó por primera vez a Empaque o Salidas a más tardar el día de su fecha, en hora de México. La maquila cuenta al llegar a «Recibida de maquila»: así salen las cifras del 9.1.3.
+  - El mes en curso cuenta lo que ya venció y lo de hoy que ya llegó. Lo demás «vence después» y todavía no cuenta.
+  - Quejas atendidas a tiempo:
+    - Cuenta las quejas del mes anotadas en «No conformidades».
+    - Una queja está atendida la primera vez que tiene «qué se hizo» o se marca que no era; se saca de su historial.
+    - El plazo es el 10.º día hábil después del día de la queja, sin sábados, domingos ni festivos de ley.
+    - Sin quejas, no hay porcentaje. La que sigue en plazo sin atender todavía no cuenta.
+  - Lo demás (regresos, devoluciones, quejas recibidas, merma, no conformidades, salidas de Diseño) se queda en `valores`, como dato.
+  - Noviembre se vuelve a guardar con esto. Si ya tuviera revisión escrita, la migración se detiene sin cambiar nada.
+- **La pantalla** (`TablaDelMes`):
+  - Los renglones son las metas guardadas con el mes (o las de hoy), en su orden, y cada una se lee con su medidor (`MEDIDORES`).
+  - La que no mide PrintFlow dice «Se mide fuera de PrintFlow: …» y no marca «cumple», aunque llegue una cifra.
+  - Lo demás sale abajo, como «Datos del mes, sin meta».
+  - Un mes guardado con las metas de antes se ve con las suyas, y la entrega de antes con su forma («con fecha»). Por eso la pantalla se sube antes que la base: lee las dos. Con la base nueva, la pantalla de la 197 habría dicho «Sin entregas con fecha».
+
+**Lo medido** (sólo leyendo, con el SQL de la función): octubre 31 de 40 (77.5 %, el mismo número del 9.1.3); noviembre 44 de 59 (74.6 %, contra 80: en alarma); diciembre al 2-dic, 11 de 12, con 80 que vencen después. El 44 de 57 del 9.1.3 se midió el 30-nov: P-0791 (maquila) y P-0846 vencían ese día y llegaron el 2-dic, así que entonces todavía no contaban.
+
+**Cómo se probó.**
+- **La base, en PGlite** (`node docs/migrations/v10.84.198_ensayo_local.mjs`, encima de la 194, la 195, la 195b y `es_festivo_de_ley` de la 189):
+  - **Vuelta 1:** sin la 198 fallaban 8 de 11. Con ella encontró un bug en la primera versión de la función: una queja con «qué se hizo» escrito después contaba como atendida desde que se anotó, porque el valor de hoy se tomaba como el de antes.
+  - **Vuelta 2**, por donde no se diseñó: la queja de un sábado, la atendida el mismo día, la orden que vence en festivo y llega al día siguiente (tarde: el 9.1.3 no recorre la fecha), la que llegó el mes anterior, y un mes sin nada que venciera y otro sin quejas (sin porcentaje). 4 de 4.
+  - También: que se niegue a rehacer noviembre si ya tiene revisión, la vuelta atrás y volver a aplicarla. 17 de 17.
+- **La pantalla** (`sesion-5`, ses-480 a ses-494, con la app real y la base simulada):
+  - **Vuelta 1:** 8 de 10 fallaban contra la 197.
+  - **Vuelta 2:** el mes en curso sin vencidas, un mes sin órdenes, quejas todas en plazo, los singulares, una meta desconocida y una «de fuera» con cifra, y un mes guardado sin metas. Falló 1 de 6: decía «1 de maquila, contadas».
+  - Las de indicadores, 41 de 41.
+- **Sabotajes:** 22 (12 de la pantalla, 10 de la base). Caen todos.
+- `npx vite build` y `probar-alcance.sh`, sin fugas.
+
+**Qué NO se tocó.** Quién ve los indicadores (sólo Dirección). El trabajo de cada noche (guarda el mes cerrado a las 00:20 del día 1). «No conformidades» y su detección. Las otras tablas y pantallas.
+
+**Para Marcelo.**
+- **La hoja de vida del 9.1.3 se contradice:** su fórmula escrita dice «las que llegaron a Empaque o Salidas en el mes», y sus cifras cuentan las que vencen. Además, noviembre cerrado es 44 de 59, no 44 de 57. Lo lleva la conversación ISO (se lo pasó Central).
+- **No hay ninguna queja anotada en «No conformidades».** La de Calzados Finos Italianos (2-dic) está sólo en VEN-F-02. Para que «quejas atendidas» la cuente, hay que anotarla también ahí; su plazo vence el 16-dic.
+- **Las 14 no conformidades detectadas en noviembre siguen «por revisar»:** 11 entregas tarde y 3 regresos.
+- Clientes satisfechos (8.51 de 9 en la encuesta de noviembre) y capacitación se miden fuera de PrintFlow; la pantalla dice dónde.
+
+**En producción.** Se anota al subir: primero la pantalla, con el candado; después la base, con su ensayo en producción y el OK.
+
+**Vuelta atrás.** Se anota al subir. La base tiene la suya (`v10.84.198_metas_del_6_2_vuelta_atras.sql`). La pantalla de la 198 lee las dos formas, así que no hace falta regresarla.
+
+**Sin probar.** El primer guardado real con la función nueva: el 1-ene a las 00:20, diciembre.
+
 ## v10.84.197 — «Pon tu contraseña nueva»: la primera vez que se entra con la contraseña temporal — 29-nov-2026
 
 > **EN PRODUCCIÓN el 29-nov a las 22:25** (`a4d6f77..dcfa900`, desde la copia principal, con el turno de Central; el push de PrintFlow está
