@@ -393,6 +393,15 @@ await caso("an-37-a-tiempo-si-estaba-lista-a-tiempo-aunque-no-esperara", "modo=e
     `a tiempo «${t}» (debe: 71 %, 5 de 7: las 2 de antes y P-0120, P-0122 y P-0123, listas a tiempo; P-0121, lista tarde, no); la nota: «${nota || "no sale"}» (debe decir que 3 estaban listas a tiempo, sin hablar de la factura)`);
 });
 
+// ── v10.84.199 (Marcelo, 3-dic, «La primera»): quedó lista la PRIMERA vez que llegó a Empaque o a Salidas (la maquila, a Recibida). Escrita antes del arreglo ──
+await caso("an-39-empaque-a-tiempo-cuenta-a-tiempo", "modo=empaque", async p => {
+  await pestaña(p, "Eficiencia");
+  const t = await cifra(p, "atiempo");
+  const nota = ((await p.locator("[data-a-tiempo-lista],[data-a-tiempo-por-espera]").first().innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  ok("an-39-empaque-a-tiempo-cuenta-a-tiempo", /60\s?%/.test(t) && /3 de 5/.test(t) && /^1 de las a tiempo se marcó entregada después de su fecha/.test(nota),
+    `a tiempo «${t}» (debe: 60 %, 3 de 5: las 2 de 3 de antes y P-0124, que llegó a Empaque el 5 y a Salidas el 7, vencía el 6; P-0125, Empaque el 7, no); la nota: «${nota || "no sale"}» (debe decir que 1 estaba lista a tiempo)`);
+});
+
 // v10.84.183 — Marcelo, 5-nov: «para días que no se trabajan sólo damos los días festivos de ley»: septiembre de 2026 tiene 22 días entre semana, y el 16 no se trabaja
 await caso("an-38-los-dias-habiles-sin-festivos", "", async p => {
   await pestaña(p, "Máquinas"); await periodo(p, "Mes pasado");

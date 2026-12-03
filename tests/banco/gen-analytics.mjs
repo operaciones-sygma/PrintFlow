@@ -102,6 +102,16 @@ if (M.has("espera")) {
     ORDEN("oW4", "P-0123", { client: "ACABADOS", product_type: "Libros", order_type: "maquila", stage: "maq_delivered", maq_price: 3000, maq_cost: 1000, created_at: "2026-10-01T09:00:00-06:00",
       due_date: "2026-10-06", delivered_at: "2026-10-12T12:00:00-06:00", timeline: tl("2026-10-06T09:00:00-06:00", "maq_received", ["2026-10-06T10:00:00-06:00", "🔕 En espera (Torre): todavia no pide factura el cliente · hasta que cambie de etapa"]) }));
 }
+// v10.84.199 — empaque (Marcelo, 3-dic, «La primera»): dos entregadas después de su fecha (el 6): P-0124 llegó a Empaque el 5 y a Salidas el 7 (a tiempo:
+//   cuenta la primera llegada, y Empaque cuenta), P-0125 llegó a Empaque el 7 (tarde)
+if (M.has("empaque")) {
+  const paso = (fecha, etapa) => ({ to: etapa, date: new Date(fecha).toISOString(), action: "→ " + etapa });
+  TODAS.push(
+    ORDEN("oE1", "P-0124", { client: "KFC", product_type: "Bolsas", price: 3000, created_at: "2026-10-01T09:00:00-06:00", due_date: "2026-10-06", delivered_at: "2026-10-09T12:00:00-06:00",
+      timeline: [paso("2026-10-05T12:25:00-06:00", "packaging"), paso("2026-10-07T10:00:00-06:00", "salidas")] }),
+    ORDEN("oE2", "P-0125", { client: "PRB", product_type: "Cuponera", price: 3000, created_at: "2026-10-01T09:00:00-06:00", due_date: "2026-10-06", delivered_at: "2026-10-09T12:00:00-06:00",
+      timeline: [paso("2026-10-07T10:00:00-06:00", "packaging"), paso("2026-10-08T10:00:00-06:00", "salidas")] }));
+}
 // v10.84.184 — las órdenes las puede poner la tanda (tests/romper/personas.mjs: «Tiempos», con su bitácora)
 const ORDERS = window.__ordenes || (M.has("vacio") ? [] : TODAS);`,
   `// ── extraído de App.jsx por extraer.mjs ──\n` + codigo,

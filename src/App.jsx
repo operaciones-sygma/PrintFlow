@@ -3702,8 +3702,14 @@ const esperaAlCliente=o=>!!o&&ETAPAS_LISTA.includes(o.stage)&&o.snooze_kind==="a
 const seFoliaConAsignar=o=>!!o&&ETAPAS_LISTA.includes(o.stage)&&!!o.production_number&&!o.invoice_folio&&!o.has_splits&&!o.has_matrix_lines&&!o.grouped_invoice_folio&&!o.return_covered_by_folio;
 // v10.84.150 — el botón de la lista que espera al cliente (Marcelo, 17-oct): a Karla la lleva a foliarla; a los demás la reactiva, como antes
 const etiquetaYaPidio=(o,role)=>role==="karla"&&seFoliaConAsignar(o)?"Ya pidió factura · Asignar folio":"Ya pidió factura · Reactivar";
-// la última vez que quedó lista (llegó a Salidas o regresó de maquila) hasta `hasta` (ms), de su bitácora; null si no hay registro
-const listaEn=(o,hasta)=>{let m=null;for(const e of (o&&o.timeline)||[]){if(!e||!ETAPAS_LISTA.includes(e.to))continue;const x=Date.parse(e.date);if(!isNaN(x)&&(hasta==null||x<=hasta)&&(m===null||x>m))m=x}return m};
+// v10.84.199 — Marcelo, 3-dic (ISO 9001 9.1.3; 15:36: «para maquila CON QUE LLEGUEN a Recibida de Maquila ya cuentan como a tiempo» y «son 2 produccion interna
+//   y maquila completa»; 15:40: «La primera»): quedó LISTA la PRIMERA vez que llegó a Empaque o a Salidas (la maquila completa, a «Recibida de maquila»). La
+//   misma regla en el detector de «No conformidades» (`nc_detectar`, v10.84.199) y en el indicador del mes (`indicadores_calcular`, v10.84.198). Antes contaba la
+//   ÚLTIMA llegada a Salidas o a Recibida, sin Empaque: P-0735 (Empaque el 11-nov, su día el 12) y P-0760 (Empaque el 20-nov a las 18:34, su día el 20) salían
+//   tarde. `ETAPAS_LISTA` se queda para lo que espera foliarse (Salidas o recibida de maquila).
+const ETAPAS_A_TIEMPO=["packaging","salidas","maq_received"];
+// la primera vez que quedó lista (llegó a Empaque, a Salidas o regresó de maquila) hasta `hasta` (ms), de su bitácora; null si no hay registro
+const listaEn=(o,hasta)=>{let m=null;for(const e of (o&&o.timeline)||[]){if(!e||!ETAPAS_A_TIEMPO.includes(e.to))continue;const x=Date.parse(e.date);if(!isNaN(x)&&(hasta==null||x<=hasta)&&(m===null||x<m))m=x}return m};
 // v10.84.189 — Marcelo, 6-nov (ISO 9001, auditoría interna del 12-nov): «Cliente Aprobó» sólo salía después de «Prueba de Color» y «Enviar Prueba al Cliente», y en 30 días ninguna orden pasó por
 //   ahí: de lo que se autorizó, no quedaba quién ni cuándo. «Cliente autorizó sin prueba» guarda lo mismo que «Cliente Aprobó»: `proof_approved` (cuándo; regresar a Diseño lo borra) y su renglón en la
 //   bitácora (quién: `by_user`, y `by_uid` lo sella la base con la sesión). Sin columna nueva: de cuál de las dos fue lo dice el renglón, y manda el último. `como` es "sin", "con" o null: lo terminado no
@@ -3730,13 +3736,16 @@ const autorizacionDelCliente=o=>{if(!o?.proof_approved)return null;const l=[...(
 const comoAutorizo=aut=>!aut?"":aut.como==="con"?"Con prueba de color":aut.como==="sin"?"Sin prueba de color":aut.como==="reimpresion"?"Reimpresión sin cambios de "+aut.de:(aut.como==="prueba"?"Aprobó la prueba":aut.como==="sinVer"?"Sin ver prueba":"")+(aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:"");
 // el mismo cliente: por su ficha (client_id) o, sin ella, por el nombre
 const mismoCliente=(a,b)=>!!a&&!!b&&(a.client_id&&b.client_id?a.client_id===b.client_id:String(a.client_company||a.client||"").trim().toLowerCase()===String(b.client_company||b.client||"").trim().toLowerCase());
-// el fin del día de su entrega (las 23:59:59), en ms
-const finDeLaEntrega=o=>new Date(String(o.due_date).slice(0,10)+"T23:59:59").getTime();
-// lista a tiempo: está lista (en Salidas o recibida de maquila) y quedó lista a más tardar el día de su entrega
-const listaATiempo=o=>!!o&&!!o.due_date&&ETAPAS_LISTA.includes(o.stage)&&(l=>l!==null&&l<=finDeLaEntrega(o))(listaEn(o));
+// el fin del día de su entrega, en ms
+//   v10.84.199 — hasta el último milésimo (23:59:59.999): la base compara por FECHA de México (`nc_detectar`, `indicadores_calcular`), y lo que llegó o se
+//   entregó a las 23:59:59.5 de su día allá es a tiempo; aquí, con 23:59:59, salía tarde
+const finDeLaEntrega=o=>new Date(String(o.due_date).slice(0,10)+"T23:59:59.999").getTime();
+// lista a tiempo: está lista (en Empaque, en Salidas o recibida de maquila; Empaque desde v10.84.199) y quedó lista a más tardar el día de su entrega
+const listaATiempo=o=>!!o&&!!o.due_date&&ETAPAS_A_TIEMPO.includes(o.stage)&&(l=>l!==null&&l<=finDeLaEntrega(o))(listaEn(o));
 // vencida HOY: con fecha que ya pasó, sin entregar ni cancelar, y que no esté lista a tiempo ni sea una lista que espera la factura del cliente
 const vencidaAhora=o=>!!o&&!!o.due_date&&isOverdue(o.due_date)&&!esperaAlCliente(o)&&!listaATiempo(o)&&!/delivered|cancelled/.test(String(o.stage||""))&&!o.cancelled_at;
-// entregada a tiempo (los reportes): el día que se marcó entregada o, si se marcó después (aquí «entregada» se marca al foliar), el día que quedó lista
+// entregada a tiempo (los reportes): el día que se marcó entregada o, si se marcó después (aquí «entregada» se marca al foliar), el día que quedó lista (la
+//   primera vez, antes de entregarse: v10.84.199)
 const entregadaATiempo=o=>{
   if(!o||!o.due_date)return false;
   const fin=finDeLaEntrega(o),ent=Date.parse(o.delivered_at||o.deliveredAt);
@@ -18654,7 +18663,7 @@ function Analytics({orders,onReload,onAbrirOrden,bitacoraLeida=true}) {
   // v10.84.140 — a tiempo también la que quedó lista a tiempo y esperó a que el cliente pidiera su factura (aquí «entregada» se marca al foliar);
   //   v10.84.149 — con o sin la pausa (Marcelo, 17-oct: «sí, cuentan como a tiempo»)
   const onTime=conFecha.filter(entregadaATiempo).length;
-  const porLista=conFecha.filter(o=>entregadaATiempo(o)&&!(new Date(o.delivered_at||o.deliveredAt)<=new Date(o.due_date+"T23:59:59"))).length;
+  const porLista=conFecha.filter(o=>entregadaATiempo(o)&&!(Date.parse(o.delivered_at||o.deliveredAt)<=finDeLaEntrega(o))).length;   // v10.84.199 — con el mismo fin del día que la regla
   const late=conFecha.length-onTime,sinFecha=del.length-conFecha.length;
   const onTimePct=conFecha.length>0?Math.round((onTime/conFecha.length)*100):null;
   const merma=orders.flatMap(o=>(o.waste_log||[]).filter(w=>enRango(diaLocal(w.date),rango)));

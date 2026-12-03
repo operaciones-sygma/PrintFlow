@@ -57,6 +57,13 @@ const ORDENES = [
     o("o42", "2026-10-12", { client: "LISTA A TIEMPO SIN PAUSA", product_type: "Folletos", stage: "salidas", timeline: [{ to: "salidas", date: "2026-10-11T16:00:00.000Z", action: "→ salidas" }] }),
     o("o43", "2026-10-12", { client: "LISTA TARDE SIN PAUSA", product_type: "Folletos", stage: "salidas", timeline: [{ to: "salidas", date: "2026-10-13T16:00:00.000Z", action: "→ salidas" }] }),
   ] : []),
+  // v10.84.199 (Marcelo, 3-dic, «La primera»): quedó lista la PRIMERA vez que llegó a Empaque o a Salidas
+  ...(Q.get("empaque") === "1" ? [
+    o("o44", "2026-10-12", { client: "EN EMPAQUE A TIEMPO", product_type: "Folletos", stage: "packaging", timeline: [{ to: "packaging", date: "2026-10-11T18:25:00.000Z", action: "→ packaging" }] }),
+    o("o45", "2026-10-12", { client: "EN EMPAQUE TARDE", product_type: "Folletos", stage: "packaging", timeline: [{ to: "packaging", date: "2026-10-13T16:00:00.000Z", action: "→ packaging" }] }),
+    o("o46", "2026-10-12", { client: "VOLVIO A SALIDAS TARDE", product_type: "Folletos", stage: "salidas", timeline: [{ to: "salidas", date: "2026-10-10T16:00:00.000Z", action: "→ salidas" },
+      { to: "in_production", date: "2026-10-10T21:00:00.000Z", action: "→ in_production" }, { to: "salidas", date: "2026-10-13T16:00:00.000Z", action: "→ salidas" }] }),
+  ] : []),
   ...(Q.get("lleno") === "1" ? Array.from({ length: 8 }, (_, i) => o("o" + (20 + i), "2026-10-15", { client: "MUCHAS " + (i + 1) })) : []),
 ];`,
   `// ── extraído de App.jsx por extraer.mjs ──\n` + codigo,

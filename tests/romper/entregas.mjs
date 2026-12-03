@@ -247,6 +247,21 @@ await caso("ent-26-en-el-mes-tambien", "lista=1", async p => {
   ok("ent-26-en-el-mes-tambien", !!a && !/Retrasada/.test(a) && /Lista a tiempo/.test(a) && /Retrasada/.test(b), `en el mes: la lista a tiempo «${a.slice(0, 80)}»; la lista tarde «${b.slice(0, 80)}»`);
 });
 
+// ── v10.84.199 (Marcelo, 3-dic, «La primera»): quedó lista la PRIMERA vez que llegó a Empaque o a Salidas. Escritas antes del arreglo ──
+await caso("ent-27-en-empaque-a-tiempo-no-es-retrasada", "empaque=1", async p => {
+  const t = await fichaTexto(p, "EN EMPAQUE A TIEMPO"), aria = await fichaAria(p, "EN EMPAQUE A TIEMPO");
+  ok("ent-27-en-empaque-a-tiempo-no-es-retrasada", !!t && !/Retrasada/.test(t) && /Lista a tiempo/.test(t) && /lista a tiempo/i.test(aria),
+    `en Empaque desde el domingo 11, vencía el lunes 12: «${t.slice(0, 90)}»; para el lector de pantalla «${aria.slice(0, 140)}»`);
+});
+await caso("ent-28-en-empaque-tarde-sigue-retrasada", "empaque=1", async p => {
+  const t = await fichaTexto(p, "EN EMPAQUE TARDE");
+  ok("ent-28-en-empaque-tarde-sigue-retrasada", /Retrasada 2 d/.test(t) && !/Lista a tiempo/.test(t), `llegó a Empaque el martes 13, vencía el lunes 12: «${t.slice(0, 90)}»`);
+});
+await caso("ent-29-cuenta-la-primera-vez-que-llego-a-salidas", "empaque=1", async p => {
+  const t = await fichaTexto(p, "VOLVIO A SALIDAS TARDE");
+  ok("ent-29-cuenta-la-primera-vez-que-llego-a-salidas", !!t && !/Retrasada/.test(t) && /Lista a tiempo/.test(t), `en Salidas el sábado 10, regresó a máquina y volvió a Salidas el martes 13 (vencía el lunes 12): «${t.slice(0, 90)}»`);
+});
+
 await browser.close();
 for (const r of res) console.log(r);
 const fallan = res.filter(r => r.startsWith("FALLA")).length;
