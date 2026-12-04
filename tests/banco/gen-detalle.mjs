@@ -61,7 +61,10 @@ const partes = [
   // v10.84.189; v10.84.193 — y lo que el detalle usa para decir cómo autorizó el cliente (las tres respuestas de la pregunta al salir de Diseño)
   ...["TEXTO_SIN_PRUEBA", "TEXTO_APROBO_PRUEBA", "TEXTO_SIN_VER_PRUEBA", "TEXTO_REIMPRESION", "RE_QUIEN_Y_POR_DONDE", "RE_REIMPRESION", "autorizacionDelCliente", "comoAutorizo"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
   ...opcional(L.some(l => l.startsWith("const vencidaAhora=")), () => [line(/^const ETAPAS_LISTA=/, "ETAPAS_LISTA"), line(/^const esperaAlCliente=/, "esperaAlCliente"),
-    ...(L.some(l => l.startsWith("const listaATiempo=")) ? [line(/^const listaEn=/, "listaEn"), line(/^const finDeLaEntrega=/, "finDeLaEntrega"), line(/^const listaATiempo=/, "listaATiempo")] : []),
+    //   v10.84.199 — y `listaEn` y `listaATiempo` cuentan con `ETAPAS_A_TIEMPO` (Empaque, Salidas y Recibida): si el App.jsx la trae. Sin ella el banco truena
+    //   y «detalle» pasó de 12 minutos en el candado de la 199 (18:29-18:46), como en la 140
+    ...(L.some(l => l.startsWith("const listaATiempo=")) ? [...(L.some(l => l.startsWith("const ETAPAS_A_TIEMPO=")) ? [line(/^const ETAPAS_A_TIEMPO=/, "ETAPAS_A_TIEMPO")] : []),
+      line(/^const listaEn=/, "listaEn"), line(/^const finDeLaEntrega=/, "finDeLaEntrega"), line(/^const listaATiempo=/, "listaATiempo")] : []),
     // v10.84.186 — la cuenta del panel pregunta si se entregó a tiempo: lo entregado a tiempo no llega a rojo
     ...(L.some(l => l.startsWith("const entregadaATiempo=")) ? [hasta(/^const entregadaATiempo=/, /^};\s*$/, "entregadaATiempo")] : []),
     line(/^const vencidaAhora=/, "vencidaAhora")].join("\n")),
