@@ -11,6 +11,9 @@
 // Devuelve { modo: "armado" | "dev", cerrar }.
 import path from "node:path";
 import { build, preview, createServer } from "vite";
+// v10.84.200 — los bancos mandan los encabezados de producción (los de vercel.json), armados y con el servidor de desarrollo: cada tanda corre con
+//   X-Frame-Options, nosniff y los demás, como en Vercel (can-g14)
+import { encabezadosDeVercel } from "./encabezados-vercel.mjs";
 
 export async function servirBanco({ dir, puerto, raiz, nombre, dev = process.env.PROBAR_BANCO === "dev" }) {
   const configFile = path.join(dir, "vite.config.mjs");
@@ -19,7 +22,7 @@ export async function servirBanco({ dir, puerto, raiz, nombre, dev = process.env
     //   y cada banco con SU caché (con varios en paralelo compartían node_modules/.vite/deps y en Windows uno la borraba mientras otro la usaba).
     const server = await createServer({ configFile, logLevel: "error", clearScreen: false,
       cacheDir: path.join(raiz, "node_modules", ".vite-banco-" + nombre),
-      server: { host: "127.0.0.1", port: puerto, strictPort: true },
+      server: { host: "127.0.0.1", port: puerto, strictPort: true, headers: encabezadosDeVercel(raiz) },
       optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime", "@phosphor-icons/react"] } });
     await server.listen();
     return { modo: "dev", cerrar: () => server.close() };
@@ -30,6 +33,6 @@ export async function servirBanco({ dir, puerto, raiz, nombre, dev = process.env
   await build({ configFile, logLevel: "error", mode: "development", define: { "process.env.NODE_ENV": JSON.stringify("development") },
     build: { outDir, emptyOutDir: true, minify: false, sourcemap: false, reportCompressedSize: false } });
   const server = await preview({ root: dir, configFile, logLevel: "error", build: { outDir },
-    preview: { host: "127.0.0.1", port: puerto, strictPort: true } });
+    preview: { host: "127.0.0.1", port: puerto, strictPort: true, headers: encabezadosDeVercel(raiz) } });
   return { modo: "armado", cerrar: () => new Promise(r => server.httpServer.close(() => r())) };
 }

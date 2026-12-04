@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { faltan } from "../encabezados.mjs";   // v10.84.200 — los encabezados de seguridad que se piden (los de Central y Personal)
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const res = [];
 const ok = (n, c, x = "") => { if (process.env.SOLO && !new RegExp(process.env.SOLO).test(n)) return; res.push((c ? "PASA  " : "FALLA ") + n + (x ? "  · " + x : "")); };
@@ -195,6 +196,63 @@ const estado = (r) => (r === undefined ? "nada (dejó pasar)" : r?.status);
   const caso = (gancho.match(/case "\$cambios" in\s*\n\s*([^\n]+)\)/) || [])[1] || "";
   const falta = ["*middleware.js*", "*public/*"].filter(p => !caso.split("|").includes(p));
   ok("mw-10-el-candado-prueba-un-cambio-en-middleware", falta.length === 0, `el candado no corre las pruebas si sólo cambia: ${falta.join(", ")} (lista: ${caso || "no se encontró"})`);
+}
+
+// ── v10.84.200 — los encabezados de seguridad (Marcelo, 3-dic-2026: «sí, agrega los encabezados de seguridad»; los vio Central revisando la 199 sin
+//   escribir). Vuelta 1, escrita ANTES del cambio y corrida contra la v10.84.199, que no tenía vercel.json. Vercel los pone, desde vercel.json, en todo lo que
+//   contesta: también en el 401 de middleware.js (así sale en Central) y en lo que abre sin la contraseña (el logo de las hojas, el CSS). Lo que contesta
+//   de verdad lo revisa scripts/revisar-produccion.mjs después de subir; aquí, lo que se le pide a Vercel.
+const VERCEL = path.join(RAIZ, "vercel.json");
+let vercel = null, alLeerVercel = "";
+if (!fs.existsSync(VERCEL)) alLeerVercel = "no hay vercel.json: PrintFlow sólo manda el encabezado de HTTPS que pone Vercel";
+else { try { vercel = JSON.parse(fs.readFileSync(VERCEL, "utf8")); } catch (e) { alLeerVercel = "vercel.json no es JSON: " + String(e?.message || e).split("\n")[0]; } }
+{
+  const fallas = [];
+  if (alLeerVercel) fallas.push(alLeerVercel);
+  else {
+    const reglas = Array.isArray(vercel.headers) ? vercel.headers : [];
+    // la regla de todas las rutas es "/(.*)" (la de Central, Personal y CobranzaFlow), sin condiciones: `has` o `missing` la dejarían en algunas peticiones
+    const todas = reglas.filter(r => r && r.source === "/(.*)" && !r.has && !r.missing);
+    if (!todas.length) fallas.push(`ninguna regla para todas las rutas ("/(.*)" sin condiciones); las que hay: ${JSON.stringify(reglas.map(r => r && r.source))}`);
+    const h = {};
+    for (const r of todas) for (const x of r.headers || []) if (x && typeof x.key === "string") h[x.key.toLowerCase()] = x.value;
+    fallas.push(...faltan(k => h[k]));
+    // y ninguna otra regla los cambia en algunas rutas (la que va después gana: un DENY de todas las rutas no sirve si /assets/(.*) lo quita)
+    for (const r of reglas.filter(x => x && !todas.includes(x))) for (const x of r.headers || []) {
+      const k = String(x && x.key || "").toLowerCase();
+      if (k in h && x.value !== h[k]) fallas.push(`la regla "${r.source}" cambia ${k} a «${x.value}»`);
+    }
+  }
+  ok("mw-11-vercel-json-manda-los-cinco-encabezados-en-todas-las-rutas", fallas.length === 0, fallas.join("; "));
+}
+{
+  // vercel.json es sólo para los encabezados: cómo se arma (el preset de Vite del proyecto en Vercel, `vite build` a dist/) y a dónde lleva cada dirección (sin
+  //   rewrites ni redirects: la app es una sola página) se quedan como estaban. Una llave más aquí se decide y se prueba aparte. Central y Personal ponen además
+  //   "framework" y "buildCommand", que aquí no hacen falta.
+  const PERMITIDAS = ["$schema", "headers"];
+  const otras = vercel ? Object.keys(vercel).filter(k => !PERMITIDAS.includes(k)) : [];
+  ok("mw-12-vercel-json-no-cambia-como-se-arma-ni-a-donde-lleva", otras.length === 0, otras.length ? `vercel.json trae además: ${otras.join(", ")}` : "");
+}
+{
+  // vuelta 2, por donde no se diseñó: con X-Frame-Options DENY ningún marco puede cargar una dirección de PrintFlow, ni desde la misma app. Las hojas impresas
+  //   (el vale de caja de App.jsx y la hoja del plano de src/plano/hoja.js) se imprimen en un marco EN BLANCO al que se le escribe la hoja: eso no es una
+  //   dirección y sigue saliendo (la tanda plano lo imprime con su banco mandando DENY). Un marco con dirección saldría vacío en producción.
+  const archivos = [path.join(RAIZ, "index.html")];
+  const recorrer = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) recorrer(f); else if (/\.(jsx?|mjs)$/.test(e.name)) archivos.push(f); } };
+  recorrer(path.join(RAIZ, "src"));
+  let marcos = 0;
+  const conDireccion = [];
+  for (const f of archivos) {
+    const t = fs.readFileSync(f, "utf8"), rel = path.relative(RAIZ, f).replace(/\\/g, "/");
+    for (const m of t.matchAll(/<iframe\b[^>]*>/gi)) { marcos++; if (/\ssrc\s*=/i.test(m[0])) conDireccion.push(`${rel}: ${m[0].slice(0, 70)}`); }
+    for (const m of t.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*document\.createElement\(\s*["']iframe["']\s*\)/g)) {
+      marcos++;
+      const v = m[1].replace(/\$/g, "\\$");
+      if (new RegExp(`\\b${v}\\s*\\.\\s*(?:src\\s*=|setAttribute\\(\\s*["']src["']|contentWindow\\s*\\.\\s*location\\b)`).test(t)) conDireccion.push(`${rel}: el marco «${m[1]}» recibe una dirección`);
+    }
+  }
+  ok("mw-13-los-marcos-de-la-app-son-en-blanco-y-con-deny-siguen-saliendo", marcos >= 2 && conDireccion.length === 0,
+    marcos < 2 ? `sólo ${marcos} marcos: ¿cambió cómo se imprime? (eran el vale de caja y la hoja del plano)` : conDireccion.join(" · "));
 }
 
 for (const r of res) console.log(r);

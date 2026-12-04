@@ -8,9 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { faltan } from "../encabezados.mjs";   // v10.84.200 — los encabezados de seguridad que se piden (can-g14)
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const GANCHO = fs.readFileSync(path.join(RAIZ, ".githooks", "pre-push"), "utf8");
+const GANCHO =fs.readFileSync(path.join(RAIZ, ".githooks", "pre-push"), "utf8");
 // el sh de git: en el candado viene en el PATH (git corre el gancho con el suyo); desde PowerShell, no
 const SH = (() => {
   if (!spawnSync("sh", ["-c", "exit 0"]).error) return "sh";
@@ -99,6 +100,62 @@ if (process.env.CANDADO_SENUELO) {
   console.log(`\ncandado: ${res.length - f} pasan, ${f} fallan`);
   process.exit(f ? 1 : 0);
 }
+// v10.84.200 — vercel.json (los encabezados de seguridad), middleware.js (la contraseña de sitio) y public/ (el logo de las hojas) son código. Un push de sólo
+//   vercel.json corre las pruebas (can-g12), y cambiados SIN commit frenan el candado como src/ (can-g13): si no, el candado probaría la carpeta y subiría el
+//   commit sin el cambio. Hasta la v10.84.199 la lista de lo que no puede quedar sin commit era src, scripts, tests, index.html, package*.json, vite.config.js
+//   y .githooks; estos tres sólo estaban en la de qué es código (v10.84.162). En su propio repo temporal: la vuelta del señuelo (can-g11) sigue con g01 a g07.
+{
+  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), "candado-raiz-"));
+  const g2 = (...a) => execFileSync("git", a, { cwd: tmp2, encoding: "utf8", env: SIN_GIT }).trim();
+  const esc2 = (rel, txt) => { fs.mkdirSync(path.dirname(path.join(tmp2, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp2, rel), txt); };
+  const gancho2 = (local, remoto) => {
+    const r = spawnSync(SH, [".githooks/pre-push", "origin", "https://example.invalid/repo.git"], { cwd: tmp2, encoding: "utf8", env: SIN_GIT,
+      input: `refs/heads/main ${local} refs/heads/main ${remoto}\n` });
+    return { codigo: r.status, salida: `${r.stdout || ""}${r.stderr || ""}${r.error ? " (error: " + r.error.message + ")" : ""}` };
+  };
+  try {
+    g2("init", "-q");
+    g2("config", "user.email", "pruebas@example.invalid"); g2("config", "user.name", "Pruebas"); g2("config", "core.autocrlf", "false");
+    esc2(".githooks/pre-push", GANCHO);
+    esc2("scripts/inestables.mjs", "process.exit(0);\n");
+    esc2("scripts/probar.mjs", 'console.log("pruebas de mentira"); process.exit(0);\n');
+    esc2("package.json", JSON.stringify({ name: "candado-prueba", private: true, scripts: { build: 'node -e "process.exit(0)"' } }));
+    esc2("src/App.jsx", "export const v = 1;\n");
+    esc2("vercel.json", '{ "headers": [] }\n');
+    esc2("middleware.js", "export default function middleware() {}\n");
+    esc2("public/sygma-logo.png", "el logo\n");
+    g2("add", "-A"); g2("commit", "-q", "-m", "base");
+    const base2 = g2("rev-parse", "HEAD");
+    esc2("vercel.json", '{ "headers": [{ "source": "/(.*)", "headers": [{ "key": "X-Frame-Options", "value": "DENY" }] }] }\n');
+    g2("add", "-A"); g2("commit", "-q", "-m", "sólo vercel.json");
+    const soloVercel = g2("rev-parse", "HEAD");
+    const r = gancho2(soloVercel, base2);
+    ok("can-g12 un push de sólo vercel.json corre las pruebas (los encabezados son código, no documentos)",
+      r.codigo === 0 && /pruebas de mentira/.test(r.salida) && !/sólo documentos/.test(r.salida), r.salida);
+    const sigue = [];
+    const leer2 = rel => fs.readFileSync(path.join(tmp2, rel), "utf8");
+    const vercelAntes = leer2("vercel.json"), mwAntes = leer2("middleware.js"), logoAntes = leer2("public/sygma-logo.png");
+    // (vuelta 2, por donde no se diseñó: también borrado sin commit y un archivo nuevo de public/ sin «git add»)
+    for (const [que, hacer, deshacer] of [
+      ["vercel.json cambiado", () => esc2("vercel.json", '{ "headers": [] }\n'), () => esc2("vercel.json", vercelAntes)],
+      ["vercel.json borrado", () => fs.rmSync(path.join(tmp2, "vercel.json")), () => esc2("vercel.json", vercelAntes)],
+      ["middleware.js cambiado", () => esc2("middleware.js", "export default function middleware() { /* sin commit */ }\n"), () => esc2("middleware.js", mwAntes)],
+      ["public/ con el logo cambiado", () => esc2("public/sygma-logo.png", "otro logo\n"), () => esc2("public/sygma-logo.png", logoAntes)],
+      ["public/ con un archivo nuevo sin «git add»", () => esc2("public/icono-nuevo.png", "nuevo\n"), () => fs.rmSync(path.join(tmp2, "public", "icono-nuevo.png"))],
+    ]) {
+      hacer();
+      const x = gancho2(soloVercel, base2);
+      if (!(x.codigo === 1 && /cambios sin commit/.test(x.salida) && !/pruebas de mentira/.test(x.salida)))
+        sigue.push(`${que}: salió con ${x.codigo} («${x.salida.replace(/\s+/g, " ").trim().slice(0, 80)}»)`);
+      deshacer();
+    }
+    ok("can-g13 con vercel.json, middleware.js o public/ cambiados sin commit, el candado no arranca (probaría otra cosa de lo que se sube)", sigue.length === 0, sigue.join(" · "));
+  } catch (e) {
+    ok("can-g12 el repo temporal de la raíz se pudo armar", false, e?.message || String(e));
+  } finally {
+    fs.rmSync(tmp2, { recursive: true, force: true });
+  }
+}
 // v10.84.117 — lo que decide si un error de consola es de la app (tests/consola.mjs): el canal de recarga en caliente de Vite, no (frenó el
 //   candado de v10.84.117 por can-13, que sí pasó); un recurso de fuera, no; lo que no carga de la app o del banco, un error de la app, sí; y un
 //   websocket que no es local (el tiempo real de Supabase), sí.
@@ -131,25 +188,41 @@ try {
     for (const d of [dirP, dirO]) fs.rmSync(d, { recursive: true, force: true });
     if (armar("gen-planta.mjs", dirP).status !== 0 || armar("gen-orden.mjs", dirO).status !== 0) throw new Error("no se armaron los bancos");
     const s1 = await servirBanco({ dir: dirP, puerto: 5481, raiz: RAIZ, nombre: "candado-planta" }); cerrar.push(s1.cerrar);
-    const html = await (await fetch("http://127.0.0.1:5481/?caso=maquila")).text();
+    const rHtml = await fetch("http://127.0.0.1:5481/?caso=maquila");   // (v10.84.200: cada respuesta se guarda para sus encabezados, can-g14)
+    const html = await rHtml.text();
     const js = (html.match(/src="(\/assets\/[^"]+\.js)"/) || [])[1];
-    const cuerpo = js ? await (await fetch("http://127.0.0.1:5481" + js)).text() : "";
+    const rJs = js ? await fetch("http://127.0.0.1:5481" + js) : null;
+    const cuerpo = rJs ? await rJs.text() : "";
     const s2 = await servirBanco({ dir: dirO, puerto: 5482, raiz: RAIZ, nombre: "candado-orden" }); cerrar.push(s2.cerrar);
     const st = await fetch("http://127.0.0.1:5482/__storage/order-files/x.pdf", { method: "POST", body: "x" });
     const s3 = await servirBanco({ dir: dirP, puerto: 5483, raiz: RAIZ, nombre: "candado-planta-dev", dev: true }); cerrar.push(s3.cerrar);
-    const htmlDev = await (await fetch("http://127.0.0.1:5483/")).text();
-    await (await fetch("http://127.0.0.1:5483/banco.jsx")).text();   // (que vite termine de preparar sus dependencias: cerrarlo a media preparación la cancela y el cierre no regresa)
+    const rDev = await fetch("http://127.0.0.1:5483/");
+    const htmlDev = await rDev.text();
+    const rDevJsx = await fetch("http://127.0.0.1:5483/banco.jsx");
+    await rDevJsx.text();   // (que vite termine de preparar sus dependencias: cerrarlo a media preparación la cancela y el cierre no regresa)
     // (y sus letras: ninguna página sale a Google Fonts; los generadores ligan las del propio banco)
     const gens = fs.readdirSync(path.join(RAIZ, "tests", "banco")).filter(f => /^gen-.*\.mjs$/.test(f));
     const conGoogle = gens.filter(f => /fonts\.googleapis\.com/.test(fs.readFileSync(path.join(RAIZ, "tests", "banco", f), "utf8")));
-    const css = await (await fetch("http://127.0.0.1:5481" + ((html.match(/href="(\/assets\/[^"]+\.css)"/) || [])[1] || "/no-hay-css"))).text();
+    const rCss = await fetch("http://127.0.0.1:5481" + ((html.match(/href="(\/assets\/[^"]+\.css)"/) || [])[1] || "/no-hay-css"));
+    const css = await rCss.text();
     const bien = { armado: s1.modo === "armado", sinCanal: !/@vite\/client/.test(html), conJs: !!js, reactDesarrollo: /checkPropTypes|Each child in a list should have a unique/.test(cuerpo),
       storage: st.status === 200, devComoAntes: s3.modo === "dev" && /@vite\/client/.test(htmlDev),
       sinGoogleFonts: !/fonts\.googleapis\.com/.test(html) && !conGoogle.length, letrasPropias: /font-family:\s*['"]?Geist/.test(css) && /\.woff2/.test(css) };
     ok("can-g09 los bancos se sirven armados: sin el canal de recarga de Vite, con su JS armado y React de desarrollo y sus propias letras (ninguno sale a Google Fonts); la forma contesta /__storage; PROBAR_BANCO=dev, como antes",
       Object.values(bien).every(Boolean), JSON.stringify(bien) + (conGoogle.length ? " · con Google Fonts: " + conGoogle.join(", ") : ""));
+    // v10.84.200 — can-g14: los bancos mandan los encabezados de producción (los de vercel.json), armados y con el servidor de desarrollo, para que cada tanda
+    //   corra con X-Frame-Options, nosniff y los demás como en Vercel. La hoja del plano se imprime en un marco oculto (pln-30 y las demás de la tanda plano): con
+    //   DENY tiene que seguir saliendo. Y un JS servido con otro tipo ya no correría.
+    const mal = [];
+    for (const [que, r] of [["la página armada", rHtml], ["su JS", rJs], ["su CSS", rCss], ["la página del servidor de desarrollo", rDev], ["su banco.jsx", rDevJsx]]) {
+      if (!r) { mal.push(que + ": no se pidió"); continue; }
+      const f = faltan(k => r.headers.get(k));
+      if (f.length) mal.push(`${que}: ${f.join(", ")}`);
+    }
+    ok("can-g14 los bancos mandan los encabezados de producción (los de vercel.json), armados y con el servidor de desarrollo", mal.length === 0, mal.join(" · "));
   } catch (e) {
     ok("can-g09 los bancos se sirven armados (se pudo probar)", false, e?.message || String(e));
+    ok("can-g14 los bancos mandan los encabezados de producción (se pudo probar)", false, e?.message || String(e));
   } finally {
     // primero los servidores (con tope: un cierre que no regresa no cuelga la tanda), luego sus carpetas
     for (const f of cerrar) await Promise.race([f().catch(() => {}), new Promise(r => setTimeout(r, 5000))]);

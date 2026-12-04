@@ -26,7 +26,9 @@ esac
 # las pruebas corren sobre los archivos de aquí, no sobre el commit: con un arreglo sin commit (o un archivo sin «git add») todo pasaba y se
 # subía el commit SIN el arreglo; y lo que se sube tiene que ser HEAD. Lo generado (dist/, .banco-*/, tests/salida/) está en .gitignore.
 # tests/romper/candado.mjs lo prueba con el gancho de verdad en un repo temporal.
-CARPETAS="src scripts tests index.html package.json package-lock.json vite.config.js .githooks"
+# v10.84.200: también middleware.js, public y vercel.json (can-g13). Desde la v10.84.162 eran código en la lista de arriba, pero no en ésta: cambiados sin
+# commit, el candado probaba la carpeta y subía el commit sin el cambio.
+CARPETAS="src scripts tests index.html package.json package-lock.json vite.config.js .githooks middleware.js public vercel.json"
 sucio=$(git status --porcelain -- $CARPETAS 2>/dev/null)
 if [ -n "$sucio" ]; then
   echo "candado: hay cambios sin commit; el candado probaría algo distinto de lo que se sube. Haz commit (o git stash -u) y vuelve a subir. No se sube."

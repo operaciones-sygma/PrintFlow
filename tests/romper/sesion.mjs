@@ -20,6 +20,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { casosDeContrasena, nuevoServidor, instalar } from "./contrasena-casos.mjs";   // v10.84.197 — los mismos casos en las cinco apps
+import { faltan } from "../encabezados.mjs";   // v10.84.200 — los encabezados de seguridad que se piden (ses-540 y ses-541)
+import { encabezadosDeVercel } from "../../scripts/encabezados-vercel.mjs";   // v10.84.200 — y el servidor de la app los manda, como Vercel
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = process.argv[2] || path.join(RAIZ, "tests", "salida", "sesion");
@@ -51,7 +53,7 @@ try {
 }
 // (16-oct, la auditoría del candado: era el 5190, el del banco de «plan»; de a 6 tandas corrieron juntas y «plan» no pudo servir su banco. Ahora un
 //   puerto fuera de los de los bancos, 5183-5199; can-g10 lo vigila)
-const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", ...(PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
+const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
 const BASE = String(servidor.resolvedUrls?.local?.[0] || "http://127.0.0.1:5470/").replace(/\/$/, "");
 const ORIGEN = new URL(BASE).origin;
 
@@ -4552,6 +4554,73 @@ if (!PARTE || PARTE === "6") {
     ok("ses-531", seFue && aviso && (await estado(p)) === "app", "al terminar, PrintFlow lo dice con su aviso («Listo: ya quedó tu contraseña nueva.») y la app se usa · se fue " + seFue + " · aviso " + aviso);
   });
 }
+
+// ── v10.84.200 — los encabezados de seguridad, con la app REAL (Marcelo, 3-dic-2026: «sí, agrega los encabezados de seguridad»). El servidor de esta tanda
+//   manda los de vercel.json, como Vercel (scripts/encabezados-vercel.mjs), así que todas las ses-* corren con ellos. Vuelta 1, escrita ANTES del cambio y
+//   corrida contra la v10.84.199 (sin vercel.json). En la parte 6 (desde ses-500).
+await caso("ses-540-la-app-se-sirve-con-los-encabezados-de-produccion-y-se-entra", async ({ p, s }) => {
+  const vistas = [];
+  p.on("response", r => { if (r.url().startsWith(BASE + "/")) vistas.push(r); });
+  await abrirYEntrar(p, s);
+  const adentro = (await estado(p)) === "app";
+  const mal = [];
+  for (const r of vistas) {
+    const h = await r.allHeaders().catch(() => ({}));
+    const f = faltan(k => h[k]);
+    if (f.length) mal.push(new URL(r.url()).pathname + ": " + f.join(", "));
+  }
+  ok("ses-540-la-app-se-sirve-con-los-encabezados-de-produccion-y-se-entra", adentro && vistas.length >= 2 && mal.length === 0,
+    `${adentro ? "entró" : "NO entró"}; ${vistas.length} archivos de la app; ${mal.length ? mal.length + " sin los encabezados, como " + mal.slice(0, 2).join(" · ") : "todos con los cinco"}`);
+});
+await caso("ses-541-otra-pagina-no-puede-meter-printflow-en-un-marco", async ({ p }) => {
+  // «otro sitio» (otro puerto: otro origen) con PrintFlow en un marco. Con X-Frame-Options: DENY el navegador no la pinta; sin él se veía la pantalla de
+  //   entrar dentro del marco, y una página de fuera podía taparla con otra cosa para que alguien le diera clic sin saberlo.
+  const { createServer } = await import("node:http");
+  const otro = createServer((q, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    r.end(`<!doctype html><meta charset="utf-8"><title>otro sitio</title><p>otro sitio</p><iframe src="${BASE}/" style="width:900px;height:600px;border:0"></iframe>`); });
+  await new Promise(r => otro.listen(0, "127.0.0.1", r));
+  const OTRO = `http://127.0.0.1:${otro.address().port}`;
+  try {
+    await p.route(u => u.origin === OTRO, r => r.continue());   // (rutear corta lo que no es la app ni la base simulada: esta página sí pasa)
+    const negados = [];
+    p.on("console", m => { if (/X-Frame-Options|Refused to display/i.test(m.text())) negados.push(m.text().slice(0, 120)); });
+    await p.goto(OTRO + "/");
+    const veredicto = async () => {
+      if (negados.length) return "no la pintó";
+      const f = p.frames().find(x => x !== p.mainFrame());
+      if (!f) return "sin marco";
+      if (/^chrome-error:/.test(f.url())) return "no la pintó";
+      return (await f.$("input, button").catch(() => null)) ? "la pintó" : "cargando";
+    };
+    let v = await veredicto();
+    for (let i = 0; i < 60 && (v === "sin marco" || v === "cargando"); i++) { await p.waitForTimeout(250); v = await veredicto(); }
+    ok("ses-541-otra-pagina-no-puede-meter-printflow-en-un-marco", v === "no la pintó", `el marco: ${v}${negados.length ? " («" + negados[0] + "»)" : ""}`);
+  } finally {
+    otro.closeAllConnections?.();
+    await new Promise(r => otro.close(() => r()));
+  }
+});
+await caso("ses-542-a-otro-sitio-solo-le-llega-el-dominio-de-printflow", async ({ p, s }) => {
+  // vuelta 2, por donde no se diseñó: Referrer-Policy strict-origin-when-cross-origin. Lo que PrintFlow le pide a otro sitio (una foto, un enlace) dice de dónde
+  //   viene sólo con el dominio: ni la ruta ni lo de después del «?», donde podría ir un folio o un cliente. Es lo que el navegador ya hacía; ahora queda
+  //   escrito y vigilado (un «unsafe-url» lo mandaría todo).
+  const { createServer } = await import("node:http");
+  const llegaron = [];
+  const otro = createServer((q, r) => { llegaron.push(q.headers.referer || "(sin referer)"); r.writeHead(204); r.end(); });
+  await new Promise(r => otro.listen(0, "127.0.0.1", r));
+  const OTRO = `http://127.0.0.1:${otro.address().port}`;
+  try {
+    await p.route(u => u.origin === OTRO, r => r.continue());   // (rutear corta lo que no es la app ni la base simulada: este sitio sí pasa)
+    await abrirYEntrar(p, s);
+    await p.evaluate(() => history.replaceState(null, "", "/?orden=P-0735&cliente=Fern%C3%A1ndez"));
+    await p.evaluate(u => fetch(u, { mode: "no-cors" }).catch(() => {}), OTRO + "/foto.png");
+    await esperarQue(() => llegaron.length > 0, 5000);
+    ok("ses-542-a-otro-sitio-solo-le-llega-el-dominio-de-printflow", llegaron.length > 0 && llegaron.every(x => x === BASE + "/"), `llegó: ${llegaron.join(", ") || "nada"}`);
+  } finally {
+    otro.closeAllConnections?.();
+    await new Promise(r => otro.close(() => r()));
+  }
+});
 
 await browser.close();
 await servidor.close();

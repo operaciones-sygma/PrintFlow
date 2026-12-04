@@ -1,0 +1,126 @@
+// La revisión rápida en producción después de subir (la regla del CLAUDE.md global: «una revisión rápida en producción sin escribir»). Sólo GET y HEAD, y
+// un navegador que abre la pantalla de entrar dentro de un marco: no entra a la app ni escribe nada. Revisa lo que las pruebas de la PC no pueden, lo que
+// contesta Vercel de verdad (v10.84.200, como scripts/revisar-produccion.mjs de Central):
+//   1. sin la contraseña de sitio, la página la pide (401, «SYGMA PrintFlow»), y el JS también: la app entera va en él (middleware.js, v10.84.162);
+//   2. con ella abre PrintFlow, y cada JS baja;
+//   3. el logo de las hojas y el CSS abren sin ella (el navegador los pide sin ella);
+//   4. los encabezados de seguridad (vercel.json, v10.84.200; los de tests/encabezados.mjs) en todo lo que contesta: el 401, la página, cada JS, el CSS,
+//      el logo, lo que no existe, un HEAD y la página con algo después del «?»;
+//   5. cada archivo llega con su tipo: con nosniff el navegador ya no adivina, y un JS que llegara como texto no correría;
+//   6. con un navegador de verdad, otra página no puede meter PrintFlow en un marco (X-Frame-Options: DENY).
+// Uso: node scripts/revisar-produccion.mjs [https://produccion.sygma.mx …] [--sin-navegador]
+//      sin dirección, los dos dominios (la planta entra por print-flow-eosin.vercel.app); --sin-navegador se salta el 6
+// La contraseña de sitio sale de donde la leen los recorridos (tests/recorrido/sitio.mjs: credencial-sitio.json o SITIO_CREDENCIAL) y nunca se imprime.
+import http from "node:http";
+import { chromium } from "playwright";
+import { contextoDeSitio } from "../tests/recorrido/sitio.mjs";
+import { faltan } from "../tests/encabezados.mjs";
+
+const args = process.argv.slice(2);
+const DOMINIOS = args.filter(a => /^https?:\/\//.test(a)).map(a => a.replace(/\/+$/, ""));
+if (!DOMINIOS.length) DOMINIOS.push("https://produccion.sygma.mx", "https://print-flow-eosin.vercel.app");
+const conNavegador = !args.includes("--sin-navegador");
+
+const resultados = [];
+const ok = (cond, texto, detalle = "") => { resultados.push(`${cond ? "✅" : "❌"} ${texto}${cond || !detalle ? "" : "  · " + detalle}`); return cond; };
+const TIPOS = { js: /javascript/i, css: /^text\/css/i, png: /^image\/png/i, html: /^text\/html/i };
+
+for (const base of DOMINIOS) {
+  resultados.push("", base);
+  try {
+    const { httpCredentials: c } = contextoDeSitio(base);
+    const auth = "Basic " + Buffer.from(`${c.username}:${c.password}`).toString("base64");
+    const pedir = async (ruta, conClave, metodo = "GET") => {
+      const r = await fetch(base + ruta, { method: metodo, redirect: "manual", headers: conClave ? { authorization: auth } : {} });
+      const cuerpo = metodo === "HEAD" ? "" : await r.text().catch(() => "");
+      return { status: r.status, h: r.headers, cuerpo };
+    };
+    const encabezados = (r, que) => { const f = faltan(k => r.h.get(k)); ok(!f.length, `${que}: los cinco encabezados`, f.join(", ")); };
+    const tipo = (r, que, clase) => ok(TIPOS[clase].test(r.h.get("content-type") || ""), `${que}: llega como ${clase}`, `content-type «${r.h.get("content-type") || "(nada)"}»`);
+
+    // 1. sin la contraseña, la pide (un 30x a vercel.com sería la protección de Vercel, no la de PrintFlow)
+    const sin = await pedir("/", false);
+    if (sin.status >= 300 && sin.status < 400) ok(false, "sin la contraseña, la página la pide", `contestó ${sin.status} hacia ${sin.h.get("location")}: la protección de Vercel, no la de PrintFlow`);
+    else ok(sin.status === 401 && /SYGMA PrintFlow/.test(sin.h.get("www-authenticate") || ""), "sin la contraseña, la página la pide (401, «SYGMA PrintFlow»)",
+      sin.status === 503 ? "503: faltan BASIC_AUTH_USER / BASIC_AUTH_PASSWORD en Vercel" : `contestó ${sin.status} ${sin.h.get("www-authenticate") || ""}`);
+    encabezados(sin, "el 401 de la contraseña");
+
+    // 2. con ella abre PrintFlow
+    const con = await pedir("/", true);
+    ok(con.status === 200 && /<title>PrintFlow/.test(con.cuerpo), "con la contraseña abre PrintFlow", `contestó ${con.status}`);
+    encabezados(con, "la página"); tipo(con, "la página", "html");
+
+    // los JS de la página y los pedazos que carga el principal (como el del plano), cada uno con su tipo y sus encabezados
+    const js = [...new Set([...con.cuerpo.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map(m => m[1]))];
+    const css = [...new Set([...con.cuerpo.matchAll(/href="(\/assets\/[^"]+\.css)"/g)].map(m => m[1]))];
+    ok(js.length > 0 && css.length > 0, "la página trae su JS y su CSS", `JS ${js.length}, CSS ${css.length}`);
+    if (js.length) {
+      const sinJs = await pedir(js[0], false);
+      ok(sinJs.status === 401, `sin la contraseña, el JS (${js[0]}) también la pide`, `contestó ${sinJs.status}`);
+      encabezados(sinJs, "el 401 del JS");
+      const principal = await pedir(js[0], true);
+      for (const m of new Set([...principal.cuerpo.matchAll(/assets\/([A-Za-z0-9_.-]+\.js)/g)].map(m => "/assets/" + m[1]))) if (!js.includes(m)) js.push(m);
+    }
+    for (const ruta of js) {
+      const r = await pedir(ruta, true);
+      if (!ok(r.status === 200, `con la contraseña, ${ruta} baja`, `contestó ${r.status}`)) continue;
+      tipo(r, ruta, "js"); encabezados(r, ruta);
+    }
+
+    // 3. lo que abre sin la contraseña: el CSS y el logo de las hojas (las hojas impresas lo cargan desde una ventana en blanco)
+    for (const [ruta, clase] of [...css.map(x => [x, "css"]), ["/sygma-logo.png", "png"]]) {
+      const r = await pedir(ruta, false);
+      if (!ok(r.status === 200, `${ruta} abre sin la contraseña`, `contestó ${r.status}`)) continue;
+      tipo(r, ruta, clase); encabezados(r, ruta);
+    }
+
+    // 4. también lo que no existe, un HEAD y la página con algo después del «?»
+    const noHay = await pedir("/esto-no-existe-revision.txt", true);
+    ok(noHay.status === 404, "lo que no existe contesta 404", `contestó ${noHay.status}`);
+    encabezados(noHay, "el 404");
+    const cabeza = await pedir("/", true, "HEAD");
+    ok(cabeza.status === 200, "un HEAD de la página contesta 200", `contestó ${cabeza.status}`);
+    encabezados(cabeza, "el HEAD");
+    const conPregunta = await pedir("/?orden=P-0001&vista=todas", true);
+    ok(conPregunta.status === 200, "la página con algo después del «?» abre", `contestó ${conPregunta.status}`);
+    encabezados(conPregunta, "la página con «?»");
+
+    // 6. otra página no puede meter PrintFlow en un marco: un «otro sitio» en esta PC con PrintFlow en un <iframe>, con la contraseña de sitio puesta en el
+    //   navegador (sin X-Frame-Options se veía la pantalla de entrar dentro del marco)
+    if (conNavegador) {
+      const otro = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        r.end(`<!doctype html><meta charset="utf-8"><title>otro sitio</title><p>otro sitio</p><iframe src="${base}/" style="width:900px;height:600px;border:0"></iframe>`); });
+      await new Promise(r => otro.listen(0, "127.0.0.1", r));
+      const nav = await chromium.launch();
+      try {
+        const ctx = await nav.newContext({ ...contextoDeSitio(base) });
+        const p = await ctx.newPage();
+        const negados = [];
+        p.on("console", m => { if (/X-Frame-Options|Refused to display/i.test(m.text())) negados.push(m.text().slice(0, 140)); });
+        await p.goto(`http://127.0.0.1:${otro.address().port}/`);
+        const veredicto = async () => {
+          if (negados.length) return "no la pintó";
+          const f = p.frames().find(x => x !== p.mainFrame());
+          if (!f) return "sin marco";
+          if (/^chrome-error:/.test(f.url())) return "no la pintó";
+          return (await f.$("input, button").catch(() => null)) ? "la pintó" : "cargando";
+        };
+        let v = await veredicto();
+        for (let i = 0; i < 80 && (v === "sin marco" || v === "cargando"); i++) { await p.waitForTimeout(250); v = await veredicto(); }
+        ok(v === "no la pintó", "otra página no puede meter PrintFlow en un marco", `el marco: ${v}`);
+      } finally {
+        await nav.close();
+        otro.closeAllConnections?.();
+        await new Promise(r => otro.close(() => r()));
+      }
+    }
+  } catch (e) {
+    ok(false, "se pudo revisar " + base, String(e?.message || e).split("\n")[0]);
+  }
+}
+
+console.log("Revisión de producción (sólo lectura)" + resultados.join("\n"));
+const malas = resultados.filter(r => r.startsWith("❌")).length;
+console.log(`\n${malas ? malas + " mal" : "todo bien"} (${resultados.filter(r => /^[✅❌]/.test(r)).length} revisiones)`);
+// (después de fetch, en Windows Node sale con 9 si se usa process.exit: se deja salir solo)
+process.exitCode = malas ? 1 : 0;
