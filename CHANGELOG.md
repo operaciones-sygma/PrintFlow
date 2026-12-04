@@ -75,6 +75,17 @@ sin escribir. No era una regresión: PrintFlow nunca los mandó.
 
 **Qué NO se tocó.** La app (`src/`), la base, la contraseña de sitio (`middleware.js`) y cómo se arma en Vercel.
 
+**En producción.**
+- **El candado corrió dos veces**, con el turno de Central:
+  - **La primera** (21:27 a 21:51) pasó 3752 de 3752. Dos salieron inestables por la red de Windows (tab-53 y vin-34, `ERR_NO_BUFFER_SPACE`, sin eventos 4231/4266) y quedaron revisadas. Pero GitHub rechazó la subida con «fatal error in commit_refs_rules», un error suyo: su página decía todo operativo y el repo no tiene reglas en `main`. No se subió nada.
+  - **La segunda** (22:00 a 22:24), después de que otra subida a GitHub pasó: 3752 de 3752 a la primera, sin inestables, de a 4, en 1424 s.
+- **Subido** a las 22:24:00 (`472c54a..eb2e787`). `dpl_58Jq7MtFkHE1vaoz7iVujjnCKNo6` quedó READY a las 22:24:28, y los dos dominios mandan los encabezados desde las 22:24:46.
+- **Revisado en producción sin escribir:**
+  - `npm run revisar-produccion`: 72 de 72 en los dos dominios, contra 28 de 72 mal antes del cambio. Los cinco salen en el 401, la página, cada JS, el CSS, el logo, el 404, el HEAD y la página con «?». Cada archivo llega con su tipo, y otra página ya no puede meter PrintFlow en un marco.
+  - El JS es el mismo `index-DMhc_pLL.js` que armó el candado: la app no cambió.
+  - El recorrido de los 8 roles en eosin (107 pasos): nada truena.
+- **Vuelta atrás:** promover `dpl_5pKNZEJQoiMDrA6TbB86uiazjJKK` (472c54a, la 199 sin `vercel.json`; deja de ser de un clic con el despliegue de este commit de documentos), o `git revert --no-edit d45a205` y subir. Ésa está ensayada en una copia aparte: deja el código como 472c54a y sólo quedan los documentos. La base no cambió.
+
 ## v10.84.199 — Entrega a tiempo con la regla del 9.1.3 en todo PrintFlow: la primera vez que llegó a Empaque o Salidas (la maquila, a Recibida) — 3-dic-2026
 
 Marcelo, 3-dic, en la conversación «ISO 9001» (Central lo pasó a las 15:38): a las 15:36:02, «sí, que lo corrija la sesión de PrintFlow, para maquila CON QUE LLEGUEN a Recibida de Maquila ya cuentan como a tiempo tambien!», y a las 15:36:26, «son 2 produccion interna y maquila completa». Aquí, a las 15:40:54, contestó dos preguntas:
