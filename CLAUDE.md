@@ -880,6 +880,9 @@ knowledge del chat web**, no en el repo: no cuentes con ellos desde aquí.
   OC-0870/F-105 (CABLESERV) y OC-0872/F-108 (Castores) son el mismo caso, todavía en producción: se ofrecerá ligarlas.
 - **Backlog conocido:** Tablero activa fantasma (`delivered` en pos 0 bloquea auto-promoción);
   validaciones pendientes del roadmap de estabilización; decisiones de Marcelo en PENDIENTES.
+  🔒 **Los encabezados de seguridad, con el sí de Marcelo** (lo vio Central el 3-dic revisando la 199 sin escribir; no es regresión: entre c74884d y 428a6f5 no
+  cambió): PrintFlow no manda `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` ni `X-Robots-Tag`. Central y Personal sí, desde su `vercel.json`, y
+  PrintFlow no tiene uno (la contraseña de sitio va en `middleware.js`). Se hace y se prueba como todo: la tanda `middleware` y un recorrido después de subir.
 
 ---
 
