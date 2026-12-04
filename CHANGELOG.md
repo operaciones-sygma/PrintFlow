@@ -12,6 +12,82 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.199 — Entrega a tiempo con la regla del 9.1.3 en todo PrintFlow: la primera vez que llegó a Empaque o Salidas (la maquila, a Recibida) — 3-dic-2026
+
+Marcelo, 3-dic, en la conversación «ISO 9001» (Central lo pasó a las 15:38): a las 15:36:02, «sí, que lo corrija la sesión de PrintFlow, para maquila CON QUE LLEGUEN a Recibida de Maquila ya cuentan como a tiempo tambien!», y a las 15:36:26, «son 2 produccion interna y maquila completa». Aquí, a las 15:40:54, contestó dos preguntas:
+- que cuente la PRIMERA llegada, en el detector, el indicador y las pantallas;
+- que NC-0003 y NC-0007 se marquen «no era», con su porqué y sin borrar sus folios.
+
+A las 18:09:33 dio el OK de `v10_84_199_entrega_tarde_primera_llegada`, y a las 18:16:51 pidió volver a guardar noviembre.
+
+**Qué pasaba.** Había tres cuentas de «a tiempo» para lo mismo.
+- El indicador del 9.1.3 (`indicadores_calcular`, v10.84.198) contaba a tiempo la orden que llegó **por primera vez** a Empaque o Salidas a más tardar su día, y la maquila al llegar a Recibida de maquila.
+- El detector de «No conformidades» (`nc_detectar`, v10.84.194) contaba la **última** llegada a Salidas o a Recibida antes de entregarse, sin Empaque.
+- La app (`listaEn`, v10.84.149) contaba igual que el detector.
+
+Por eso dos entregas a tiempo salieron como no conformidades:
+- **NC-0003, P-0735.** Llegó a Empaque el 11-nov a las 12:25 y su día era el 12. Llegó a Salidas el 13 a las 15:11 y se entregó a las 16:47.
+- **NC-0007, P-0760.** Llegó a Empaque el 20-nov a las 18:34, su mismo día. No pasó por Salidas y se entregó el 24.
+
+En la app, una orden en Empaque desde antes de su día salía «Retrasada» en el calendario de Entregas y «Vencida» en la Torre y en el Despertador de Lupita (lo de Manuel). Analytics y el Dashboard la contaban tarde. La que llegó a Salidas a tiempo, regresó a máquina y volvió tarde también contaba tarde.
+
+**Qué se cambió.**
+- **La base** (`docs/migrations/v10.84.199_entrega_tarde_primera_llegada.sql`, con su vuelta atrás y su ensayo local al lado). En `nc_detectar()` cambió sólo la parte de entregas tarde:
+  - quedó lista la PRIMERA vez que llegó a Empaque, a Salidas o a Recibida de maquila antes de entregarse;
+  - es tarde sólo si ese día, en hora de México, pasó de su fecha.
+  - Lo demás, igual que la 195b: quién la llama, devoluciones y regresos.
+  - No abre ni cierra ninguna no conformidad: lo que ahora es tarde ya lo era con la regla de antes.
+- **La app:**
+  - `ETAPAS_A_TIEMPO` (Empaque, Salidas y Recibida de maquila): `listaEn` cuenta la primera llegada, y `listaATiempo` también vale en Empaque.
+  - Con ellas cambian `vencidaAhora` y `entregadaATiempo`, y todo lo que las usa: el calendario («Lista a tiempo»), la Torre, el Despertador, Datos Pendientes, las fichas, Analytics y el Dashboard.
+  - `ETAPAS_LISTA` (Salidas y recibida de maquila) se queda para lo que espera foliarse.
+  - El día de entrega termina a las 23:59:59.999 (`finDeLaEntrega`), porque la base compara por fecha. La nota de Analytics («se marcaron entregadas después de su fecha») usa el mismo fin.
+- **Los datos:**
+  - NC-0003 y NC-0007 quedan «no era», con su porqué y firmadas como Marcelo.
+  - Noviembre se volvió a guardar: 11 no conformidades abiertas y 2 que no eran (antes 13 y 0). Lo demás quedó igual.
+
+**Cómo se probó.**
+- **Vuelta 1**, escrita antes del arreglo y corrida contra la 198 (3-dic, 15:54 a 15:56):
+  - en la tanda `atrasos` fallaban 10 de los 13 casos nuevos;
+  - an-39 decía 40 % (2 de 5), y debe decir 60 % (3 de 5);
+  - ent-27 y ent-29 decían «Retrasada 2 d»;
+  - el ensayo local con la función de hoy (`SIN199=1`) tuvo 4 fallas.
+
+  Las que pasaron son de control: Empaque tarde sigue tarde, lo que llegó después de entregarse no cuenta, sin bitácora queda como antes (atr-43, atr-47 y atr-51) y ent-28. atr-17 y atr-33 afirmaban la última llegada: se fueron con la decisión de Marcelo.
+- **Con el arreglo:**
+  - `atrasos`, `entregas` y `analytics`: 127 de 127.
+  - El ensayo local de la base, en PGlite con las bitácoras de P-0735 y P-0760 leídas de producción: 14 de 14. Incluye la vuelta atrás, que deja la función de la 195b letra por letra.
+- **Vuelta 2**, por donde no se diseñó: la bitácora desordenada, renglones sin fecha, la que de Empaque regresó a máquina y el último segundo del día. Encontró una falla: la app cortaba el día a las 23:59:59.000. Quedó arreglada (atr-56).
+- **Sabotajes:** 5, y caen los 5:
+  - la última llegada en vez de la primera;
+  - un renglón sin fecha que cuenta como la fecha 0;
+  - lista a tiempo sin mirar dónde está hoy;
+  - el día que termina a las 23:59:59.000;
+  - sin Empaque.
+- **En producción, antes de aplicar:**
+  - la función viva era la de la 195b, letra por letra;
+  - el ensayo que se deshace (18:11:08) detectó 0 con la función de hoy y 0 con la nueva, y sólo NC-0003 y NC-0007 dejaban de ser tarde;
+  - después seguían la misma huella, el contador en 18 y 18 registradas.
+
+**Qué NO se tocó.**
+- `indicadores_calcular`: ya contaba la primera llegada.
+- Las devoluciones y los regresos del detector.
+- Las otras 16 no conformidades.
+- Lo que espera foliarse (`ETAPAS_LISTA`).
+
+**Para Marcelo.**
+- **El detector abre la no conformidad al entregarse la orden.** Una que llegó tarde a Empaque y todavía no se entrega ya cuenta tarde en el indicador, pero no sale en la lista hasta que se entregue.
+- **La que llegó a tiempo y luego regresó a máquina** cuenta a tiempo en el indicador, por la primera llegada. Hoy sale «vencida» mientras no vuelva a estar lista, porque `listaATiempo` mira dónde está (la regla de la 149 para lo de hoy). Es la decisión por defecto; si prefieres otra, dime.
+
+**En producción.**
+- **La base:** `v10_84_199_entrega_tarde_primera_llegada`, aplicada el 3-dic a las 18:11:17 por la API de administración, versión `20261204001117`, con el OK de Marcelo de las 18:09:33 y el turno de Central.
+  - La función viva es la del archivo, huella `add0bc7347661ecafec8ff749925a01d` (antes `f19343cf…`, la de la 195b).
+  - Anon no la ejecuta y la sesión sí; el trabajo de las 00:15 sigue igual.
+  - Vuelta atrás: `docs/migrations/v10.84.199_entrega_tarde_primera_llegada_vuelta_atras.sql`.
+- **Los datos:**
+  - NC-0003 y NC-0007 quedaron «no era» a las 18:11:55, firmadas «admin» y con un cambio en su historial; su ensayo fue a las 18:11:38.
+  - Noviembre se guardó otra vez a las 18:18:28 («rehecho 3-dic: NC-0003 y NC-0007 no eran (v10.84.199)»), después de un ensayo a las 18:18:20 que no movió el contador. Sólo cambió el dato de no conformidades; la entrega sigue en 74.6 % (44 de 59).
+
 ## v10.84.198 — «Indicadores del mes» con las metas del 6.2 y la entrega a tiempo medida como el 9.1.3 — 2-dic-2026
 
 Marcelo, 2-dic a las 21:02: «se quedan las metas del 6.2: entregas 80 %, clientes 7 de 9, quejas atendidas en 10 días hábiles, capacitación 100 % y merma con línea base. Las entregas a tiempo se miden como el 9.1.3: las órdenes que vencen en el mes, y cuenta como entregada la que llegó a Empaque o Salidas. Ajusta metas_calidad y el indicador de entregas; lo demás que mides puede quedarse como dato, no como meta.» Y a las tres preguntas que se le hicieron, a las 21:13, las tres recomendadas: aplicar `v10_84_198_metas_del_6_2` cuando pase su ensayo, volver a guardar noviembre (no tenía revisión escrita), y una queja cuenta como atendida cuando se anota qué se hizo.
