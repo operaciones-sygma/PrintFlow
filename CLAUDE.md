@@ -34,7 +34,13 @@ a las dos apps**: `grep` en los dos repos antes de tocar una RPC compartida.
   pide la contraseña de sitio** (`middleware.js`, Basic Auth, como CobranzaFlow, Almacén, Contabilidad, Central y el Cotizador; Marcelo, 19-oct: la
   misma en todas, variables `BASIC_AUTH_USER`/`BASIC_AUTH_PASSWORD` en Vercel). Sin ellas la puerta se queda cerrada (503): **una variable nueva sólo
   entra con un despliegue nuevo**, y regresar a un despliegue de antes de ponerla trae la de antes. Los recorridos contra la app publicada la mandan
-  (`tests/recorrido/sitio.mjs`, credencial en `claude-navegador\credencial-sitio.json`); la tanda `middleware` lo vigila.
+  (`tests/recorrido/sitio.mjs`, credencial en `claude-navegador\credencial-sitio.json`); la tanda `middleware` lo vigila. 🔑 **Desde v10.84.200 manda los
+  encabezados de seguridad de Central y Personal** (Marcelo, 3-dic: «sí, agrega los encabezados de seguridad»): `vercel.json`, sólo con ellos (HSTS, `nosniff`,
+  `X-Frame-Options: DENY`, `X-Robots-Tag: noindex` y `Referrer-Policy`), en todas las rutas; el armado sigue siendo el preset de Vite del proyecto. **Ningún marco
+  puede cargar una dirección de PrintFlow, ni desde la misma app:** las hojas impresas (el vale de caja, la hoja del plano) van en un marco EN BLANCO al que se
+  le escribe la hoja (mw-13). Lo que se pide vive en `tests/encabezados.mjs`; los bancos y la app de la tanda de la sesión mandan los de `vercel.json`
+  (`scripts/encabezados-vercel.mjs`), así que el candado corre como producción; y después de subir, `npm run revisar-produccion` (sólo lee) revisa lo que
+  contesta Vercel en los dos dominios.
 - **Auth:** Supabase Auth (identidades **separadas** de CobranzaFlow; `public.users.user_id` = uid de
   Auth, `public.users.id` NO; 🔑 **desde v10.84.190 el perfil es el de la cuenta de la sesión** (`get_my_session`, `auth.uid()`), nunca el de un nombre; desde v10.84.191 se entra también con el correo completo; 🔑 **desde el 27-nov (una sola cuenta, v10.84.196) cada quien entra con `nombre@sygma.mx`**: la casilla dice «Correo», el nombre a secas sigue llevando a `@padillahnos.local` (la cuenta de pruebas, y quien todavía no se liga) y, si Auth lo rechaza, dice cómo se entra; `docs/una-sola-cuenta/LEEME.md`; desde v10.84.169b ya no tiene `password_hash` ni existe `verify_user_password`, el login de antes de Auth).
   Rol en `public.users.role`; en base `pf_uid_role()`,
@@ -879,10 +885,8 @@ knowledge del chat web**, no en el repo: no cuentes con ellos desde aquí.
   orden de la OC, el aviso manda a ligarla desde esa orden. F-111 ya tiene su OC y F-115 se canceló sin timbrar.
   OC-0870/F-105 (CABLESERV) y OC-0872/F-108 (Castores) son el mismo caso, todavía en producción: se ofrecerá ligarlas.
 - **Backlog conocido:** Tablero activa fantasma (`delivered` en pos 0 bloquea auto-promoción);
-  validaciones pendientes del roadmap de estabilización; decisiones de Marcelo en PENDIENTES.
-  🔒 **Los encabezados de seguridad, con el sí de Marcelo** (lo vio Central el 3-dic revisando la 199 sin escribir; no es regresión: entre c74884d y 428a6f5 no
-  cambió): PrintFlow no manda `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` ni `X-Robots-Tag`. Central y Personal sí, desde su `vercel.json`, y
-  PrintFlow no tiene uno (la contraseña de sitio va en `middleware.js`). Se hace y se prueba como todo: la tanda `middleware` y un recorrido después de subir.
+  validaciones pendientes del roadmap de estabilización; decisiones de Marcelo en PENDIENTES. (Los encabezados de seguridad que estaban aquí se hicieron en la
+  v10.84.200: ver «Hosting».)
 
 ---
 

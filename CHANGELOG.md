@@ -12,6 +12,69 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.200 — Los encabezados de seguridad de Central y Personal, también en PrintFlow (`vercel.json`) — 3-dic-2026
+
+Marcelo, 3-dic, a las 20:47:20, aquí: «sí, agrega los encabezados de seguridad» (la propuesta del reporte de la 199). Los había visto Central revisando la 199
+sin escribir. No era una regresión: PrintFlow nunca los mandó.
+
+**Qué pasaba.**
+- PrintFlow sólo mandaba el encabezado de HTTPS que pone Vercel: `max-age=63072000` en `produccion.sygma.mx`, y con `includeSubDomains; preload` en
+  `print-flow-eosin.vercel.app`. Central y Personal mandan cinco desde su `vercel.json`, y PrintFlow no tenía uno: su contraseña de sitio va en `middleware.js`.
+- Medido antes de cambiar nada (`scripts/revisar-produccion.mjs`, nuevo, a las 21:02): en los dos dominios ningún archivo traía los de seguridad (28 de 72
+  revisiones mal), y **una página de otro sitio podía meter PrintFlow en un marco**: se veía la pantalla de entrar dentro de él. Así alguien puede tapar la app
+  con otra cosa para que le den clic sin saberlo.
+- Y un hueco del candado, de la v10.84.162: `vercel.json`, `middleware.js` y `public/` estaban en su lista de qué es código, pero no en la de lo que no puede
+  quedar sin commit. Cambiados sin commit, el candado probaba la carpeta y subía el commit sin el cambio. Lo encontró can-g13 en la vuelta 1.
+
+**Qué se cambió.**
+- **`vercel.json` nuevo, sólo con los encabezados.** Son los mismos cinco de Central y Personal, en todas las rutas, también en el 401 de la contraseña y en lo
+  que abre sin ella:
+  - `Strict-Transport-Security: max-age=63072000; includeSubDomains`: sólo por HTTPS, el mismo de las otras apps;
+  - `X-Content-Type-Options: nosniff`: el navegador no adivina qué es un archivo;
+  - `X-Frame-Options: DENY`: nadie puede meter PrintFlow en un marco;
+  - `X-Robots-Tag: noindex, nofollow`: los buscadores no la ponen en sus resultados;
+  - `Referrer-Policy: strict-origin-when-cross-origin`: a otro sitio sólo le llega el dominio. Es lo que el navegador ya hacía; ahora queda escrito.
+
+  Cómo se arma (el preset de Vite del proyecto en Vercel) y a dónde lleva cada dirección no cambian: no lleva `framework`, `buildCommand` ni `rewrites` (mw-12).
+- **Imprimir sigue igual.** El vale de caja y la hoja del plano se imprimen en un marco **en blanco** al que se le escribe la hoja, y `DENY` sólo frena los
+  marcos que cargan una dirección (mw-13). Ninguna otra app de SYGMA mete PrintFlow en un marco: Central lo abre en otra pestaña.
+- **Las pruebas corren con los encabezados de producción.** Los bancos (`scripts/servir-banco.mjs`, armados y con el servidor de desarrollo) y la app real de
+  la tanda de la sesión los leen de `vercel.json` (`scripts/encabezados-vercel.mjs`). Así el candado entero corre como en Vercel, y si un día se agrega uno que
+  rompe algo (una CSP, por ejemplo), lo ve el candado y no la gente.
+- **El candado** ya no deja subir con `vercel.json`, `middleware.js` o `public/` cambiados sin commit (`CARPETAS` de `.githooks/pre-push`).
+- **`npm run revisar-produccion`** (`scripts/revisar-produccion.mjs`), como el de Central. Después de subir, y sólo leyendo, revisa en los dos dominios:
+  - la contraseña de sitio (la página y el JS la piden; el CSS y el logo abren sin ella);
+  - que cada archivo llegue con su tipo;
+  - los cinco encabezados en todo lo que contesta: el 401, la página, cada JS, el CSS, el logo, un 404, un HEAD y la página con «?»;
+  - con un navegador, que otra página no pueda meter PrintFlow en un marco.
+
+  Lo que se pide vive en `tests/encabezados.mjs`, y lo usan también las pruebas.
+
+**Cómo se probó.**
+- **Vuelta 1**, escrita antes del cambio y corrida contra la 199 (21:01 a 21:02, con el turno de Central):
+  - cayeron mw-11 (no había `vercel.json`), can-g13 (el hueco del candado), can-g14 (los bancos sin encabezados), ses-540 (los 6 archivos de la app, sin
+    ellos) y ses-541 (el marco del otro sitio enseñaba PrintFlow);
+  - en producción, 28 de 72 revisiones mal: todos los encabezados y el marco, en los dos dominios. Los 401, la página y los tipos, bien;
+  - los controles pasaron: mw-12 y can-g12 (un push de sólo `vercel.json` ya corría las pruebas).
+- **Con el arreglo** (21:03 a 21:06): middleware 12 de 12, candado 14 de 14, ses-540 y ses-541, y la tanda `plano` 103 de 103 con su banco mandando `DENY`
+  (la hoja sale por el marco oculto).
+- **Vuelta 2**, por donde no se diseñó (21:11 a 21:12). Ninguna falla nueva:
+  - mw-13: ningún marco de la app carga una dirección;
+  - can-g13, también con `vercel.json` borrado y con un archivo nuevo de `public/` sin «git add»;
+  - ses-542: a otro sitio le llega `http://127.0.0.1:5475/`, sin la ruta ni el «?».
+- **Sabotajes** (21:12 a 21:14): 10, y caen los 10 donde deben:
+  - sin `DENY`;
+  - la regla sólo en «/»;
+  - los bancos armados sin encabezados, y luego los de desarrollo;
+  - el candado sin `vercel.json` en su lista;
+  - `rewrites`;
+  - otra regla que quita el `DENY` en `/assets/`;
+  - `Referrer-Policy: unsafe-url`;
+  - la hoja del plano en un marco con dirección;
+  - el servidor de la app de la sesión sin encabezados.
+
+**Qué NO se tocó.** La app (`src/`), la base, la contraseña de sitio (`middleware.js`) y cómo se arma en Vercel.
+
 ## v10.84.199 — Entrega a tiempo con la regla del 9.1.3 en todo PrintFlow: la primera vez que llegó a Empaque o Salidas (la maquila, a Recibida) — 3-dic-2026
 
 Marcelo, 3-dic, en la conversación «ISO 9001» (Central lo pasó a las 15:38): a las 15:36:02, «sí, que lo corrija la sesión de PrintFlow, para maquila CON QUE LLEGUEN a Recibida de Maquila ya cuentan como a tiempo tambien!», y a las 15:36:26, «son 2 produccion interna y maquila completa». Aquí, a las 15:40:54, contestó dos preguntas:
