@@ -12,6 +12,117 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.201 — La Foil Vektor de alta, la Horizon inactiva con su nombre (BQ-460) y las 15 no conformidades revisadas (y la NC-0018, cerrada); y el candado cuenta las migraciones y a sí mismo — 4 al 9-dic-2026
+
+Marcelo, 4-dic, en la conversación «Pendientes interactivos del módulo ISO» (Central lo pasó a las 12:45 y a las 12:50):
+- «… tambien como dato para todo el sistema, La Vektor que hace foil, si se compro, esta en produccion»;
+- a «¿La damos de alta en PrintFlow para asignarle órdenes de foil?», «4 Si porfavor»; y «desde noviembre, Memo la opera».
+
+La Horizon: Gerardo contestó en la toma de conciencia de la ISO del 1-dic «No, piezas, no se usa», y la ISO tenía pendiente «marcarla inactiva en
+PrintFlow» antes del 10. Las 15 no conformidades las decidió Marcelo en la conversación de la ISO el 7-dic a las 18:37:02 («sí a todo», sobre la propuesta
+del 3-dic, «No conformidades de PrintFlow - propuesta (3-dic).pdf»).
+
+Los OK de cada operación en la base, aquí:
+- la Foil, el 7-dic a las 13:42:58: «Sí: da de alta la Foil, es la vektor». Se aplicó a las 13:44:20.
+- las 15 y la Horizon, el 9-dic a las 11:37:57: «Decirle a la sesión de PrintFlow que registre las no conformidades que decidiste el 7-dic y que ponga la
+  Horizon como inactiva. Necesita tu OK allá. te doy mi OK». Se aplicaron a las 15:32:00 y a las 15:32:47, por la API de administración, con el OK de esa
+  ruta (abajo). El conector de Supabase ya no deja pasar un DO que escribe: contestó «declined» al ensayo de las 11:46.
+- la ruta y la NC-0018, el 9-dic a las 15:29:26: «Sí, por la API, y cierra la NC-0018 así». La NC-0018 se aplicó a las 15:32:31.
+
+**Qué pasaba.**
+- La Foil (Vektor VEKS-750FS, foil y suaje 52×74; en Planta es la pieza m-10, en Almacén ACT-0041) trabaja desde noviembre y no estaba en PrintFlow. No
+  se le podían mandar órdenes.
+- La Horizon nunca se usó en PrintFlow: 0 renglones en la bitácora de máquina, 0 órdenes y 0 planes. Pero estaba activa:
+  - salía todos los días en el tablero como «Fuera de servicio — FALTAN PIEZAS Y OPERADOR», con su paro abierto desde el 27-jul;
+  - contaba en «Así va la planta» («1 fuera de servicio»);
+  - y se llamaba «Horizon BQ-4GO». La placa dice «…460» (ficha m-7), y Almacén ya la llama BQ-460.
+- Las máquinas viven en dos lugares, y nada vigilaba que dijeran lo mismo:
+  - la lista fija de la app (`MACHINES`, en `src/App.jsx`), que es la que se ve;
+  - `public.machines`, la de las llaves (`orders.current_machine`, `order_machine_log.machine_id` y `almacen.activos.machine_id`).
+
+  Por ejemplo, la DocuColor 252 está activa en la app e inactiva en la base (y de baja en Almacén).
+- Las 15 no conformidades que la app anotó sola desde noviembre (regresos de etapa y entregas tarde) seguían «por revisar», sin causa ni acción. La
+  auditoría es el 10-dic, y el 10.2 pide la causa y lo que se hizo con cada una.
+- La NC-0018 (la queja de Calzados Finos) seguía en «Falta ver si funcionó». Marcelo la cerró sin acción correctiva en la conversación de la ISO
+  (9-dic 13:35:49): «…ellos son de grupo cuadra, el Director del grupo dio instrucciones de que nos compren a nosotros. Calzados son los únicos del grupo con
+  descontento, realmente no hay nada que podamos hacer, ni seguimiento…». En PrintFlow, «Cerrada» sólo existe con «¿Funcionó?» en «Sí»: no hay «cerrada
+  sin acción correctiva».
+- Y un hueco del candado (lo encontró Central en su app, v1.5.4b): su lista de qué es código no tenía `docs/migrations` ni `.githooks`. Un commit de sólo
+  una migración legible (la leen `permisos`, `habiles` y el banco del plano) o del candado mismo salía «sólo documentos» y se subía sin pruebas.
+
+**Qué se cambió.**
+- **Las máquinas en la base** (`docs/migrations/v10.84.201_maquinas_foil_horizon.sql`, con su vuelta atrás; sólo datos de `public.machines`). Van antes del
+  código: la llave rechaza mandar una orden a una máquina que no está en la base.
+  - `ac_foil`: «Foil Vektor», acabados, activa, «Estampado y suaje» (7-dic).
+  - `ac_horizon`: inactiva, «Horizon BQ-460» (9-dic). Antes de quedar se revisa que no tenga órdenes vivas.
+- **La app** (`MACHINES`): la Foil después de la Manual #2, y la Horizon inactiva con su nombre.
+  - Inactiva, no sale en el tablero, ni en «Así va la planta», ni en «Enviar a máquina…», ni su paro.
+  - Se queda en la lista para que su historia diga su nombre (maq-05).
+- **Su paro se queda abierto.** Sigue sin piezas ni operador, y cerrarlo anotaría una reparación que no hubo. Además, cerrado entraría al mantenimiento de la
+  semana y a la lista de paros sin costo.
+- **Las 15 no conformidades** (`docs/migrations/v10.84.201_datos_no_conformidades.sql`, sólo datos, con su vuelta atrás), con la sesión de Marcelo: firman
+  «admin», y cada una lleva su renglón de historial. Es el mismo UPDATE que guarda «Atender», y sólo si nadie la había cambiado. Quedan así:
+  - **NC-0001, NC-0002 y NC-0012, «No era no conformidad»**, cada una con su porqué. Son regresos de etapa que se corrigieron antes de producir, sin placas.
+  - **NC-0013 a NC-0015, de maquila.** Su causa: la fecha se prometió sin la del maquilador por escrito.
+  - **Otras 9, de Producción**: NC-0004 a NC-0006, NC-0008 a NC-0011, NC-0016 y NC-0017. Su causa: la fecha se prometió sin ver la carga de Producción.
+  - **Esas 12 llevan una sola acción correctiva, la DIR-F-09.** PrintFlow propone la fecha estándar, y Producción confirma las de menos de 5 días hábiles o
+    de más de 5,000 piezas. En maquila, la fecha del maquilador va por escrito, con 2 días de margen. Quedan en «Falta ver si funcionó»: «¿Funcionó?» se
+    contesta con el indicador de enero.
+  - NC-0003 y NC-0007 ya estaban revisadas: no se tocaron. NC-0019 a NC-0023 siguen «por revisar»: no estaban en la propuesta del 3-dic.
+- **La NC-0018, cerrada sin acción correctiva**, con la sesión de Marcelo, como las 15. «¿Funcionó?» queda en «Sí», y «Qué se hizo» conserva lo
+  del 2-dic y le agrega la nota: «Se cerró sin acción correctiva (Marcelo, 9-dic-2026): … «¿Funcionó?» dice «Sí» porque ya no hace falta otra acción, no
+  porque se haya comprobado que la llamada lo resolvió.» Así PrintFlow dice lo mismo que la ISO, y quien la lea sabe qué quiere decir ese «Sí».
+  - Cuenta como cerrada en el indicador de diciembre, que se guarda el 1-ene. `indicadores_calcular` cuenta cerradas, no eficaces (lo midió Central).
+  - Las quejas atendidas a tiempo no cambian: cuentan la primera vez que se escribió «Qué se hizo», el 2-dic.
+- **Noviembre NO se volvió a guardar** en «Indicadores del mes», porque el OK no lo nombra. Lo guardado el 3-dic sigue contando sus no conformidades como
+  estaban ese día.
+- **El candado** cuenta `docs/migrations` y `.githooks` como código y no los deja sin commit (`.githooks/pre-push`).
+- **`tests/romper/maquinas.mjs`**, una tanda nueva sin navegador que lee la base sólo leyendo: las dos listas de máquinas dicen lo mismo.
+  - La DocuColor 252 queda como única excepción, en `POR_DECIDIR`, hasta que Marcelo diga si está activa.
+
+**Qué NO cambia.**
+- Los indicadores del mes: `indicadores_calcular` no lee máquinas ni paros.
+- La planeación: `production_plans` no tiene pantalla.
+- «MXN por hora de turno»: las horas son por máquina.
+
+**Cómo se probó.**
+- **Los ensayos con rollback.** Todos se deshicieron completos.
+  - Las máquinas, el 4-dic de 12:53:20 a 12:53:23, por el camino normal: P-0881 a la Foil con `move_order_in_queue` y su `order_machine_log`, con la sesión
+    de Marcelo. Sólo se gastó un número de `order_machine_log_id_seq`, ningún folio.
+  - Las 15 y la Horizon: el 7-dic a las 18:51:21, con noviembre, y el 9-dic a las 15:31:31, sin noviembre y con la NC-0018.
+- **Lo aplicado, revisado** (9-dic, 15:33 a 15:35): las 15 quedaron en 3 «no era» y 12 «falta ver», firmadas «admin»; la NC-0018, cerrada con su nota; la
+  Horizon, inactiva con su paro abierto; noviembre, con la misma huella; ninguna sesión quedó con la transacción abierta. Central lo comparó con su foto de
+  antes: cambiaron sólo esas 16 no conformidades y la Horizon.
+- **Vuelta 1**, escrita antes del cambio (4-dic, 12:57:35 a 12:57:52), contra el código y la base de ese día: de 4 casos, fallaban 3.
+  - maq-02: la Foil no estaba ni en la app ni en la base.
+  - maq-03: la Horizon, activa y «BQ-4GO» en las dos.
+  - maq-04: la DocuColor 252, activa en la app e inactiva en la base.
+  - maq-01 pasaba: todo lo de la app estaba en la base.
+- **Con el cambio y la vuelta 2** (13:00:03 a 13:01:44): maq-05 (toda máquina con historia sigue en la app) y maq-06 (ninguna inactiva tiene órdenes
+  vivas), y en el tablero tab-157 a tab-160.
+  - Con la base aún sin cambiar, fallaban maq-01 a maq-04, como debía.
+  - Con la Foil (7-dic), fallaban maq-03 y maq-04, por la Horizon.
+  - Con la Horizon (9-dic, 15:35:12), pasan las 6.
+- **El arrastre:** la primera tab-157 arrastraba de Listas a la tarjeta de la Foil, que queda abajo, y no llegaba. Lo medí a las 13:04: es el `dragTo` de
+  Playwright, que recorre la página por su cuenta a medio arrastre. Llevando la ficha al borde de abajo (como una persona) o con la rueda, sí llega. Las
+  pruebas arrastran a su botón de la franja, como tab-90.
+- **Sabotajes** (9-dic, de 19:37:59 a 19:40:56, con todo en commit y el turno de Central): 10. A la primera cayeron 9 donde debían, ninguno por una espera
+  agotada. El de la máquina con órdenes vivas se repitió con una que las tiene hoy, y cayó.
+  - **La Foil inactiva en la app:** caen maq-02, maq-04 y tab-157 («no hay tarjeta de la Foil»). También tab-159 y tab-160, que ya no tienen a dónde
+    mandar.
+  - **La Horizon activa otra vez:** caen maq-03, maq-04 y tab-158 («1 fuera de servicio»). También tab-159, que cuenta 12 libres en vez de 11.
+  - **La Horizon borrada de la lista:** caen maq-03 y maq-05, porque su renglón de historia se quedaría sin nombre.
+  - **La Foil como digital:** caen maq-01 y maq-02.
+  - **Una máquina con órdenes vivas, inactiva en la app.**
+    - A la primera, con la Manual #2, cayó maq-04 pero no maq-06. P-0799 y P-0876, que estaban en ella el 7-dic, ya habían avanzado, y la Manual #2 no tenía
+      órdenes vivas. maq-06 estaba bien: el sabotaje dependía de un dato que cambió.
+    - Se repitió a las 19:42:45 con la Printmaster 74, que tenía 4 vivas (P-0894, P-0895, P-0896 y P-0906, leídas a las 19:42). Cayeron maq-04 y maq-06:
+      «está inactiva y tiene 4 órdenes vivas».
+    - Desde entonces maq-06 dice qué máquinas tenían órdenes vivas cuando corrió, también al pasar. Así, si un día no cae, se ve por qué.
+  - **La Epson inactiva sólo en la app, y la CP 700 activa:** cae maq-04. La excepción es sólo la DocuColor.
+  - **El candado:** sin `docs/migrations` o sin `.githooks` en su lista de código, y con `docs/migrations` fuera de lo que no puede quedar sin commit. Caen
+    mw-10, can-g15 y can-g16.
+
 ## v10.84.200 — Los encabezados de seguridad de Central y Personal, también en PrintFlow (`vercel.json`) — 3-dic-2026
 
 Marcelo, 3-dic, a las 20:47:20, aquí: «sí, agrega los encabezados de seguridad» (la propuesta del reporte de la 199). Los había visto Central revisando la 199
