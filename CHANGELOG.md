@@ -123,6 +123,28 @@ Los OK de cada operación en la base, aquí:
   - **El candado:** sin `docs/migrations` o sin `.githooks` en su lista de código, y con `docs/migrations` fuera de lo que no puede quedar sin commit. Caen
     mw-10, can-g15 y can-g16.
 
+**En producción.**
+- **El candado** (9-dic, de 19:45:07 a 20:10:32, de a 4, con el turno de Central y sin Parsec ni Steam bajando): 3764 de 3764, de ellas 12 nuevas, en 1514 s.
+  - Una inestable, tie-170 (tanda `tiempos`, que la 201 no toca). Un recurso del banco no cargó, con `net::ERR_NO_BUFFER_SPACE`, a las 20:05:05.7: el
+    mismo segundo del evento 4231 de Tcpip, cuando la PC se quedó sin puertos TCP.
+  - A media corrida hubo también un 4266 (UDP) a las 19:59:04, con orden-2, plano, entregas y salud corriendo.
+  - La tanda `tiempos` sola pasó 3 de 3 veces (260 de 260 cada vez, de 20:15 a 20:22, sin eventos de Tcpip). tie-170 quedó revisada en la bitácora.
+- **Subido** a las 20:10:32 (`dabdfba..f2b283b`). `dpl_DTXtoNXfQk9sB9eFih8XMyA9RfMu` quedó READY a las 20:11:00, en produccion.sygma.mx y print-flow-eosin.
+- **Revisado en producción sin escribir:**
+  - `npm run revisar-produccion` (20:12:30): 72 de 72 en los dos dominios. Los dos sirven `index-DQ5A6CwS.js`, el mismo que armó el candado: trae «Foil
+    Vektor» y «Horizon BQ-460», y ya no «BQ-4GO».
+  - El recorrido de los 8 roles en eosin (20:12:49 a 20:15:06): 107 pasos en 137 s, nada truena.
+    - El tablero de Producción ya enseña la Foil Vektor entre las libres, y la Horizon ya no sale: «6 trabajando · 10 libres», sin «fuera de servicio».
+    - «No conformidades» e «Indicadores del mes» no están en la lista del recorrido (`VISTAS`), así que no los abre. Falta desde la 194 y la 195.
+- **Vuelta atrás de la pantalla**, por cualquiera de los dos caminos:
+  - promover `dpl_32CrfVnGdowMyRL6xnH8dJavEeSE` (dabdfba, el código de la 200). Ya no es de un clic: con el despliegue de este commit de documentos, el de un
+    clic es el de la 201, la misma app. Se promueve desde la lista de despliegues de Vercel.
+  - O `git revert --no-edit 30338e6 3aa0a68` y subir. Está ensayada en una copia aparte: deja `src`, `scripts`, `tests`, `.githooks`, `docs/migrations` y el
+    CLAUDE.md como dabdfba, así que regresa el hueco del candado y se van las copias legibles de la base.
+
+  La 200 funciona con la base de hoy: no lee `public.machines`, y estuvo en producción mientras se aplicaba la base.
+- **La base no regresa con la pantalla:** cada cambio tiene su `docs/migrations/v10.84.201_*_vuelta_atras.sql`.
+
 ## v10.84.200 — Los encabezados de seguridad de Central y Personal, también en PrintFlow (`vercel.json`) — 3-dic-2026
 
 Marcelo, 3-dic, a las 20:47:20, aquí: «sí, agrega los encabezados de seguridad» (la propuesta del reporte de la 199). Los había visto Central revisando la 199
