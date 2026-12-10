@@ -17,8 +17,10 @@ done
 
 # v10.84.162: también middleware.js (la contraseña de sitio, en la raíz), public/ (el logo de las hojas) y vercel.json: cambiados a solas
 # pasaban como «sólo documentos» y se subían sin probar (tests/romper/middleware.mjs, mw-10).
+# v10.84.201 (lo encontró Central en su app, v1.5.4b): también docs/migrations (las migraciones legibles: las leen permisos, habiles y el banco del plano)
+# y .githooks (el candado mismo). Un commit de sólo eso salía «sólo documentos» (mw-10, can-g15).
 case "$cambios" in
-  *src/*|*tests/*|*scripts/*|*index.html*|*middleware.js*|*public/*|*vercel.json*|*package.json*|*package-lock.json*|*vite.config*) ;;
+  *src/*|*tests/*|*scripts/*|*index.html*|*middleware.js*|*public/*|*vercel.json*|*package.json*|*package-lock.json*|*vite.config*|*docs/migrations/*|*.githooks/*) ;;
   *) echo "candado: sólo documentos; no hace falta correr las pruebas"; exit 0 ;;
 esac
 
@@ -27,8 +29,8 @@ esac
 # subía el commit SIN el arreglo; y lo que se sube tiene que ser HEAD. Lo generado (dist/, .banco-*/, tests/salida/) está en .gitignore.
 # tests/romper/candado.mjs lo prueba con el gancho de verdad en un repo temporal.
 # v10.84.200: también middleware.js, public y vercel.json (can-g13). Desde la v10.84.162 eran código en la lista de arriba, pero no en ésta: cambiados sin
-# commit, el candado probaba la carpeta y subía el commit sin el cambio.
-CARPETAS="src scripts tests index.html package.json package-lock.json vite.config.js .githooks middleware.js public vercel.json"
+# commit, el candado probaba la carpeta y subía el commit sin el cambio. Y desde v10.84.201, docs/migrations (can-g16).
+CARPETAS="src scripts tests index.html package.json package-lock.json vite.config.js .githooks middleware.js public vercel.json docs/migrations"
 sucio=$(git status --porcelain -- $CARPETAS 2>/dev/null)
 if [ -n "$sucio" ]; then
   echo "candado: hay cambios sin commit; el candado probaría algo distinto de lo que se sube. Haz commit (o git stash -u) y vuelve a subir. No se sube."

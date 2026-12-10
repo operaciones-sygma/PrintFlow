@@ -1397,5 +1397,55 @@ for (const [n, vp] of [["150", { width: 1366, height: 768 }], ["151", { width: 1
   }, vp);
 }
 
+// ── v10.84.201 — las máquinas de la planta (Marcelo, 4-dic, por Central): la Foil Vektor se da de alta («4 Si porfavor»; «desde noviembre, Memo la opera»),
+//   y la Horizon queda inactiva con su nombre, BQ-460 (Gerardo, 1-dic, en la toma de conciencia de la ISO: «No, piezas, no se usa»). La app trae su lista fija
+//   (MACHINES); tests/romper/maquinas.mjs la compara con la base. Vuelta 1, escrita ANTES del cambio y corrida contra la v10.84.200.
+// (las tarjetas de Acabados quedan abajo de Listas: arrastrar de una a otra con la página corriendo no llega, ni con la app de antes. Se manda como tab-03,
+//   con «Enviar a máquina…», y se arrastra a su botón de la franja «Así va la planta», que va arriba, como tab-90)
+const botonEnLaFranja = (p, nombre) => p.locator('[aria-label="Así va la planta"]').getByRole("button", { name: new RegExp("^" + nombre) }).first();
+await caso("tab-157-la-foil-sale-en-acabados-y-recibe-ordenes", "vista=produccion", async p => {
+  const hay = await p.locator('[data-maquina="ac_foil"]').count();
+  const dice = hay ? (await p.locator('[data-maquina="ac_foil"]').first().innerText()).replace(/\s+/g, " ") : "";
+  // en el selector «Enviar a máquina…» de una orden lista (P-0601), y arrastrando otra (P-0600) a su botón de la franja
+  const sel = ficha(p, "P-0601").locator("select").first();
+  const opcion = (await sel.locator("option").allTextContents().catch(() => [])).find(o => /Foil Vektor/.test(o));
+  if (opcion) { await sel.selectOption({ label: opcion }); await espera(p, 500); }
+  const enFranja = await botonEnLaFranja(p, "Foil Vektor").count();
+  if (enFranja) { await ficha(p, "P-0600").dragTo(botonEnLaFranja(p, "Foil Vektor"), { sourcePosition: { x: 20, y: 12 } }); await espera(p, 500); }
+  const l = await log(p);
+  ok("tab-157-la-foil-sale-en-acabados-y-recibe-ordenes", hay === 1 && /Foil Vektor/.test(dice) && /Estampado y suaje/.test(dice) && /drop:P-0601 → ac_foil/.test(l) && /drop:P-0600 → ac_foil/.test(l),
+    hay ? `su tarjeta dice «${dice.slice(0, 70)}»; con «Enviar a máquina…»: ${opcion ? (l.match(/drop:P-0601[^\n]*/) || ["no la asigna"])[0] : "NO la ofrece"}; arrastrando a la franja: ${enFranja ? (l.match(/drop:P-0600[^\n]*/) || ["no llegó a nada"])[0] : "NO está en la franja"}`
+      : "no hay tarjeta de la Foil (ac_foil) en el tablero");
+});
+await caso("tab-158-la-horizon-inactiva-no-sale-aunque-tenga-su-paro-abierto", "vista=produccion&mant=ac_horizon", async p => {
+  // con su paro abierto (el de verdad dice «FALTAN PIEZAS Y OPERADOR», desde el 27-jul): ni su tarjeta, ni en «Así va la planta», ni en «Enviar a máquina…»
+  const tarjeta = await p.locator('[data-maquina="ac_horizon"]').count();
+  const r = await filasDeLaFranja(p);
+  const enFranja = r ? r.botones.filter(x => /Horizon/.test(x)) : [];
+  const opciones = await ficha(p, "P-0601").locator("select").first().locator("option").allTextContents().catch(() => []);
+  const t = await loQueDice(p);
+  ok("tab-158-la-horizon-inactiva-no-sale-aunque-tenga-su-paro-abierto", tarjeta === 0 && !enFranja.length && !/fuera de servicio/i.test(r?.dice || "") && !opciones.some(o => /Horizon/.test(o)) && !/Horizon/.test(t),
+    `tarjeta: ${tarjeta}; en la franja: ${enFranja.join(" · ") || "no"} («${r?.dice || "sin franja"}»); en «Enviar a máquina…»: ${opciones.filter(o => /Horizon/.test(o)).join(", ") || "no"}`);
+});
+// vuelta 2, por donde no se diseñó: la orden ya en la Foil (su tarjeta y la franja la dicen), y la Foil en paro (como cualquier máquina: no recibe y lo dice)
+await caso("tab-159-la-orden-mandada-a-la-foil-se-ve-en-su-tarjeta-y-en-la-franja", "vista=produccion", async p => {
+  await ficha(p, "P-0600").dragTo(botonEnLaFranja(p, "Foil Vektor"), { sourcePosition: { x: 20, y: 12 } }).catch(() => {}); await espera(p, 600);
+  const tarjeta = (await p.locator('[data-maquina="ac_foil"]').first().innerText().catch(() => "")).replace(/\s+/g, " ");
+  const r = await filasDeLaFranja(p), fila = r ? r.botones.find(x => /^Foil Vektor/.test(x)) || "" : "";
+  ok("tab-159-la-orden-mandada-a-la-foil-se-ve-en-su-tarjeta-y-en-la-franja", /P-0600/.test(tarjeta) && /P-0600/.test(fila) && /^5 trabajando · 11 libres$/.test(r?.dice || ""),
+    `la tarjeta ${/P-0600/.test(tarjeta) ? "trae P-0600" : "NO trae P-0600: «" + tarjeta.slice(0, 80) + "»"}; la franja: «${fila || "sin la Foil"}» («${r?.dice || "sin franja"}»)`);
+}, { width: 1920, height: 1080 });
+await caso("tab-160-la-foil-en-paro-no-recibe-ordenes-y-lo-dice", "vista=produccion&mant=ac_foil", async p => {
+  const dice = (await p.locator('[data-maquina="ac_foil"]').first().innerText().catch(() => "")).replace(/\s+/g, " ");
+  // soltarla en su botón de la franja (arriba, a la vista, como tab-90): no la asigna, y el aviso dice por qué (sin el botón, «no la asigna» no probaría nada)
+  const enFranja = await botonEnLaFranja(p, "Foil Vektor").count();
+  if (enFranja) { await ficha(p, "P-0600").dragTo(botonEnLaFranja(p, "Foil Vektor"), { sourcePosition: { x: 20, y: 12 } }); await espera(p, 500); }
+  const l = await log(p), asigna = /drop:P-0600 → ac_foil/.test(l), avisa = /aviso\(error\): Foil Vektor está fuera de servicio/.test(l);
+  const op = await ficha(p, "P-0601").locator("select").first().locator("option", { hasText: "Foil Vektor" }).first()
+    .evaluate(o => ({ t: o.textContent, apagada: o.disabled })).catch(() => null);
+  ok("tab-160-la-foil-en-paro-no-recibe-ordenes-y-lo-dice", /Fuera de servicio/.test(dice) && enFranja > 0 && !asigna && avisa && !!op && op.apagada && /mantenimiento/i.test(op.t),
+    `su tarjeta: «${dice.slice(0, 90)}»; soltar P-0600 en la franja: ${!enFranja ? "NO está en la franja" : asigna ? "LA ASIGNA" : avisa ? "no la asigna y lo dice" : "no la asigna ni dice nada"}; en «Enviar a máquina…»: ${op ? "«" + op.t + "»" + (op.apagada ? ", apagada" : ", PRENDIDA") : "no sale"}`);
+});
+
 await browser.close();
 for (const r of res) console.log(r);

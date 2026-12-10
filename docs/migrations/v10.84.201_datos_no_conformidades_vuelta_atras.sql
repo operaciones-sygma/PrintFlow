@@ -1,0 +1,4 @@
+-- Vuelta atrás de v10.84.201_datos_no_conformidades.sql (9-dic-2026).
+-- Las 15 y la NC-0018: sus respuestas se cambian en la app, como cualquier otra («No conformidades», abrir la NC y cambiarla); queda en su historial,
+--   que no se borra. No hay vuelta atrás por SQL a «por revisar» ni a «Falta ver si funcionó»: el disparador sella quién y cuándo, y ese rastro es lo que pide la ISO.
+-- Noviembre no se tocó: no hay nada que regresar.

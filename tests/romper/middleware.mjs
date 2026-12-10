@@ -192,10 +192,16 @@ const estado = (r) => (r === undefined ? "nada (dejó pasar)" : r?.status);
 {
   // El candado (.githooks/pre-push) corre las pruebas sólo si lo que se sube toca código: middleware.js (en la raíz) también lo es. Sin él
   // en la lista, un cambio a la contraseña de sitio pasaba como «sólo documentos» y se subía sin probar (el Cotizador tenía el mismo hueco).
+  // v10.84.201 (lo encontró Central en su app, v1.5.4b): tampoco contaba docs/migrations (permisos, habiles y el banco del plano leen esas migraciones
+  //   legibles) ni .githooks (el candado mismo): un commit de sólo eso salía «sólo documentos» y se subía sin pruebas. Y lo que no puede quedar sin commit
+  //   (CARPETAS) también las lleva.
   const gancho = fs.readFileSync(path.join(RAIZ, ".githooks", "pre-push"), "utf8");
-  const caso = (gancho.match(/case "\$cambios" in\s*\n\s*([^\n]+)\)/) || [])[1] || "";
-  const falta = ["*middleware.js*", "*public/*"].filter(p => !caso.split("|").includes(p));
-  ok("mw-10-el-candado-prueba-un-cambio-en-middleware", falta.length === 0, `el candado no corre las pruebas si sólo cambia: ${falta.join(", ")} (lista: ${caso || "no se encontró"})`);
+  const caso = (gancho.match(/case "\$cambios" in\s*\r?\n\s*([^\r\n]+)\)/) || [])[1] || "";
+  const carpetas = ((gancho.match(/^CARPETAS="([^"]*)"/m) || [])[1] || "").split(/\s+/);
+  const falta = ["*middleware.js*", "*public/*", "*docs/migrations/*", "*.githooks/*"].filter(p => !caso.split("|").includes(p));
+  const faltaSinCommit = ["docs/migrations", ".githooks"].filter(c => !carpetas.includes(c));
+  ok("mw-10-el-candado-prueba-un-cambio-en-middleware", falta.length === 0 && faltaSinCommit.length === 0,
+    `${falta.length ? "el candado no corre las pruebas si sólo cambia: " + falta.join(", ") + " (lista: " + (caso || "no se encontró") + ")" : ""}${faltaSinCommit.length ? (falta.length ? "; " : "") + "puede quedar sin commit: " + faltaSinCommit.join(", ") : ""}`);
 }
 
 // ── v10.84.200 — los encabezados de seguridad (Marcelo, 3-dic-2026: «sí, agrega los encabezados de seguridad»; los vio Central revisando la 199 sin

@@ -179,6 +179,13 @@ a las dos apps**: `grep` en los dos repos antes de tocar una RPC compartida.
 - **Órdenes:** `public.orders` (stage, `production_number` **P-XXXX** nuevo consecutivo desde el corte;
   las viejas se renumeraron **H-XXXX**), `order_timeline`, `order_comments`, `order_notes`,
   `order_waste`, `order_machine_log`, `purchase_orders` (OC), `production_plans`.
+- 🔑 **Las máquinas viven en dos lugares** (v10.84.201). La pantalla usa la lista fija de la app (`MACHINES`, `src/App.jsx`); `public.machines` es la de las
+  llaves (`orders.current_machine`, `order_machine_log.machine_id` y `almacen.activos.machine_id`; `maintenance_log` y `production_plans` la guardan sin llave).
+  - **Un alta o una baja va primero en la base**, con el OK de Marcelo, y luego en el código. Si la app ofrece una máquina que la base no tiene, mandarle una
+    orden truena.
+  - **Una inactiva se queda en la lista**, para que su historia diga su nombre. No sale en el tablero, ni su paro.
+  - `tests/romper/maquinas.mjs` compara las dos listas.
+  - Desde la v10.84.201: la Foil Vektor (`ac_foil`), y la Horizon inactiva como BQ-460, con su paro abierto a propósito (sigue sin piezas ni operador).
 - **Facturación desde PrintFlow:** `invoice_counters` (F-/RS-/P-…; con **emisor propio ON** desde
   1-sep-2026 los folios nacen del counter — las series **D-/R- eran de Alpha y están retiradas**);
   `order_invoice_splits` (partes de una orden: `factura | remision | corona_saldo | por_facturar`);

@@ -150,6 +150,22 @@ if (process.env.CANDADO_SENUELO) {
       deshacer();
     }
     ok("can-g13 con vercel.json, middleware.js o public/ cambiados sin commit, el candado no arranca (probaría otra cosa de lo que se sube)", sigue.length === 0, sigue.join(" · "));
+    // v10.84.201 (lo encontró Central en su app, v1.5.4b): una migración legible (docs/migrations: la leen permisos, habiles y el banco del plano) y el
+    //   candado mismo (.githooks) también son código. Un push de sólo eso corre las pruebas (can-g15), y una migración cambiada sin commit frena (can-g16).
+    const corre = [];
+    esc2("docs/migrations/v1_algo.sql", "select 1;\n"); g2("add", "-A"); g2("commit", "-q", "-m", "una migración legible");
+    const soloMigracion = g2("rev-parse", "HEAD");
+    let x = gancho2(soloMigracion, soloVercel);
+    if (!(x.codigo === 0 && /pruebas de mentira/.test(x.salida) && !/sólo documentos/.test(x.salida))) corre.push(`sólo docs/migrations: salió con ${x.codigo} («${x.salida.replace(/\s+/g, " ").trim().slice(0, 70)}»)`);
+    esc2(".githooks/pre-push", GANCHO + "\n# un cambio del candado\n"); g2("add", "-A"); g2("commit", "-q", "-m", "sólo el candado");
+    const soloCandado = g2("rev-parse", "HEAD");
+    x = gancho2(soloCandado, soloMigracion);
+    if (!(x.codigo === 0 && /pruebas de mentira/.test(x.salida) && !/sólo documentos/.test(x.salida))) corre.push(`sólo .githooks: salió con ${x.codigo} («${x.salida.replace(/\s+/g, " ").trim().slice(0, 70)}»)`);
+    ok("can-g15 un push de sólo una migración legible (docs/migrations) o del candado (.githooks) corre las pruebas", corre.length === 0, corre.join(" · "));
+    esc2("docs/migrations/v1_algo.sql", "select 2; -- sin commit\n");
+    x = gancho2(soloCandado, soloMigracion);
+    ok("can-g16 una migración legible cambiada sin commit frena el candado (probaría otra cosa de lo que se sube)",
+      x.codigo === 1 && /cambios sin commit/.test(x.salida) && !/pruebas de mentira/.test(x.salida), `salió con ${x.codigo} («${x.salida.replace(/\s+/g, " ").trim().slice(0, 90)}»)`);
   } catch (e) {
     ok("can-g12 el repo temporal de la raíz se pudo armar", false, e?.message || String(e));
   } finally {
