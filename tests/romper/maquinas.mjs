@@ -107,13 +107,16 @@ try {
 }
 {
   // una máquina inactiva no tiene órdenes vivas encima: se esconde del tablero, y esas órdenes se quedarían sin verse
+  // 9-dic (Central): dice qué máquinas tenían órdenes vivas cuando corrió, también al pasar. Depende de los datos de ese momento: el sabotaje con la Manual #2
+  //   no tumbó nada porque sus órdenes del 7-dic (P-0799 y P-0876) ya habían avanzado, y sin esta lista no se veía por qué.
   const f = sinDatos();
   if (alLeerHistoria) f.push("las órdenes: " + alLeerHistoria);
   if (!f.length) for (const v of VIVAS) {
     const a = enLaApp(v.current_machine), b = enLaBase(v.current_machine);
     if ((a && a.status !== "active") || (b && estado(b.status) !== "active")) f.push(`${v.current_machine} («${a?.name || b?.name}») está inactiva y tiene ${v.n} órdenes vivas`);
   }
-  ok("maq-06-ninguna-maquina-inactiva-tiene-ordenes-vivas", f.length === 0, f.join(" · "));
+  const revisadas = VIVAS ? `revisó ${VIVAS.length} máquinas con órdenes vivas: ${VIVAS.map(v => `${v.current_machine} ${v.n}`).join(", ") || "ninguna"}` : "";
+  ok("maq-06-ninguna-maquina-inactiva-tiene-ordenes-vivas", f.length === 0, [...f, revisadas].filter(Boolean).join(" · "));
 }
 
 for (const r of res) console.log(r);
