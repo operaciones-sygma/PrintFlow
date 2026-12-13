@@ -103,6 +103,8 @@ const TANDAS = [
   { nombre: "sesion-5", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "5" } },
   // v10.84.197 — y en seis: «Pon tu contraseña nueva» (los casos de las cinco apps), desde ses-500, en su carpeta y su puerto (el 5475)
   { nombre: "sesion-6", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "6" } },
+  // v10.84.203 — y en siete: la evidencia de cada autorización del cliente (ISO 9001), desde ses-600, en su carpeta y su puerto (el 5476)
+  { nombre: "sesion-7", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "7" } },
   // las puertas de cancelar: la orden, la orden con folio, una parte y el plan matriz (v10.84.73, la critique de la noche del 12-oct);
   // el banco extrae las cuatro ventanas con extraer.mjs y simula lo que hace App al confirmar
   { nombre: "cancelar", gen: "tests/banco/gen-cancelar.mjs", romper: "tests/romper/cancelar.mjs", puerto: 5187 },

@@ -14,6 +14,7 @@
 //   SESION_PARTE=1 hasta ses-119, 2 desde ses-120, 3 desde ses-200 (v10.84.173 y v10.84.189: ya no cabía en los 12 minutos de una tanda; cada parte compila aparte y en su puerto),
 //   4 desde ses-300 (v10.84.190, la cuenta: una sola cuenta nombre@sygma.mx), 5 desde ses-400 (v10.84.193, salir de Diseño pregunta cómo autorizó el cliente),
 //   6 desde ses-500 (v10.84.197, «Pon tu contraseña nueva»: los casos de las cinco apps, tests/romper/contrasena-casos.mjs);
+//   7 desde ses-600 (v10.84.203, la evidencia de cada autorización del cliente: su depósito, «Firmó la prueba en papel», «Enviar Prueba al Cliente»);
 //   sin SESION_PARTE, todos
 import fs from "node:fs";
 import path from "node:path";
@@ -26,10 +27,12 @@ import { encabezadosDeVercel } from "../../scripts/encabezados-vercel.mjs";   //
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = process.argv[2] || path.join(RAIZ, "tests", "salida", "sesion");
 const PARTE = process.env.SESION_PARTE || "";
-const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" ? "-" + PARTE : ""));
+const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" || PARTE === "7" ? "-" + PARTE : ""));
 fs.mkdirSync(OUT, { recursive: true });
 const SIMULADA = "https://simulada.supabase.co";
 const ANON = "llave-anon-simulada";
+// v10.84.203 — lo que contesta el depósito al bajar una imagen firmada (un PNG de 1×1)
+const PNG_1x1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 // Vite deja ganar a las variables del proceso sobre .env.local: el compilado habla con la simulada, no con producción.
 process.env.VITE_SUPABASE_URL = SIMULADA;
 process.env.VITE_SUPABASE_ANON_KEY = ANON;
@@ -53,7 +56,7 @@ try {
 }
 // (16-oct, la auditoría del candado: era el 5190, el del banco de «plan»; de a 6 tandas corrieron juntas y «plan» no pudo servir su banco. Ahora un
 //   puerto fuera de los de los bancos, 5183-5199; can-g10 lo vigila)
-const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
+const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "7" ? { port: 5476 } : PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
 const BASE = String(servidor.resolvedUrls?.local?.[0] || "http://127.0.0.1:5470/").replace(/\/$/, "");
 const ORIGEN = new URL(BASE).origin;
 
@@ -92,6 +95,9 @@ function simulada() {
     validar: null,     // v10.84.175 — { hechas: Set }: como la base de verdad, recuerda lo validado: el UPDATE que lleva su condición y ya estaba no toca nada (contesta [] sin error)
     contesta: {},      // v10.84.194 — { tabla: (método, cuerpo, url) => filas }: lo que contesta un POST o un PATCH a esa tabla (por omisión, [])
     retrasoEscritura: {}, // v10.84.195 — { tabla: ms }: un POST o un PATCH a esa tabla tarda en contestar (lo que se aprieta otra vez mientras guarda)
+    // v10.84.203 — el depósito de archivos (Storage), como contesta de verdad: lo que se subió (ruta, tipo, bytes, x-upsert), lo que ya existe (el mismo
+    //   archivo otra vez contesta 400 con statusCode «409», como Supabase) y la red que se cae al subir («red»: siempre; «una»: sólo la primera vez)
+    almacen: [], objetos: new Set(), subirFalla: null,
   };
 }
 const b64u = o => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -207,8 +213,8 @@ async function rutear(ctx, s) {
       if (m === "GET" || m === "HEAD") {
         const tabla = ruta.slice("/rest/v1/".length), pedida = url.searchParams.get("order_id");
         // v10.84.179 — lo relacionado de UNA orden, como PostgREST: sólo lo suyo
-        const deUna = RELACIONADAS.has(tabla) && /^eq\./.test(pedida || "");
-        if (deUna && s.relacionFalla) return J(500, { message: "falla de prueba al leer lo de una orden" });
+        const deUna = (RELACIONADAS.has(tabla) || tabla === "evidencias_autorizacion") && /^eq\./.test(pedida || "");   // v10.84.203 — y la evidencia de una orden
+        if (deUna && s.relacionFalla && RELACIONADAS.has(tabla)) return J(500, { message: "falla de prueba al leer lo de una orden" });
         const filas = deUna && Array.isArray(s.filas[tabla]) ? s.filas[tabla].filter(f => f.order_id === pedida.slice(3)) : s.filas[tabla];
         if (s.retraso[tabla]) await new Promise(r => setTimeout(r, s.retraso[tabla]));
         if (filas === "falla") return J(503, { message: "upstream connect error (prueba)" });
@@ -234,6 +240,25 @@ async function rutear(ctx, s) {
       { const t = ruta.slice("/rest/v1/".length); if ((m === "POST" || m === "PATCH") && s.retrasoEscritura[t]) await new Promise(r => setTimeout(r, s.retrasoEscritura[t])); }   // v10.84.195
       { const t = ruta.slice("/rest/v1/".length); if ((m === "POST" || m === "PATCH") && typeof s.contesta[t] === "function") return J(200, s.contesta[t](m, cuerpo, url)); }   // v10.84.194
       return J(200, ruta.startsWith("/rest/v1/rpc/") ? null : []);
+    }
+    // v10.84.203 — Storage: subir (POST /object/<depósito>/<ruta>), firmar para ver (POST /object/sign/<depósito> con varias, o /object/sign/<depósito>/<ruta>) y
+    //   bajar lo firmado. Sin sesión, la política lo rechaza (400 con statusCode 403, como Supabase).
+    if (ruta.startsWith("/storage/v1/")) {
+      let bytes = null; try { bytes = req.postDataBuffer(); } catch { bytes = null; }
+      s.almacen.push({ t: Date.now(), m, ruta, quien, tipo: String(h["content-type"] || ""), upsert: String(h["x-upsert"] || ""), bytes: bytes ? bytes.length : 0, cuerpo: bytes });
+      const firmarVarias = /^\/storage\/v1\/object\/sign\/([^/]+)$/.exec(ruta), firmarUna = /^\/storage\/v1\/object\/sign\/([^/]+)\/(.+)$/.exec(ruta);
+      if (m === "GET" && firmarUna) return route.fulfill({ status: 200, headers: { ...cors, "content-type": /\.pdf$/.test(firmarUna[2]) ? "application/pdf" : "image/png" }, body: /\.pdf$/.test(firmarUna[2]) ? Buffer.from("%PDF-1.4\n%%EOF\n") : PNG_1x1 });
+      if (quien !== "usuario") return J(400, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" });
+      if (m === "POST" && firmarVarias) return J(200, (cuerpo.paths || []).map(pth => ({ path: pth, signedURL: "/object/sign/" + firmarVarias[1] + "/" + pth + "?token=t", error: null })));
+      if (m === "POST" && firmarUna) return J(200, { signedURL: "/object/sign/" + firmarUna[1] + "/" + firmarUna[2] + "?token=t" });
+      const subir = /^\/storage\/v1\/object\/([^/]+)\/(.+)$/.exec(ruta);
+      if (m === "POST" && subir) {
+        if (s.subirFalla === "red" || (s.subirFalla === "una" && !s.yaFalloSubir)) { s.yaFalloSubir = true; return route.abort("internetdisconnected"); }
+        const llave = subir[1] + "/" + decodeURIComponent(subir[2]);
+        if (s.objetos.has(llave)) return J(400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
+        s.objetos.add(llave);
+        return J(200, { Key: llave, Id: "obj-" + s.objetos.size });
+      }
     }
     if (ruta.startsWith("/functions/v1/")) return J(200, {});
     s.raras.push(m + " " + ruta);
@@ -316,7 +341,7 @@ const cualesAnonimas = (s, t0) => s.peticiones.filter(x => x.t >= t0 && x.quien 
 
 async function caso(nombre, fn, { viewport = { width: 1366, height: 768 } } = {}) {
   const numeroDelCaso = Number((/^ses-(\d+)/.exec(nombre) || [])[1]);
-  if (PARTE && (numeroDelCaso >= 500 ? "6" : numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
+  if (PARTE && (numeroDelCaso >= 600 ? "7" : numeroDelCaso >= 500 ? "6" :numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
   if (process.env.SOLO && !new RegExp(process.env.SOLO).test(nombre)) return;
   const s = simulada();
   const ctx = await browser.newContext({ viewport });
@@ -2955,18 +2980,25 @@ const abrirOrden = async (p, s, pn, quien = "noemi") => { await aTodas(p, s, qui
 const BOTON_AUT = /^Cliente autorizó sin prueba/;   // el botón suelto de la 189: ya no debe estar
 const ventanaAut = p => p.getByRole("dialog", { name: /Cómo autorizó el cliente/ });
 const autorizar = async (p, donde, boton = "Directo a CTP") => { await donde.getByRole("button", { name: boton, exact: true }).click(); await ventanaAut(p).waitFor({ timeout: 6000 }); await p.waitForTimeout(500); };
-const COMO = { aprobo: /^Aprobó la prueba/, sin: /^Autorizó sin ver prueba/, reimpresion: /^Es reimpresión sin cambios/ };
+const COMO = { aprobo: /^Aprobó la prueba/, sin: /^Autorizó sin ver prueba/, reimpresion: /^Es reimpresión sin cambios/, firmo: /^Firmó la prueba en papel/ };
 // la respuesta como la da Noemí: cómo autorizó, quién del cliente y por dónde (o de cuál orden es la reimpresión)
-const responder = async (p, { como = "sin", quien = "Lic. Ramírez", canal = "Correo", de = null, otra = null } = {}) => {
-  const v = ventanaAut(p);
+// v10.84.203 — y la evidencia: por omisión «La subo después» (si la ventana la ofrece: con la app de antes no está, y la corrida doble sigue igual), o null para
+//   dejarla sin decidir (la prueba sube un archivo después). «firmo»: quién del cliente firmó y quién la llevó (de la lista, u «Otra persona» con su nombre)
+const responder = async (p, { como = "sin", quien = "Lic. Ramírez", canal = "Correo", de = null, otra = null, llevo = null, otraPersona = null, evidencia = "despues", v: vent = null } = {}) => {
+  const v = vent || ventanaAut(p);
   await v.getByRole("radio", { name: COMO[como] }).check();
   if (como === "reimpresion") {
     if (de) await v.getByRole("radio", { name: new RegExp("^" + de + " ") }).check();
     if (otra != null) await v.getByLabel(/Otra orden/).fill(otra);
+  } else if (como === "firmo") {
+    if (quien != null) await v.getByLabel(/Quién del cliente firmó/).fill(quien);
+    if (llevo) await v.getByLabel(/Quién la llevó/).selectOption({ label: llevo });
+    if (otraPersona != null) await v.getByLabel(/Nombre de quien la llevó/).fill(otraPersona);
   } else {
     if (quien != null) await v.getByLabel(/Quién del cliente/).fill(quien);
     if (canal) await v.getByRole("radio", { name: new RegExp("^" + canal + "$") }).check();
   }
+  if (evidencia === "despues" && como !== "reimpresion") { const c = v.getByRole("checkbox", { name: /La subo después/ }); if (await c.count()) await c.check(); }
   await p.waitForTimeout(200);
 };
 const PASAR = /^Registrar y pasar a /;
@@ -3273,7 +3305,7 @@ const ANTERIORES = () => [
 const conAnteriores = (pn, ant = ANTERIORES()) => { const f = enDiseno(pn); return { ...f, orders: [...f.orders, ...ant] }; };
 const opcionesDe = p => ventanaAut(p).getByRole("radiogroup", { name: /De cuál orden/ }).getByRole("radio").evaluateAll(l => l.map(r => ((r.labels && r.labels[0] && r.labels[0].textContent) || r.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ")));
 const pasarApagado = p => ventanaAut(p).getByRole("button", { name: PASAR }).isDisabled();
-for (const [id, canal, frase] of [["ses-400-aprobo-la-prueba-por-whatsapp", "WhatsApp", "por WhatsApp"], ["ses-401-aprobo-la-prueba-por-correo", "Correo", "por correo"], ["ses-402-aprobo-la-prueba-por-telefono", "Teléfono", "por teléfono"], ["ses-403-en-persona-se-dice-bien", "En persona", "en persona"]]) await caso(id, async ({ p, s }) => {
+for (const [id, canal, frase] of [["ses-400-aprobo-la-prueba-por-whatsapp", "WhatsApp", "por WhatsApp"], ["ses-401-aprobo-la-prueba-por-correo", "Correo", "por correo"], ["ses-403-en-persona-se-dice-bien", "En persona", "en persona"]]) await caso(id, async ({ p, s }) => {
   s.filas = enDiseno("P-1400"); s.ordenesSeMueven = true;
   const dlg = await abrirOrden(p, s, "P-1400");
   await autorizar(p, dlg);
@@ -3457,11 +3489,11 @@ await caso("ses-419-direccion-desde-la-ficha-sin-ctp", async ({ p, s }) => {
   s.filas = enDiseno("P-1400"); s.ordenesSeMueven = true;
   await aTodas(p, s, "marcelo");
   await autorizar(p, fichaDe(p, "P-1400"), "Sin CTP, Lista");
-  await responder(p, { como: "sin", quien: "Ana", canal: "Teléfono" });
+  await responder(p, { como: "sin", quien: "Ana", canal: "Correo" });   // v10.84.203 — era «Teléfono»: ya no se ofrece (ses-605)
   await pasar(p);
   await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000);
   const u = escritoEn(s, "orders", "PATCH")[0]?.cuerpo, tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
-  ok("ses-419-direccion-desde-la-ficha-sin-ctp", u?.stage === "ready" && !!u?.proof_approved && tl?.action === LINEA_SIN + " · Ana por teléfono" + A_LISTA && tl?.by_user === "admin", `${JSON.stringify(u)} · «${tl?.action}» por ${tl?.by_user}`);
+  ok("ses-419-direccion-desde-la-ficha-sin-ctp", u?.stage === "ready" && !!u?.proof_approved && tl?.action === LINEA_SIN + " · Ana por correo" + A_LISTA && tl?.by_user === "admin", `${JSON.stringify(u)} · «${tl?.action}» por ${tl?.by_user}`);
 });
 // ── v10.84.193, vuelta 2: por donde no se diseñó (escritas después del código: cada una con su sabotaje) ──
 await caso("ses-420-el-numero-escrito-de-varias-formas", async ({ p, s }) => {
@@ -4621,6 +4653,451 @@ await caso("ses-542-a-otro-sitio-solo-le-llega-el-dominio-de-printflow", async (
     await new Promise(r => otro.close(() => r()));
   }
 });
+// ════════════════════════ v10.84.203: la evidencia de cada autorización del cliente (ISO 9001 8.2.3 y 8.6; Marcelo, 13-dic, por Central) ════════════════════════
+// En la etapa 1 de la certificación (10-dic) el auditor pidió la evidencia de las aprobaciones de las pruebas. Lo medido del 30-nov al 11-dic: 38 autorizaciones
+//   (11 «aprobó la prueba», 18 «sin ver prueba», 7 reimpresiones, 2 con prueba de color); de las 29 con canal, 17 por correo, 7 por WhatsApp, 5 en persona y
+//   ninguna por teléfono. Lo que debería pasar (decidido antes del código, por lo que significa para Noemí y para el auditor):
+//   · al registrar cómo autorizó el cliente se adjunta la evidencia (la foto de la prueba firmada, el PDF o la captura del correo o del WhatsApp: con la cámara,
+//     con un archivo o con Ctrl+V), o se dice «La subo después» y la orden queda «Falta la evidencia» hasta que alguien la agregue (su detalle o «Evidencias»);
+//   · la reimpresión no la pide; «Teléfono» ya no se ofrece (los Términos, VEN-D-03 5.2, aceptan firmada, correo o WhatsApp) y lo ya registrado se sigue leyendo;
+//   · «Firmó la prueba en papel» dice quién del cliente firmó y quién la llevó (un vendedor de la lista o un nombre escrito);
+//   · «Cliente Aprobó» (después de la prueba de color) pregunta lo mismo, y «Enviar Prueba al Cliente» (también Pre-prensa) pregunta con quién va;
+//   · todo va a su propio depósito privado (evidencias-autorizacion), nunca a order-files (ahí se achica a los 30 días y se borra con la orden): la foto achicada
+//     en el navegador (unos 2000 px), el PDF tal cual, y la base la registra con su huella (evidencia_agregar). Un archivo equivocado no se borra: «No es de esta
+//     orden», con su porqué (evidencia_no_es_de_esta_orden).
+//   Vuelta 1: escritas antes del código (SESION_PARTE=7, desde ses-600).
+const { createHash } = await import("node:crypto");
+const zlib = await import("node:zlib");
+const BUCKET_EV = "evidencias-autorizacion";
+const huellaDe = b => createHash("sha256").update(b).digest("hex");
+// una imagen de verdad, sin librerías (un PNG con su CRC): el navegador la decodifica y la app la achica
+const crc32 = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xffffffff; for (const x of b) c = t[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }; })();
+function pngDe(ancho, alto, [r, g, b] = [200, 40, 40]) {
+  const fila = Buffer.alloc(1 + ancho * 3); for (let x = 0; x < ancho; x++) { fila[1 + x * 3] = r; fila[2 + x * 3] = (g + (x >> 4)) & 255; fila[3 + x * 3] = (b + x) & 255; }
+  const crudo = Buffer.concat(Array.from({ length: alto }, () => fila));
+  const trozo = (tipo, datos) => { const l = Buffer.alloc(4); l.writeUInt32BE(datos.length); const td = Buffer.concat([Buffer.from(tipo), datos]); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(ancho, 0); ihdr.writeUInt32BE(alto, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), trozo("IHDR", ihdr), trozo("IDAT", zlib.deflateSync(crudo)), trozo("IEND", Buffer.alloc(0))]);
+}
+// lo que mide un JPEG (su marca SOF), para saber a cuánto lo achicó la app
+function medidasJpeg(buf) {
+  if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2; while (i + 9 < buf.length) { if (buf[i] !== 0xff) return null; const mk = buf[i + 1], len = buf.readUInt16BE(i + 2); if (mk >= 0xc0 && mk <= 0xc3) return { alto: buf.readUInt16BE(i + 5), ancho: buf.readUInt16BE(i + 7) }; i += 2 + len; }
+  return null;
+}
+const pdfDe = (kb = 20) => Buffer.concat([Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\n"), Buffer.alloc(kb * 1024, 32), Buffer.from("\n%%EOF\n")]);
+const subidasA = (s, depo = BUCKET_EV) => s.almacen.filter(x => x.m === "POST" && x.ruta.startsWith("/storage/v1/object/" + depo + "/"));
+const llamadasA = (s, rpc) => s.peticiones.filter(x => x.m === "POST" && x.ruta === "/rest/v1/rpc/" + rpc);
+const aOrderFiles = s => s.almacen.filter(x => /order-files/.test(x.ruta)).length;
+// lo que la base guarda y contesta (evidencia_agregar, evidencias_que_faltan, evidencia_no_es_de_esta_orden)
+const EVID = (pn, id, tlId, x = {}) => ({ id, order_id: "OP-" + pn, production_number: pn, autorizacion_tl_id: tlId, autorizacion_texto: "", autorizacion_en: haceH(2),
+  ruta: "OP-" + pn + "/" + "a".repeat(64) + ".jpg", huella: "a".repeat(64), nombre: "prueba-firmada.jpg", tipo: "image/jpeg", bytes: 812345, origen: "foto",
+  subida_por: USUARIOS().noemi.uid, subida_por_usuario: "preprensa", subida_en: haceH(1), anulada_en: null, anulada_por: null, anulada_por_usuario: null, anulada_motivo: null, ...x });
+const FALTA = (pn, tlId, accion) => ({ order_id: "OP-" + pn, production_number: pn, autorizacion_tl_id: tlId, autorizacion_texto: accion, autorizacion_en: haceH(2) });
+const conLaBaseDeEvidencias = (s, faltan = []) => {
+  s.evidencias = []; s.faltanEv = faltan.slice();
+  s.contesta["rpc/evidencia_agregar"] = (m, c) => {
+    const f = EVID(String(c.p_order_id).replace(/^OP-/, ""), "ev-n" + (s.evidencias.length + 1), c.p_autorizacion_tl_id ?? 9001, { ruta: c.p_ruta, huella: c.p_huella, nombre: c.p_nombre,
+      tipo: c.p_tipo, bytes: c.p_bytes, origen: c.p_origen, subida_en: new Date().toISOString() });
+    s.evidencias.push(f);
+    s.filas.evidencias_autorizacion = [...(Array.isArray(s.filas.evidencias_autorizacion) ? s.filas.evidencias_autorizacion : []), f];
+    s.faltanEv = s.faltanEv.filter(x => x.order_id !== c.p_order_id);
+    return f;
+  };
+  s.contesta["rpc/evidencias_que_faltan"] = () => s.faltanEv;
+  s.contesta["rpc/evidencia_no_es_de_esta_orden"] = (m, c) => {
+    const f = (Array.isArray(s.filas.evidencias_autorizacion) ? s.filas.evidencias_autorizacion : []).find(x => x.id === c.p_id);
+    if (!f) return null;
+    Object.assign(f, { anulada_en: new Date().toISOString(), anulada_por_usuario: "preprensa", anulada_motivo: String(c.p_motivo || "").trim() });
+    return f;
+  };
+};
+const EVT = (pn, id, h, to_stage, by_user, action) => ({ id, order_id: "OP-" + pn, action, by_user, color: "#8e8e93", created_at: haceH(h), to_stage });
+const enPrueba = (pn, x = {}) => ({ orders: [ordenK(pn, { stage: "proof_printing", created_at: haceH(30), validated_by_production: true, validated_by_preprensa: true, ...x })],
+  order_timeline: [EVT(pn, 1, 30, "draft", "secretaria", "📋 Orden creada"), EVT(pn, 2, 28, "design", "produccion", "📝 → 🎨 Ambos validaron → Diseño"), EVT(pn, 3, 6, "proof_printing", "preprensa", "🎨 Diseño → 🖨️ Prueba")] });
+const enAprobacion = (pn, envio = "🖨️ Prueba → 👤 Aprobación", x = {}) => { const f = enPrueba(pn, { stage: "proof_client", ...x }); f.order_timeline.push(EVT(pn, 4, 3, "proof_client", "german", envio)); return f; };
+const autorizada = (pn, tlId, accion, x = {}) => ({ orders: [ordenK(pn, { stage: "ctp", created_at: haceH(30), proof_approved: haceH(2), validated_by_production: true, validated_by_preprensa: true, ...x })],
+  order_timeline: [EVT(pn, 1, 30, "draft", "secretaria", "📋 Orden creada"), EVT(pn, 2, 28, "design", "produccion", "📝 → 🎨 Ambos validaron → Diseño"), EVT(pn, tlId, 2, "ctp", "preprensa", accion)] });
+const juntas = (...fs) => ({ orders: fs.flatMap(f => f.orders), order_timeline: fs.flatMap(f => f.order_timeline) });
+const ventanaAprob = p => p.getByRole("dialog", { name: /Cómo aprobó el cliente la prueba/ });
+const ventanaEnvio = p => p.getByRole("dialog", { name: /Cómo le llega la prueba al cliente/ });
+const ventanaAgregar = p => p.getByRole("dialog", { name: /Agregar evidencia/ });
+const seccionEvidencia = v => v.getByRole("group", { name: /Evidencia de la autorización/ });
+const subirArchivo = (v, archivos) => v.locator('input[type="file"]:not([capture])').setInputFiles(archivos);
+const tomarFoto = (v, archivo) => v.locator('input[type="file"][capture]').setInputFiles(archivo);
+const listaEv = v => v.getByRole("list", { name: /Archivos de la evidencia/ });
+// los archivos ya preparados (achicados y con su huella): cada uno dice su tamaño y ninguno dice «preparando»
+const archivosListos = async (v, n, ms = 15000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const xs = await listaEv(v).getByRole("listitem").allInnerTexts().catch(() => []);
+    if (xs.length === n && xs.every(x => /\d+(\.\d+)? (KB|MB)/.test(x) && !/preparando/i.test(x))) return true;
+    await new Promise(r => setTimeout(r, 150));
+  }
+  return false;
+};
+// Ctrl+V con una captura: el evento «paste» con el archivo, como lo manda el navegador
+const pegarCaptura = (v, buf, tipo = "image/png") => v.evaluate((el, [b64, tipo]) => {
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), f = new File([bin], "image.png", { type: tipo }), dt = new DataTransfer(); dt.items.add(f);
+  el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+}, [buf.toString("base64"), tipo]);
+const abrirFicha = async (p, pn) => { const f = fichaDe(p, pn); await f.focus(); await p.keyboard.press("Enter"); const d = p.getByRole("dialog").first(); await d.waitFor({ timeout: 8000 }); await p.waitForTimeout(400); return d; };
+const registrarEn = v => v.getByRole("button", { name: /^Registrar y pasar a / }).click();
+const dicho = (t, re) => (re.exec(t) || ["(no lo dice)"])[0];
+
+await caso("ses-600-aprobo-con-una-foto-va-a-su-deposito", async ({ p, s }) => {
+  s.filas = enDiseno("P-1600"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1600");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await subirArchivo(v, { name: "IMG_2041.png", mimeType: "image/png", buffer: pngDe(3000, 2000) });
+  await archivosListos(v, 1);
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(400);
+  const sub = subidasA(s), rpc = llamadasA(s, "evidencia_agregar").map(x => x.cuerpo), tl = escritoEn(s, "order_timeline")[0]?.cuerpo, u = escritoEn(s, "orders", "PATCH")[0]?.cuerpo;
+  const m = sub[0] && medidasJpeg(sub[0].cuerpo), h = sub[0] ? huellaDe(sub[0].cuerpo) : "", lado = m ? Math.max(m.ancho, m.alto) : 0;
+  ok("ses-600-aprobo-con-una-foto-va-a-su-deposito", u?.stage === "ctp" && tl?.action === LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP && sub.length === 1 && aOrderFiles(s) === 0
+    && sub[0].tipo === "image/jpeg" && sub[0].upsert !== "true" && lado >= 1600 && lado <= 2000 && sub[0].ruta === "/storage/v1/object/" + BUCKET_EV + "/OP-P-1600/" + h + ".jpg"
+    && rpc.length === 1 && rpc[0].p_order_id === "OP-P-1600" && rpc[0].p_huella === h && rpc[0].p_ruta === "OP-P-1600/" + h + ".jpg" && rpc[0].p_tipo === "image/jpeg"
+    && rpc[0].p_bytes === sub[0].bytes && rpc[0].p_origen === "archivo" && /IMG_2041/.test(rpc[0].p_nombre || ""),
+    `«${tl?.action}» · subidas ${sub.map(x => x.ruta.replace("/storage/v1/object/", "") + " " + x.tipo + " " + x.bytes + "B").join(", ") || "ninguna"} · medidas ${JSON.stringify(m)} · a order-files ${aOrderFiles(s)} · rpc ${JSON.stringify(rpc).slice(0, 260)}`);
+});
+await caso("ses-601-sin-evidencia-no-deja-pasar-y-dice-que-falta", async ({ p, s }) => {
+  s.filas = enDiseno("P-1601"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1601");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "sin", quien: "Lic. Ramírez", canal: "Correo", evidencia: null });
+  const apagado = await pasarApagado(p), pie = await leerTexto(v);
+  const casilla = v.getByRole("checkbox", { name: /La subo después/ }), hay = await casilla.count();
+  if (hay) { await casilla.check(); await p.waitForTimeout(200); }
+  const conCasilla = hay ? await pasarApagado(p) : true;
+  ok("ses-601-sin-evidencia-no-deja-pasar-y-dice-que-falta", apagado && /Falta: [^.]*evidencia/.test(pie) && hay === 1 && !conCasilla && escritoEn(s, "orders", "PATCH").length === 0,
+    `sin evidencia: ${apagado ? "no deja" : "DEJA PASAR"}; el pie: «${dicho(pie, /Falta:[^.]*\./)}»; «La subo después» ${hay ? "está" : "NO ESTÁ"}; con ella: ${conCasilla ? "sigue sin dejar" : "deja"}`);
+});
+await caso("ses-602-la-subo-despues-queda-falta-la-evidencia", async ({ p, s }) => {
+  s.filas = enDiseno("P-1602"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const accion = LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP;
+  s.contesta["rpc/evidencias_que_faltan"] = () => escritoEn(s, "orders", "PATCH").length ? [FALTA("P-1602", null, accion)] : [];
+  const dlg = await abrirOrden(p, s, "P-1602");
+  await autorizar(p, dlg);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp" });   // con «La subo después»
+  await pasar(p);
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000);
+  const vio = await p.getByText(/Falta la evidencia/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  const boton = await p.getByRole("button", { name: /Agregar evidencia/ }).count(), tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-602-la-subo-despues-queda-falta-la-evidencia", tl?.action === accion && subidasA(s).length === 0 && llamadasA(s, "evidencia_agregar").length === 0 && vio && boton >= 1,
+    `«${tl?.action}» · subidas ${subidasA(s).length} · «Falta la evidencia» ${vio ? "se ve" : "NO SE VE"} · «Agregar evidencia» ${boton}`);
+});
+await caso("ses-603-firmo-la-prueba-en-papel-con-quien-la-llevo", async ({ p, s }) => {
+  s.filas = enDiseno("P-1603"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1603");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  if (!(await v.getByRole("radio", { name: COMO.firmo }).count())) { ok("ses-603-firmo-la-prueba-en-papel-con-quien-la-llevo", false, "no está la respuesta «Firmó la prueba en papel»"); return; }
+  await responder(p, { como: "firmo", quien: "Ana Pérez", llevo: "Pepe Chuy", evidencia: null });
+  await tomarFoto(v, { name: "foto.png", mimeType: "image/png", buffer: pngDe(2400, 3200) });
+  await archivosListos(v, 1);
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(400);
+  const tl = escritoEn(s, "order_timeline")[0]?.cuerpo, com = escritoEn(s, "order_comments")[0]?.cuerpo, rpc = llamadasA(s, "evidencia_agregar")[0]?.cuerpo;
+  const dice = "✅ Cliente firmó la prueba · Ana Pérez · la llevó Pepe Chuy", m = medidasJpeg(subidasA(s)[0]?.cuerpo);
+  ok("ses-603-firmo-la-prueba-en-papel-con-quien-la-llevo", tl?.action === dice + A_CTP && com?.text === dice && rpc?.p_origen === "foto" && subidasA(s).length === 1 && m && m.alto <= 2000 && m.alto >= 1600,
+    `«${tl?.action}» · comentario «${com?.text}» · origen ${rpc?.p_origen} · medidas ${JSON.stringify(m)}`);
+});
+await caso("ses-604-la-llevo-otra-persona-con-su-nombre", async ({ p, s }) => {
+  s.filas = enDiseno("P-1604"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1604");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  if (!(await v.getByRole("radio", { name: COMO.firmo }).count())) { ok("ses-604-la-llevo-otra-persona-con-su-nombre", false, "no está la respuesta «Firmó la prueba en papel»"); return; }
+  await responder(p, { como: "firmo", quien: "Ana Pérez", llevo: "Otra persona" });
+  const sinNombre = await pasarApagado(p), pie = await leerTexto(v);
+  await v.getByLabel(/Nombre de quien la llevó/).fill("Don Chuy (mensajero)"); await p.waitForTimeout(200);
+  await pasar(p);
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000);
+  const tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-604-la-llevo-otra-persona-con-su-nombre", sinNombre && /Falta: [^.]*quién la llevó/.test(pie) && tl?.action === "✅ Cliente firmó la prueba · Ana Pérez · la llevó Don Chuy (mensajero)" + A_CTP,
+    `sin el nombre: ${sinNombre ? "no deja" : "DEJA"} («${dicho(pie, /Falta:[^.]*\./)}») · «${tl?.action}»`);
+});
+await caso("ses-605-telefono-ya-no-se-ofrece-y-lo-de-antes-se-lee", async ({ p, s }) => {
+  s.filas = juntas(enDiseno("P-1605"), autorizada("P-1606", 7606, LINEA_APROBO + " · Ana Pérez por teléfono" + A_CTP)); conLaBaseDeEvidencias(s);
+  const d1 = await abrirOrden(p, s, "P-1606");
+  const antes = await leerTexto(d1);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+  const d2 = await abrirFicha(p, "P-1605");
+  await autorizar(p, d2);
+  const v = ventanaAut(p);
+  await v.getByRole("radio", { name: COMO.aprobo }).check(); await p.waitForTimeout(200);
+  const canales = await v.getByRole("radiogroup", { name: /Por dónde/ }).getByRole("radio").evaluateAll(l => l.map(r => ((r.labels && r.labels[0] && r.labels[0].textContent) || "").trim()));
+  ok("ses-605-telefono-ya-no-se-ofrece-y-lo-de-antes-se-lee", JSON.stringify(canales) === JSON.stringify(["WhatsApp", "Correo", "En persona"]) && /Aprobó la prueba · Ana Pérez por teléfono/.test(antes),
+    `canales ${JSON.stringify(canales)} · la de antes dice «${dicho(antes, /Cliente autorizó.{0,80}/i)}»`);
+});
+await caso("ses-606-la-reimpresion-no-pide-evidencia", async ({ p, s }) => {
+  s.filas = conAnteriores("P-1607"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1607");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "reimpresion", de: "P-1301" });
+  const grupo = await seccionEvidencia(v).count(), apagado = await pasarApagado(p);
+  await pasar(p);
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000); await p.waitForTimeout(300);
+  const tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-606-la-reimpresion-no-pide-evidencia", grupo === 0 && !apagado && tl?.action === LINEA_REIMP + "P-1301" + A_CTP && subidasA(s).length === 0,
+    `la sección de evidencia: ${grupo ? "SE PIDE" : "no se pide"} · ${apagado ? "NO DEJA PASAR" : "deja pasar"} · «${tl?.action}»`);
+});
+await caso("ses-607-una-captura-con-ctrl-v", async ({ p, s }) => {
+  s.filas = enDiseno("P-1608"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1608");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "sin", quien: "Lic. Ramírez", canal: "Correo", evidencia: null });
+  await pegarCaptura(v, pngDe(1280, 900));
+  const listo = await archivosListos(v, 1);
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(300);
+  const rpc = llamadasA(s, "evidencia_agregar")[0]?.cuerpo, sub = subidasA(s), m = medidasJpeg(sub[0]?.cuerpo);
+  ok("ses-607-una-captura-con-ctrl-v", listo && rpc?.p_origen === "captura" && sub.length === 1 && sub[0].tipo === "image/jpeg" && m?.ancho === 1280 && m?.alto === 900,
+    `${listo ? "la captura se puso" : "LA CAPTURA NO SE PUSO"} · origen ${rpc?.p_origen} · subidas ${sub.length} · medidas ${JSON.stringify(m)} (una chica no se agranda)`);
+});
+await caso("ses-608-tomar-foto-subir-archivo-o-pegar", async ({ p, s }) => {
+  s.filas = enDiseno("P-1609"); conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1609");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana", canal: "Correo", evidencia: null });
+  const g = seccionEvidencia(v), foto = await g.getByRole("button", { name: /Tomar foto/ }).count(), arch = await g.getByRole("button", { name: /Subir archivo/ }).count();
+  const camara = await v.locator('input[type="file"][capture]').evaluateAll(l => l.map(i => i.accept + "|" + i.getAttribute("capture")));
+  const varios = await v.locator('input[type="file"]:not([capture])').evaluateAll(l => l.map(i => i.accept + "|" + i.multiple));
+  const t = await leerTexto(g).catch(() => "");
+  ok("ses-608-tomar-foto-subir-archivo-o-pegar", foto === 1 && arch === 1 && camara.length === 1 && /image/.test(camara[0]) && /environment/.test(camara[0]) && varios.length === 1 && /pdf/.test(varios[0]) && /image/.test(varios[0]) && /true$/.test(varios[0]) && /Ctrl\+V/.test(t),
+    `«Tomar foto» ${foto} · «Subir archivo» ${arch} · cámara ${JSON.stringify(camara)} · archivos ${JSON.stringify(varios)} · ${/Ctrl\+V/.test(t) ? "dice Ctrl+V" : "NO DICE Ctrl+V"}`);
+});
+await caso("ses-609-una-foto-y-un-pdf", async ({ p, s }) => {
+  s.filas = enDiseno("P-1610"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1610");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "sin", quien: "Lic. Ramírez", canal: "Correo", evidencia: null });
+  const pdf = pdfDe(40);
+  await subirArchivo(v, [{ name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(1600, 1200) }, { name: "correo-de-ana.pdf", mimeType: "application/pdf", buffer: pdf }]);
+  await archivosListos(v, 2);
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length >= 2, 15000); await p.waitForTimeout(300);
+  const sub = subidasA(s), dePdf = sub.find(x => /\.pdf$/.test(x.ruta)), rpc = llamadasA(s, "evidencia_agregar").map(x => x.cuerpo);
+  ok("ses-609-una-foto-y-un-pdf", sub.length === 2 && !!dePdf && dePdf.tipo === "application/pdf" && Buffer.compare(dePdf.cuerpo, pdf) === 0 && dePdf.ruta.endsWith("/OP-P-1610/" + huellaDe(pdf) + ".pdf")
+    && rpc.length === 2 && rpc.some(r => r.p_tipo === "application/pdf" && r.p_huella === huellaDe(pdf) && r.p_nombre === "correo-de-ana.pdf") && aOrderFiles(s) === 0,
+    `subidas ${sub.map(x => x.ruta.split("/").pop().slice(-12) + " " + x.tipo + " " + x.bytes + "B").join(", ") || "ninguna"} · el PDF ${dePdf && Buffer.compare(dePdf.cuerpo, pdf) === 0 ? "tal cual" : "CAMBIADO o no se subió"} · rpc ${rpc.length}`);
+});
+await caso("ses-610-quitar-un-archivo-antes-de-guardar", async ({ p, s }) => {
+  s.filas = enDiseno("P-1611"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1611");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "sin", quien: "Lic. Ramírez", canal: "Correo", evidencia: null });
+  await subirArchivo(v, [{ name: "IMG_equivocada.png", mimeType: "image/png", buffer: pngDe(800, 600) }, { name: "correo.pdf", mimeType: "application/pdf", buffer: pdfDe(10) }]);
+  await archivosListos(v, 2);
+  await v.getByRole("button", { name: /Quitar IMG_equivocada/ }).click(); await p.waitForTimeout(300);
+  const quedan = await listaEv(v).getByRole("listitem").count();
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(500);
+  const sub = subidasA(s);
+  ok("ses-610-quitar-un-archivo-antes-de-guardar", quedan === 1 && sub.length === 1 && /\.pdf$/.test(sub[0].ruta), `quedan ${quedan} · subidas ${sub.map(x => x.ruta.split(".").pop()).join(", ") || "ninguna"}`);
+});
+await caso("ses-611-cliente-aprobo-pregunta-como-y-guarda-la-evidencia", async ({ p, s }) => {
+  s.filas = enAprobacion("P-1612"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1612");
+  await dlg.getByRole("button", { name: "Cliente Aprobó", exact: true }).click();
+  const v = ventanaAprob(p);
+  if (!(await v.waitFor({ timeout: 6000 }).then(() => true, () => false))) { ok("ses-611-cliente-aprobo-pregunta-como-y-guarda-la-evidencia", false, "«Cliente Aprobó» no pregunta cómo aprobó: «" + (await texto(p)).slice(0, 140) + "»"); return; }
+  const opciones = await v.getByRole("radio").evaluateAll(l => l.map(r => ((r.labels && r.labels[0] && r.labels[0].textContent) || "").trim().replace(/\s+/g, " ")));
+  await responder(p, { como: "firmo", quien: "Ana Pérez", llevo: "Pepe Chuy", evidencia: null, v });
+  await tomarFoto(v, { name: "foto.png", mimeType: "image/png", buffer: pngDe(1800, 2400) });
+  await archivosListos(v, 1);
+  await registrarEn(v);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(400);
+  const u = escritoEn(s, "orders", "PATCH")[0]?.cuerpo, tl = escritoEn(s, "order_timeline")[0]?.cuerpo, av = escritoEn(s, "notifications").map(x => x.cuerpo);
+  ok("ses-611-cliente-aprobo-pregunta-como-y-guarda-la-evidencia", opciones.some(o => /^Firmó la prueba en papel/.test(o)) && opciones.some(o => /^La aprobó por/.test(o)) && !opciones.some(o => /reimpresión|sin ver/i.test(o))
+    && u?.stage === "ctp" && !!u?.proof_approved && tl?.action === "✅ Prueba aprobada · firmó Ana Pérez · la llevó Pepe Chuy · 👤 Aprobación → 💿 CTP" && av.some(a => a.target_role === "german" && /Prueba aprobada/.test(a.message || "")) && subidasA(s).length === 1,
+    `opciones ${JSON.stringify(opciones)} · ${JSON.stringify(u)} · «${tl?.action}» · avisos ${av.map(a => a.target_role + ": " + String(a.message).slice(0, 40)).join(" | ")}`);
+});
+await caso("ses-612-cliente-aprobo-desde-la-ficha-tambien-pregunta", async ({ p, s }) => {
+  s.filas = enAprobacion("P-1613"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  await aTodas(p, s, "noemi");
+  const b = fichaDe(p, "P-1613").getByRole("button", { name: "Cliente Aprobó", exact: true });
+  if (!(await b.count())) { ok("ses-612-cliente-aprobo-desde-la-ficha-tambien-pregunta", false, "la ficha de Noemí no tiene «Cliente Aprobó»"); return; }
+  await b.click(); await p.waitForTimeout(600);
+  const abrio = await ventanaAprob(p).count(), movio = escritoEn(s, "orders", "PATCH").length;
+  ok("ses-612-cliente-aprobo-desde-la-ficha-tambien-pregunta", abrio === 1 && movio === 0, `${abrio ? "pregunta" : "NO PREGUNTA"} · la orden ${movio ? "SE MOVIÓ sin preguntar" : "no se movió"}`);
+});
+await caso("ses-613-enviar-prueba-preprensa-tambien-y-pregunta-con-quien-va", async ({ p, s }) => {
+  s.filas = enPrueba("P-1614"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1614", "noemi");
+  const b = dlg.getByRole("button", { name: /Enviar Prueba al Cliente/ });
+  if (!(await b.count())) { ok("ses-613-enviar-prueba-preprensa-tambien-y-pregunta-con-quien-va", false, "Noemí no tiene «Enviar Prueba al Cliente»"); return; }
+  await b.click();
+  const v = ventanaEnvio(p);
+  if (!(await v.waitFor({ timeout: 6000 }).then(() => true, () => false))) { ok("ses-613-enviar-prueba-preprensa-tambien-y-pregunta-con-quien-va", false, "«Enviar Prueba al Cliente» no pregunta con quién va"); return; }
+  await v.getByRole("radio", { name: /^La lleva una persona/ }).check();
+  await v.getByLabel(/Quién la lleva/).selectOption({ label: "Pepe Chuy" }); await p.waitForTimeout(200);
+  await registrarEn(v);
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000); await p.waitForTimeout(300);
+  const u = escritoEn(s, "orders", "PATCH")[0]?.cuerpo, tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-613-enviar-prueba-preprensa-tambien-y-pregunta-con-quien-va", u?.stage === "proof_client" && tl?.action === "📤 Prueba al cliente: la lleva Pepe Chuy · 🖨️ Prueba → 👤 Aprobación" && tl?.by_user === "preprensa",
+    `${JSON.stringify(u)} · «${tl?.action}» por ${tl?.by_user}`);
+});
+await caso("ses-614-enviar-prueba-por-correo", async ({ p, s }) => {
+  s.filas = enPrueba("P-1615"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1615", "german");
+  await dlg.getByRole("button", { name: /Enviar Prueba al Cliente/ }).click();
+  const v = ventanaEnvio(p);
+  if (!(await v.waitFor({ timeout: 6000 }).then(() => true, () => false))) { ok("ses-614-enviar-prueba-por-correo", false, "«Enviar Prueba al Cliente» no pregunta con quién va"); return; }
+  await v.getByRole("radio", { name: /^Por correo/ }).check(); await p.waitForTimeout(200);
+  await registrarEn(v);
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000);
+  const tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-614-enviar-prueba-por-correo", tl?.action === "📤 Prueba al cliente: por correo · 🖨️ Prueba → 👤 Aprobación" && tl?.by_user === "german", `«${tl?.action}» por ${tl?.by_user}`);
+});
+await caso("ses-615-esperando-al-cliente-dice-quien-la-lleva", async ({ p, s }) => {
+  s.filas = enAprobacion("P-1616", "📤 Prueba al cliente: la lleva Pepe Chuy · 🖨️ Prueba → 👤 Aprobación"); conLaBaseDeEvidencias(s);
+  await aTodas(p, s, "noemi");
+  const ficha = await fichaConEtiquetas(p, "P-1616");
+  const dlg = await abrirFicha(p, "P-1616"), det = await leerTexto(dlg);
+  ok("ses-615-esperando-al-cliente-dice-quien-la-lleva", /la lleva Pepe Chuy/i.test(ficha) && /Esperando al cliente · la lleva Pepe Chuy/.test(det),
+    `la ficha: ${/la lleva Pepe Chuy/i.test(ficha) ? "lo dice" : "NO LO DICE («" + ficha.slice(0, 120) + "»)"} · el detalle: «${dicho(det, /Esperando al cliente.{0,40}/)}»`);
+});
+await caso("ses-616-cliente-aprobo-ya-sabe-quien-la-llevo", async ({ p, s }) => {
+  s.filas = enAprobacion("P-1617", "📤 Prueba al cliente: la lleva Pepe Chuy · 🖨️ Prueba → 👤 Aprobación"); conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1617");
+  await dlg.getByRole("button", { name: "Cliente Aprobó", exact: true }).click();
+  const v = ventanaAprob(p);
+  if (!(await v.waitFor({ timeout: 6000 }).then(() => true, () => false))) { ok("ses-616-cliente-aprobo-ya-sabe-quien-la-llevo", false, "«Cliente Aprobó» no pregunta"); return; }
+  await v.getByRole("radio", { name: COMO.firmo }).check(); await p.waitForTimeout(200);
+  const sel = await v.getByLabel(/Quién la llevó/).evaluate(e => e.options[e.selectedIndex]?.text || "").catch(() => "(no está)");
+  ok("ses-616-cliente-aprobo-ya-sabe-quien-la-llevo", sel === "Pepe Chuy", `«¿Quién la llevó?» trae «${sel}»`);
+});
+await caso("ses-617-el-detalle-ensena-la-evidencia", async ({ p, s }) => {
+  const accion = LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP;
+  s.filas = { ...autorizada("P-1618", 7618, accion), evidencias_autorizacion: [EVID("P-1618", "ev-1", 7618, { nombre: "prueba-firmada.jpg" }),
+    EVID("P-1618", "ev-2", 7618, { nombre: "correo-de-ana.pdf", tipo: "application/pdf", ruta: "OP-P-1618/" + "b".repeat(64) + ".pdf", huella: "b".repeat(64), origen: "archivo", subida_por_usuario: "secretaria" })] };
+  conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1618");
+  await dlg.getByText("prueba-firmada.jpg").first().waitFor({ timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(600);
+  const t = await leerTexto(dlg), firmadas = s.almacen.filter(x => x.m === "POST" && /\/object\/sign\//.test(x.ruta));
+  ok("ses-617-el-detalle-ensena-la-evidencia", /prueba-firmada\.jpg/.test(t) && /correo-de-ana\.pdf/.test(t) && /Noemí/.test(t) && /Lupita/.test(t) && !/Falta la evidencia/.test(t)
+    && firmadas.length >= 1 && firmadas.every(x => x.ruta.includes(BUCKET_EV)) && aOrderFiles(s) === 0,
+    `${/prueba-firmada/.test(t) ? "la foto" : "SIN LA FOTO"} · ${/correo-de-ana/.test(t) ? "el PDF" : "SIN EL PDF"} · quién: ${/Noemí/.test(t) ? "Noemí" : "-"} ${/Lupita/.test(t) ? "Lupita" : "-"} · firmadas ${firmadas.map(x => x.ruta.replace("/storage/v1/object/sign/", "")).join(", ") || "ninguna"}`);
+});
+await caso("ses-618-agregar-la-evidencia-desde-el-detalle", async ({ p, s }) => {
+  const accion = LINEA_SIN + " · Lic. Ramírez por correo" + A_CTP;
+  s.filas = autorizada("P-1619", 7619, accion); conLaBaseDeEvidencias(s, [FALTA("P-1619", 7619, accion)]);
+  const dlg = await abrirOrden(p, s, "P-1619");
+  const falta = await dlg.getByText(/Falta la evidencia/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  const b = dlg.getByRole("button", { name: /Agregar evidencia/ });
+  if (!(await b.count())) { ok("ses-618-agregar-la-evidencia-desde-el-detalle", false, `${falta ? "dice" : "NO DICE"} «Falta la evidencia» y no está «Agregar evidencia»`); return; }
+  await b.first().click();
+  const v = ventanaAgregar(p); await v.waitFor({ timeout: 6000 });
+  await subirArchivo(v, { name: "captura-correo.png", mimeType: "image/png", buffer: pngDe(1400, 1000) });
+  await archivosListos(v, 1);
+  await v.getByRole("button", { name: /^Guardar la evidencia/ }).click();
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(1000);
+  const rpc = llamadasA(s, "evidencia_agregar")[0]?.cuerpo, despues = await dlg.getByText(/Falta la evidencia/).count(), t = await leerTexto(dlg);
+  ok("ses-618-agregar-la-evidencia-desde-el-detalle", falta && rpc?.p_order_id === "OP-P-1619" && rpc?.p_autorizacion_tl_id === 7619 && subidasA(s).length === 1 && despues === 0 && /captura-correo/.test(t),
+    `antes ${falta ? "«Falta la evidencia»" : "NO DECÍA QUE FALTA"} · rpc ${JSON.stringify(rpc || {}).slice(0, 200)} · después ${despues ? "SIGUE DICIENDO QUE FALTA" : "ya no falta"} · ${/captura-correo/.test(t) ? "se ve el archivo" : "NO SE VE EL ARCHIVO"}`);
+});
+await caso("ses-619-no-es-de-esta-orden-con-su-porque", async ({ p, s }) => {
+  const accion = LINEA_SIN + " · Lic. Ramírez por correo" + A_CTP;
+  s.filas = { ...autorizada("P-1620", 7620, accion), evidencias_autorizacion: [EVID("P-1620", "ev-9", 7620, { nombre: "foto-equivocada.jpg" })] }; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1620");
+  await dlg.getByText("foto-equivocada.jpg").first().waitFor({ timeout: 8000 }).catch(() => {});
+  const b = dlg.getByRole("button", { name: /No es de esta orden/ });
+  if (!(await b.count())) { ok("ses-619-no-es-de-esta-orden-con-su-porque", false, "no está «No es de esta orden»"); return; }
+  await b.first().click();
+  const v = p.getByRole("dialog", { name: /No es de esta orden/ }); await v.waitFor({ timeout: 6000 });
+  await v.getByLabel(/Por qué/).fill("no"); await p.waitForTimeout(200);
+  const corto = await v.getByRole("button", { name: /^Marcar/ }).isDisabled();
+  await v.getByLabel(/Por qué/).fill("Es la prueba de P-1590"); await p.waitForTimeout(200);
+  await v.getByRole("button", { name: /^Marcar/ }).click();
+  await esperarQue(() => llamadasA(s, "evidencia_no_es_de_esta_orden").length > 0, 8000); await p.waitForTimeout(800);
+  const rpc = llamadasA(s, "evidencia_no_es_de_esta_orden")[0]?.cuerpo, t = await leerTexto(dlg);
+  ok("ses-619-no-es-de-esta-orden-con-su-porque", corto && rpc?.p_id === "ev-9" && rpc?.p_motivo === "Es la prueba de P-1590" && /No es de esta orden: Es la prueba de P-1590/.test(t) && !s.almacen.some(x => x.m === "DELETE"),
+    `con «no»: ${corto ? "no deja" : "DEJA"} · rpc ${JSON.stringify(rpc || {})} · el detalle: «${dicho(t, /No es de esta orden:.{0,40}/)}» · borrados ${s.almacen.filter(x => x.m === "DELETE").length}`);
+});
+await caso("ses-620-sin-leer-la-evidencia-no-dice-que-no-hay", async ({ p, s }) => {
+  const accion = LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP;
+  s.filas = { ...autorizada("P-1621", 7621, accion), evidencias_autorizacion: "falla" }; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1621");
+  const vio = await dlg.getByText(/No se pudo leer la evidencia/).first().waitFor({ timeout: 25000 }).then(() => true, () => false);
+  const t = await leerTexto(dlg), reintentar = await dlg.getByRole("button", { name: /Reintentar/ }).count();
+  ok("ses-620-sin-leer-la-evidencia-no-dice-que-no-hay", vio && reintentar >= 1 && !/Sin evidencia|no tiene evidencia/i.test(t), `${vio ? "dice que no la pudo leer" : "NO DICE QUE NO LA PUDO LEER"} · Reintentar ${reintentar} · «${dicho(t, /Evidencia.{0,80}/)}»`);
+});
+await caso("ses-621-produccion-ve-que-falta-y-no-agrega", async ({ p, s }) => {
+  const accion = LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP;
+  s.filas = autorizada("P-1622", 7622, accion); conLaBaseDeEvidencias(s, [FALTA("P-1622", 7622, accion)]);
+  const dlg = await abrirOrden(p, s, "P-1622", "gerardo");
+  const falta = await dlg.getByText(/Falta la evidencia/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  const boton = await dlg.getByRole("button", { name: /Agregar evidencia/ }).count();
+  ok("ses-621-produccion-ve-que-falta-y-no-agrega", falta && boton === 0, `Gerardo: ${falta ? "ve que falta" : "NO VE QUE FALTA"} · «Agregar evidencia» ${boton}`);
+});
+await caso("ses-622-el-vendedor-agrega-a-su-orden", async ({ p, s }) => {
+  const accion = LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP;
+  s.filas = autorizada("P-1623", 7623, accion, { agent: "Genaro", created_by: "genaro" }); conLaBaseDeEvidencias(s, [FALTA("P-1623", 7623, accion)]);
+  const dlg = await abrirOrden(p, s, "P-1623", "genaro");
+  const b = dlg.getByRole("button", { name: /Agregar evidencia/ });
+  if (!(await b.count())) { ok("ses-622-el-vendedor-agrega-a-su-orden", false, "el vendedor no tiene «Agregar evidencia» en su orden"); return; }
+  await b.first().click();
+  const v = ventanaAgregar(p); await v.waitFor({ timeout: 6000 });
+  await pegarCaptura(v, pngDe(900, 1600));
+  await archivosListos(v, 1);
+  await v.getByRole("button", { name: /^Guardar la evidencia/ }).click();
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000);
+  const rpc = llamadasA(s, "evidencia_agregar")[0];
+  ok("ses-622-el-vendedor-agrega-a-su-orden", rpc?.cuerpo?.p_order_id === "OP-P-1623" && rpc?.cuerpo?.p_origen === "captura" && subidasA(s).length === 1, JSON.stringify(rpc?.cuerpo || {}).slice(0, 200));
+});
+await caso("ses-623-la-lista-de-las-que-les-falta-la-evidencia", async ({ p, s }) => {
+  const a1 = LINEA_SIN + " · Lic. Ramírez por correo" + A_CTP;
+  s.filas = juntas(autorizada("P-1624", 7624, a1), autorizada("P-1625", 7625, a1)); conLaBaseDeEvidencias(s, [FALTA("P-1624", 7624, a1), FALTA("P-1625", 7625, a1)]);
+  await abrirYEntrar(p, s, "noemi"); await esperarMenu(p, /^Todas|^Pendientes/); await despertar(p);
+  await esperarMenu(p, /^Evidencias \(2\)/);
+  const entrada = p.locator('button[title^="Evidencias"]').first();
+  if (!(await entrada.count())) { ok("ses-623-la-lista-de-las-que-les-falta-la-evidencia", false, "Noemí no tiene «Evidencias» en el menú"); return; }
+  const titulo = await entrada.getAttribute("title");
+  await entrada.click(); await p.waitForTimeout(900);
+  const lista = p.getByRole("list", { name: /Falta la evidencia/ }), antes = await lista.getByRole("listitem").allInnerTexts().catch(() => []);
+  const fila = lista.getByRole("listitem").filter({ hasText: "P-1624" });
+  await fila.getByRole("button", { name: /Agregar evidencia/ }).click();
+  const v = ventanaAgregar(p); await v.waitFor({ timeout: 6000 });
+  await subirArchivo(v, { name: "correo.pdf", mimeType: "application/pdf", buffer: pdfDe(12) });
+  await archivosListos(v, 1);
+  await v.getByRole("button", { name: /^Guardar la evidencia/ }).click();
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await esperarMenu(p, /^Evidencias \(1\)/); await p.waitForTimeout(500);
+  const despues = await lista.getByRole("listitem").allInnerTexts().catch(() => []), titulo2 = await entrada.getAttribute("title");
+  ok("ses-623-la-lista-de-las-que-les-falta-la-evidencia", titulo === "Evidencias (2)" && antes.length === 2 && antes.some(x => /P-1624/.test(x)) && antes.some(x => /P-1625/.test(x))
+    && llamadasA(s, "evidencia_agregar")[0]?.cuerpo?.p_order_id === "OP-P-1624" && titulo2 === "Evidencias (1)" && despues.length === 1 && /P-1625/.test(despues[0]),
+    `menú «${titulo}» → «${titulo2}» · antes ${JSON.stringify(antes.map(x => x.slice(0, 30)))} · después ${JSON.stringify(despues.map(x => x.slice(0, 30)))}`);
+});
+await caso("ses-624-la-lista-sin-lectura-no-dice-que-no-falta-ninguna", async ({ p, s }) => {
+  s.filas = autorizada("P-1626", 7626, LINEA_SIN + " · Lic. Ramírez por correo" + A_CTP); conLaBaseDeEvidencias(s); s.rpcFalla = "evidencias_que_faltan";
+  await abrirYEntrar(p, s, "noemi"); await esperarMenu(p, /^Todas|^Pendientes/); await despertar(p);
+  const entrada = p.locator('button[title^="Evidencias"]').first();
+  if (!(await entrada.count())) { ok("ses-624-la-lista-sin-lectura-no-dice-que-no-falta-ninguna", false, "Noemí no tiene «Evidencias» en el menú"); return; }
+  const titulo = await entrada.getAttribute("title");
+  await entrada.click(); await p.waitForTimeout(1200);
+  const t = await texto(p);
+  ok("ses-624-la-lista-sin-lectura-no-dice-que-no-falta-ninguna", titulo === "Evidencias" && /No se pudo leer/.test(t) && !/No falta ninguna|Todas tienen su evidencia/i.test(t),
+    `menú «${titulo}» · ${/No se pudo leer/.test(t) ? "dice que no pudo leer" : "NO DICE QUE NO PUDO LEER"} · ${/No falta ninguna|Todas tienen/i.test(t) ? "DICE QUE NO FALTA NINGUNA" : ""}`);
+});
+await caso("ses-625-indicadores-cuentan-la-evidencia", async ({ p, s }) => {
+  const c = conInd62([MES_NOV_62()], DIC_HOY({ autorizaciones: { n: 30, piden: 25, con_evidencia: 21, con_evidencia_piden: 20, desde: "2026-12-14" } }));
+  s.filas = c.filas; s.rpcRespuestas.indicadores_del_mes_en_curso = c.enCurso;
+  await aInd(p, s);
+  const hoy = await textoSec(p, SEC_HOY), nov = await textoSec(p, SEC_NOV);
+  ok("ses-625-indicadores-cuentan-la-evidencia", /Autorizaciones con su evidencia: 20 de 25/.test(hoy) && !/Autorizaciones con su evidencia/.test(nov),
+    `el mes en curso: «${dicho(hoy, /Autorizaciones con su evidencia[^.]*/)}» · noviembre (sin el dato): ${/Autorizaciones con su evidencia/.test(nov) ? "LO DICE" : "no dice nada"}`);
+});
+
 
 await browser.close();
 await servidor.close();
