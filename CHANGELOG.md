@@ -98,6 +98,16 @@ Central lo pasó con el sí de Marcelo (14-dic, 10:38:53: «sí, pásaselo a Pri
 - Lo que dice la ventana: sólo se agregó la pregunta de salir.
 - Ctrl+K: abre la paleta encima de cualquier ventana, no sólo de ésta. Es de toda la app y se queda como está.
 
+**En producción.** 14-dic, READY a las 13:07:35, `dpl_45T54FhJfM97j9Pwm8AmqxRPF5CM` (6b81932). Los dos dominios sirven `index-DV1Qnf4A.js`, el de la compilación del candado.
+- **El primer candado (11:15:36 a 11:56:33) frenó** por folio/inv-82, en su renglón de errores de consola: «Failed to load resource: net::ERR_NO_BUFFER_SPACE».
+  - La prueba en sí («tras «Continuar» queda el escudo medio segundo») pasó.
+  - Es de dinero o de doble acción, así que no tiene segunda oportunidad.
+  - El vigilante de la red no vio eventos 4231/4266.
+  - La tanda folio sola, 3 veces seguidas (11:58 a 12:24): 230 de 230 cada vez, sin `ERR_` y sin eventos. Fue la red de Windows bajo la carga del candado, no la app ni la prueba.
+- **El segundo candado** (12:26:08, con TIME_WAIT en 32, como pidió Central): 4033 de 4033 (17 nuevas), de a 2 con Parsec, en 2456 s; a la primera y sin inestables; ningún Tcpip 4231/4266.
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152. El JS publicado trae «¿Salir sin marcarla?», y el `index.html` publicado pone la letra en `<body>`.
+- **Vuelta atrás:** promover `dpl_BfjdshoHK72maauwA8h2tqTvuXfW` (f126a81, la app de la 207), o `git revert --no-edit 6d40643 e1ed2e7` y subir (ensayada en una copia aparte: deja todo lo que prueba el candado como f126a81; sólo cambian los documentos).
+
 ## v10.84.207 — El punto final, una sola vez: la hora y el porqué de la base ya no salen con dos puntos («03:37 a.m..», «no se desliga..») — 14-dic-2026
 
 La ronda de cierre de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36). A mano y sin agentes: **la calificación es propia**. Por la regla de la noche, lo P3 iba al reporte de la mañana; éste se ve en la app, y Central dio el sí (04:48) para un último candado chico, con una condición: arreglarlo donde nace y probar cada lugar que lo use, o decir cuáles no.
