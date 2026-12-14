@@ -79,6 +79,19 @@ Marcelo, 13-dic, en Central: «Me gusta la idea»; y «por lo general la prueba 
 - Si quieres que también pida la evidencia de lo de antes (del 30-nov al 13-dic), es cambiar una fecha en la base (`evidencia_desde`).
 - Hablarlo con Noemí y Lupita: cada autorización pide ahora su evidencia (o «La subo después»).
 
+**En producción.** 13-dic, READY a las 19:30:13, `dpl_J3tFYxFG2rEYF5bTkcXiUomTnC5i` (commits 9ca1f01, 611f567, 9d025b1, 460fd8c, a096f39 y 8e7c2de). La base, antes: a las 18:27:28, versión `20261214002728`. Central la revisó por su lado.
+- **El candado:** 3817 de 3817, 55 nuevas, a la primera, sin inestables ni regresiones.
+  - Corrió de a 2 (`PROBAR_PARALELO=2`) con Parsec conectado, de las 18:49:00 a las 19:29:49 (2438 s). Marcelo decidió no desconectarse («Sigue así, debo usarlo para ver cuando termines»), y Central bajó el paralelo para cargar menos la red. No hubo ningún evento 4231 ni 4266 de Tcpip.
+- **La revisión en producción, sin escribir:** `npm run revisar-produccion` 72 de 72 en los dos dominios, y el recorrido de los 8 roles contra eosin (la cuenta visor, las escrituras cortadas): 112 pasos en 212 s, nada truena, y ya pasa por «No conformidades», «Indicadores del mes» y «Evidencias». Salieron como «ESCRIBE al abrir» tres RPC que van por POST y que el recorrido corta, y ninguna escribió: `evidencias_que_faltan` e `indicadores_del_mes_en_curso` sólo leen (STABLE, medido el 13-dic) y `nc_detectar` escribe a propósito (VOLATILE: detecta las no conformidades al abrir su lista, desde la 194). El ajuste del recorrido (las dos a LECTURAS y nc_detectar a las escrituras conocidas) va con la parte 2.
+
+**Vuelta atrás.**
+- **La pantalla:** promover `dpl_CZFxQNQ5y15fJ4RLyrEvvWLs2wfr` (a52db59: el código de la 201). Con el commit de docs encima ya no es de un clic: es «Redeploy» de ese despliegue.
+  - O `git revert --no-edit 8e7c2de a096f39 460fd8c 9d025b1 611f567 9ca1f01` y subir. Ensayada en una copia aparte: sin conflictos, deja todo como a52db59. Con el commit de docs encima se detiene en `CHANGELOG.md` y `CLAUDE.md`: `git checkout --ours` en los dos, y `git revert --continue`.
+  - La pantalla de la 201 funciona con la base de la 203: no lee lo nuevo, y «Indicadores del mes» pinta por llaves conocidas.
+- **La base,** aparte y sólo si hace falta: `docs/migrations/v10.84.203_evidencia_de_autorizacion_vuelta_atras.sql`.
+  - Quita las funciones, las políticas de subir y de ver y el tiempo real, y regresa `indicadores_calcular` letra por letra (su huella es la de antes: 87a3da1f).
+  - **La evidencia se queda:** la tabla, sus renglones y el depósito con sus archivos.
+
 **Sin probar.** Con el celular de verdad (la cámara: el teléfono abre la cámara con «Tomar foto»; aquí se probó con el archivo que entrega). Con Noemí de verdad. En un lector de pantalla de verdad.
 
 ---
