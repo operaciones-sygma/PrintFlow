@@ -12,6 +12,92 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.208 — «No es de esta orden» en la letra de la app, lo escrito ya no se pierde con un Esc o un clic afuera, y su teclado se queda en ella — 14-dic-2026
+
+Central lo pasó con el sí de Marcelo (14-dic, 10:38:53: «sí, pásaselo a PrintFlow»). Haciendo la guía de Noemí, la ventana «No es de esta orden» salía con letra Times (la captura de la hoja 12).
+
+**Qué pasaba.**
+- **La letra.**
+  - La ventana es un portal a `<body>`: dentro del detalle, un `fixed` se acomodaba a la animación del detalle.
+  - La app ponía Geist en su contenedor, no en `<body>`. Por eso el título, la explicación, la pregunta y el mensaje de error salían en Times.
+  - Los botones y la casilla sí salían bien, porque `bt` e `inp` traen su propia letra.
+  - Ninguna prueba lo veía: los 34 bancos ponen Geist en el `<body>` de su página.
+- **Lo escrito se perdía.** Lo encontró la vuelta 1, buscando por donde no se diseñó:
+  - con el porqué escrito y el foco fuera de la casilla, Esc la cerraba sin preguntar (con el foco en la casilla, Esc no cierra: es la convención de la app);
+  - un clic en el fondo la cerraba igual;
+  - si se escogía lo escrito arrastrando y se soltaba ya afuera, también se cerraba: el navegador le da ese clic al fondo.
+  - Sus ventanas hermanas, «¿Cómo le llega la prueba?» y «Agregar evidencia», preguntan antes de salir.
+- **El teclado se iba al detalle de atrás.** Lo destapó la prueba de Esc. React pasa las teclas de un portal a sus padres de React aunque en la página esté fuera de ellos:
+  - el Tab de la ventana llegaba al atrapa-Tab del detalle, que se llevaba el foco a su primer botón, detrás de la ventana;
+  - Ctrl+Enter en un botón de la ventana apretaba el botón principal del detalle. Aquí fue «Imprimir»; en otra etapa es el que pasa la orden.
+
+**Qué se cambió.**
+- `index.html`: la letra de la app también en `<body>` (`font-family:'Geist',sans-serif`, la misma del contenedor). Así queda cubierta cualquier ventana que salga a `<body>`.
+- En «No es de esta orden»:
+  - con el porqué escrito, Esc o un clic en el fondo preguntan «¿Salir sin marcarla? Lo que escribiste se pierde.»;
+  - la pregunta trae «Seguir aquí», que regresa a la casilla, y «Salir sin marcar»;
+  - el segundo Esc o el segundo clic salen;
+  - «Cancelar» sale sin preguntar, como en sus hermanas;
+  - el fondo cierra sólo si el clic empezó en él (`pulsoEnFondo`, como la factura y el plan).
+- Las teclas de un portal ya no las toma el detalle:
+  - su `onKeyDown` y `atraparTab` (40 usos, en 37 ventanas) dejan pasar lo que no viene de adentro de ellos en la página;
+  - sin un portal adentro, la tecla siempre viene de adentro y nada cambia.
+
+**Cómo se probó.**
+- **Vuelta 1, escrita antes del arreglo y corrida contra la 207.** Fueron 10 casos: 8 al principio y 2 más que destapó ses-754. Fallaron 7:
+  - ses-752: el título, la explicación y la pregunta salían en «Times New Roman»; el detalle de atrás, en Geist.
+  - ses-753: «No se marcó: Ya estaba marcada «No es de esta orden».» salía en Times. Además, 4 textos fuera de la raíz de la app salían en Times (`fueraDeLaLetra` mide lo que sale a `<body>`).
+  - ses-757, a 1920, con el nombre de foto de la cámara del catálogo de `break-ui` (`IMG_20250914_183022_HDR_portrait_edited_edited.HEIC`): el título salía en Times, aunque se partía adentro y cabía.
+  - ses-754: con el porqué escrito, Esc desde «Cancelar» la cerraba y se perdía lo escrito.
+  - ses-755: soltar afuera después de escoger lo escrito la cerraba; un clic afuera, también.
+  - ses-759: el Tab se iba al detalle: «AFUERA: BUTTON → AFUERA: Agregar evidencia → AFUERA: A».
+  - ses-760: Ctrl+Enter en «Cancelar» apretó «Imprimir», el botón principal del detalle.
+- **Pasaban, y se quedan de guarda:**
+  - ses-756: sin nada escrito, o con sólo espacios, Esc y el fondo cierran sin preguntar;
+  - ses-758: el doble clic en «Marcar» marca una vez;
+  - ses-532: «Pon tu contraseña nueva», la otra ventana que sale a `<body>`, ya estaba en Geist.
+- **Dos pruebas suponían mal.** ses-754 y ses-756 apretaban Esc con el foco en la casilla, y la convención de la app (v10.58.43) es que en un campo de texto Esc no cierra.
+  - Se corrigieron para apretar Esc desde «Cancelar».
+  - ses-754 también comprueba que en la casilla Esc no hace nada.
+- Con el arreglo pasan las 10.
+- **Vuelta 2, por donde no se diseñó.** Son ses-761 a ses-767, escritas después del arreglo; pasaron las 7 a la primera:
+  - ses-761: escribir con la pregunta a la vista la quita, y «Marcar» sigue sirviendo;
+  - ses-762: dos Esc o dos clics afuera salen sin marcar, y el foco regresa a «No es de esta orden» del detalle;
+  - ses-763: «Cancelar» con algo escrito sale sin preguntar;
+  - ses-764: mientras marca (con la base tardando 2.5 s), Esc y el fondo no hacen nada;
+  - ses-765: la pregunta cabe y va en Geist a 1366 y a 1920, con un porqué en árabe, con emoji y con diacríticos vietnamitas;
+  - ses-766: con el teclado, la pregunta se recorre adentro y «Seguir aquí» regresa a la casilla;
+  - ses-767: con el error de la base a la vista, Esc pregunta y «Salir sin marcar» cierra.
+- **Sabotajes.** Se corrieron con todo en commit, en cuatro corridas de los 16 casos; la copia regresó limpia:
+  - sin la letra en `<body>`, caen 752, 753, 757 y 765;
+  - con «Cancelar» que pregunta, cae 763;
+  - sin la guarda de «guardando», cae 764: la ventana se cerró a media marca;
+  - sin las dos guardas de las teclas, caen 759, 760, 762 y 766;
+  - con `salir()` como antes, caen 754, 755, 761, 762, 765, 766 y 767;
+  - con el fondo sin `pulsoEnFondo`, cae 755;
+  - con «Seguir aquí» sin regresar el foco, cae 766.
+- **Los bancos.** Se generaron los 34 con el `App.jsx` de la 207 y con el de ahora. En ninguno falta un nombre de App que antes no faltara.
+  - Al principio gen-detalle marcó dos nombres que sólo estaban en un comentario nuevo.
+  - Se cambió el comentario y volvió a salir bien.
+- **Lo compartido.**
+  - `<body>` (`index.html`) toca toda la app:
+    - dentro del contenedor de la app nada cambia, porque el contenedor ya pone Geist;
+    - fuera de él hoy sólo salen las dos ventanas en portal, y se midieron las dos (ses-752, ses-753, ses-757, ses-765 y ses-532);
+    - también sale el escudo de clics, que no tiene texto.
+  - `atraparTab` tiene 40 usos, en 37 ventanas:
+    - la condición nueva sólo es verdadera si la tecla viene de un portal metido en la ventana; hoy el único es «No es de esta orden», dentro del detalle (ses-759 y ses-766);
+    - con prueba de Tab dentro de su ventana hay 11, según lo que se lee en las tandas (no está medido): el detalle (det-76 y det-93), la confirmación, facturar la siguiente parte y repartir la factura (en partes), la factura y la prefactura (en folio), el inventario, el precio y la venta (en venta-inventario), y el precio que baja (en orden);
+    - las otras 26 quedan cubiertas sólo por esa razón y por el candado, que las abre sin apretar Tab.
+  - El `onKeyDown` del detalle: Ctrl+Enter desde el propio detalle no cambia, y lo prueban las de Ctrl+Enter de `detalle.mjs`.
+- **Las tandas completas** corren en el candado; su resultado va en «En producción».
+
+**Qué NO se tocó.**
+- La base y la función pública.
+- Las páginas públicas.
+- Las 8 decisiones de Marcelo y los avisos de privacidad.
+- Lo que dice la ventana: sólo se agregó la pregunta de salir.
+- Ctrl+K: abre la paleta encima de cualquier ventana, no sólo de ésta. Es de toda la app y se queda como está.
+
 ## v10.84.207 — El punto final, una sola vez: la hora y el porqué de la base ya no salen con dos puntos («03:37 a.m..», «no se desliga..») — 14-dic-2026
 
 La ronda de cierre de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36). A mano y sin agentes: **la calificación es propia**. Por la regla de la noche, lo P3 iba al reporte de la mañana; éste se ve en la app, y Central dio el sí (04:48) para un último candado chico, con una condición: arreglarlo donde nace y probar cada lugar que lo use, o decir cuáles no.

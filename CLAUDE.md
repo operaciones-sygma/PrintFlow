@@ -148,7 +148,7 @@ a las dos apps**: `grep` en los dos repos antes de tocar una RPC compartida.
 21. Antes de dar algo por listo: `npx vite build` + `bash scripts/probar-alcance.sh` (+
     `node scripts/probar-cuadrar-partes.mjs` si tocaste el reparto). Y las **invariantes**
     (`cobranzaflow/supabase/invariantes.sql`, 34, corren en segundos) si tocaste la base.
-    🔒 **Y `npm run probar`: TODAS las tandas «tratando de romperlo»** (`tests/romper/`, hoy 4016 pruebas, ~25 min de a 4 tandas en la PC de casa (`PROBAR_PARALELO=4`; de a 2, ~27, y con Parsec conectado ~41); ver
+    🔒 **Y `npm run probar`: TODAS las tandas «tratando de romperlo»** (`tests/romper/`, hoy 4033 pruebas, ~25 min de a 4 tandas en la PC de casa (`PROBAR_PARALELO=4`; de a 2, ~27, y con Parsec conectado ~41); ver
     `tests/LEEME.md`). Compara cada prueba con la última corrida en verde y marca **REGRESIÓN** lo que pasaba y ahora falla.
     El **candado de git** (`.githooks/pre-push`) corre build + `probar` antes de cada subida y **no deja subir** si algo
     falla; un push de puros documentos pasa directo. Las tandas con banco van de a 7 a la vez (`PROBAR_PARALELO`; con 11 juntas,
@@ -878,6 +878,10 @@ knowledge del chat web**, no en el repo: no cuentes con ellos desde aquí.
     base simulada (`claude-navegador/banco-printflow/`: `gen-banco.mjs`, `romper-partes.mjs`, `LEEME.md`). La primera
     vuelta (v10.84.33) encontró 8 fallas en «Facturar por partes» y quedó en 50 de 50. Los diálogos atrapan el Tab con
     `atraparTab` en el `onKeyDown` del panel.
+    Una ventana en un portal (`createPortal` a `<body>`) le pasa sus teclas a sus padres de React, aunque en la página esté
+    fuera de ellos. Por eso, un `onKeyDown` que actúa sobre teclas deja pasar lo que no viene de adentro
+    (`!e.currentTarget.contains(e.target)`); así lo hacen `atraparTab` y el detalle desde la v10.84.208. Y la letra de la
+    app va también en `<body>` (`index.html`).
   - **«Facturar por partes» pasó por `/impeccable critique`** (v10.84.32, 25/40): un Esc sobre «Folio ya existe en
     cobranza» cerraba también el plan (listener propio en `window`; ahora todo por el escStack), el dinero en tinta
     (`C.wnInk`, `C.dnInk`, `C.okInk`, `C.emrInk`), sin «Factura D-» ni jerga, el pie fijo y «Cancelar la parte y la
