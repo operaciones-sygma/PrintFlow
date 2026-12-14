@@ -33,6 +33,20 @@ const SIMULADA = "https://simulada.supabase.co";
 const ANON = "llave-anon-simulada";
 // v10.84.203 — lo que contesta el depósito al bajar una imagen firmada (un PNG de 1×1)
 const PNG_1x1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+// v10.84.203 — la parte del archivo de un multipart/form-data (la de «cacheControl» no trae nombre ni tipo); sin multipart, el cuerpo tal cual
+function parteDelArchivo(buf, tipo) {
+  const m = /boundary=([^;]+)/.exec(tipo || "");
+  if (!buf || !m) return { bytes: buf, tipo };
+  const sep = Buffer.from("--" + m[1].trim()); let i = buf.indexOf(sep);
+  while (i >= 0) {
+    const j = buf.indexOf(sep, i + sep.length); if (j < 0) break;
+    const parte = buf.slice(i + sep.length + 2, j - 2), k = parte.indexOf("\r\n\r\n");
+    if (k >= 0) { const cab = parte.slice(0, k).toString("utf8"), ct = (/Content-Type:\s*([^\r\n]+)/i.exec(cab) || [])[1];
+      if (ct || /filename=/i.test(cab)) return { bytes: parte.slice(k + 4), tipo: (ct || "application/octet-stream").trim() }; }
+    i = j;
+  }
+  return { bytes: buf, tipo };
+}
 // Vite deja ganar a las variables del proceso sobre .env.local: el compilado habla con la simulada, no con producción.
 process.env.VITE_SUPABASE_URL = SIMULADA;
 process.env.VITE_SUPABASE_ANON_KEY = ANON;
@@ -245,7 +259,9 @@ async function rutear(ctx, s) {
     //   bajar lo firmado. Sin sesión, la política lo rechaza (400 con statusCode 403, como Supabase).
     if (ruta.startsWith("/storage/v1/")) {
       let bytes = null; try { bytes = req.postDataBuffer(); } catch { bytes = null; }
-      s.almacen.push({ t: Date.now(), m, ruta, quien, tipo: String(h["content-type"] || ""), upsert: String(h["x-upsert"] || ""), bytes: bytes ? bytes.length : 0, cuerpo: bytes });
+      // supabase-js sube un Blob en multipart/form-data (como lo recibe Supabase de verdad): lo que cuenta es la parte del archivo, con su tipo
+      const parte = parteDelArchivo(bytes, String(h["content-type"] || ""));
+      s.almacen.push({ t: Date.now(), m, ruta, quien, tipo: parte.tipo, upsert: String(h["x-upsert"] || ""), bytes: parte.bytes ? parte.bytes.length : 0, cuerpo: parte.bytes });
       const firmarVarias = /^\/storage\/v1\/object\/sign\/([^/]+)$/.exec(ruta), firmarUna = /^\/storage\/v1\/object\/sign\/([^/]+)\/(.+)$/.exec(ruta);
       if (m === "GET" && firmarUna) return route.fulfill({ status: 200, headers: { ...cors, "content-type": /\.pdf$/.test(firmarUna[2]) ? "application/pdf" : "image/png" }, body: /\.pdf$/.test(firmarUna[2]) ? Buffer.from("%PDF-1.4\n%%EOF\n") : PNG_1x1 });
       if (quien !== "usuario") return J(400, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" });
@@ -3228,7 +3244,8 @@ await caso("ses-224-con-el-teclado", async ({ p, s }) => {
   await p.keyboard.type("Ana Pérez"); await p.keyboard.press("Tab"); const c = await foco();
   await p.keyboard.press("Space");
   const recorrido = [];
-  for (let i = 0; i < 12; i++) { await p.keyboard.press("Tab"); const f = await foco(); recorrido.push(f); if (/^Registrar y pasar/.test(f.nombre)) break; }
+  // v10.84.203 — con la evidencia, también por teclado se decide: en «La subo después», Espacio (sin decidir, «Registrar y pasar» está apagado y Tab lo salta)
+  for (let i = 0; i < 14; i++) { await p.keyboard.press("Tab"); const f = await foco(); recorrido.push(f); if (f.tipo === "checkbox" && /La subo después/.test(f.nombre)) await p.keyboard.press("Space"); if (/^Registrar y pasar/.test(f.nombre)) break; }
   const llego = /^Registrar y pasar/.test(recorrido[recorrido.length - 1]?.nombre || ""), siempreDentro = [a, b, c, ...recorrido].every(f => f.dentro);
   if (llego) { await p.keyboard.press("Enter"); await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000); }
   const tl = escritoEn(s, "order_timeline")[0]?.cuerpo?.action || "";
@@ -3395,7 +3412,10 @@ await caso("ses-411-sin-respuesta-completa-no-deja-pasar", async ({ p, s }) => {
   await v.getByLabel(/Quién del cliente/).fill("A"); await p.waitForTimeout(150); r.push(await pasarApagado(p));        // una letra
   await v.getByLabel(/Quién del cliente/).fill("Ana"); await p.waitForTimeout(150); r.push(await pasarApagado(p));      // sin por dónde
   const falta = await leerTexto(v);
-  await v.getByRole("radio", { name: /^WhatsApp$/ }).check(); await p.waitForTimeout(150); r.push(!(await pasarApagado(p)));   // completa: prendido
+  await v.getByRole("radio", { name: /^WhatsApp$/ }).check(); await p.waitForTimeout(150);
+  // v10.84.203 — completa también es decir la evidencia: sin ella sigue apagado; con «La subo después», prendido (con la app de antes no hay casilla)
+  { const c = v.getByRole("checkbox", { name: /La subo después/ }); if (await c.count()) { r.push(await pasarApagado(p)); await c.check(); await p.waitForTimeout(150); } }
+  r.push(!(await pasarApagado(p)));   // completa: prendido
   ok("ses-411-sin-respuesta-completa-no-deja-pasar", r.every(Boolean) && /Falta.{0,30}por dónde/i.test(falta) && escritoEn(s, "orders", "PATCH").length === 0, `${r.join()} · «${(falta.match(/Falta.{0,60}/) || ["(no dice qué falta)"])[0]}»`);
 });
 await caso("ses-412-esc-con-algo-escrito-pregunta", async ({ p, s }) => {
@@ -5096,6 +5116,164 @@ await caso("ses-625-indicadores-cuentan-la-evidencia", async ({ p, s }) => {
   const hoy = await textoSec(p, SEC_HOY), nov = await textoSec(p, SEC_NOV);
   ok("ses-625-indicadores-cuentan-la-evidencia", /Autorizaciones con su evidencia: 20 de 25/.test(hoy) && !/Autorizaciones con su evidencia/.test(nov),
     `el mes en curso: «${dicho(hoy, /Autorizaciones con su evidencia[^.]*/)}» · noviembre (sin el dato): ${/Autorizaciones con su evidencia/.test(nov) ? "LO DICE" : "no dice nada"}`);
+});
+
+// ── v10.84.203, vuelta 2: por donde no se diseñó (escritas después del código, cada una con su sabotaje). Los datos raros, del catálogo de break-ui
+//   (nombres con acentos, guiones, emoji y texto de derecha a izquierda; 0, 1 y muchos archivos), entran por donde entran los datos: el archivo que se escoge
+//   o se pega. Lo que debería pasar: el doble clic registra y sube una vez; Esc con algo puesto pregunta; lo que no sirve (vacío, HEIC, un PDF de más de 10 MB,
+//   el mismo dos veces, más de seis) se dice al ponerlo y no se sube; si la red se cae a media subida, la autorización ya quedó y se dice qué no subió, con
+//   «Reintentar»; la orden que otra sesión movió no sube nada; y a 1366, a 1920 y en el celular el botón se alcanza y nada se sale.
+const prepararAut = async (p, s, pn, x = {}) => { s.filas = enDiseno(pn); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s); Object.assign(s, x); const dlg = await abrirOrden(p, s, pn); await autorizar(p, dlg); await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null }); return { dlg, v: ventanaAut(p) }; };
+const avisoDe = v => seccionEvidencia(v).getByRole("alert").innerText().then(t => t.replace(/\s+/g, " ")).catch(() => "");
+const sinSalirse = loc => loc.evaluate(el => [el, ...el.querySelectorAll("*")].every(n => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX !== "visible" || n.tagName === "INPUT")).catch(() => false);
+const dentroDeLaPantalla = (p, loc) => loc.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 && r.width > 0; }).catch(() => false);
+
+await caso("ses-640-doble-clic-registra-y-sube-una-vez", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1640");
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(1600, 1200) });
+  await archivosListos(v, 1);
+  await pasar(p, "dblclick");
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(1500);
+  const n = { patch: escritoEn(s, "orders", "PATCH").length, tl: escritoEn(s, "order_timeline").length, sub: subidasA(s).length, rpc: llamadasA(s, "evidencia_agregar").length };
+  ok("ses-640-doble-clic-registra-y-sube-una-vez", n.patch === 1 && n.tl === 1 && n.sub === 1 && n.rpc === 1, JSON.stringify(n));
+});
+await caso("ses-641-esc-con-la-foto-puesta-pregunta", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1641");
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(800, 600) });
+  await archivosListos(v, 1);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  const pregunta = await v.getByText(/¿Salir sin registrar\?/).count();
+  await v.getByRole("button", { name: "Seguir aquí" }).click().catch(() => {}); await p.waitForTimeout(300);
+  const sigue = await listaEv(v).getByRole("listitem").count();
+  ok("ses-641-esc-con-la-foto-puesta-pregunta", pregunta === 1 && sigue === 1 && escritoEn(s, "orders", "PATCH").length === 0 && subidasA(s).length === 0,
+    `Esc con la foto: ${pregunta ? "pregunta" : "NO PREGUNTA"} · después de «Seguir aquí» la foto ${sigue ? "sigue" : "SE PERDIÓ"} · escrituras ${escritoEn(s, "orders", "PATCH").length}`);
+});
+for (const [id, archivo, re] of [
+  ["ses-642-un-archivo-de-0-bytes-se-dice", { name: "vacio.png", mimeType: "image/png", buffer: Buffer.alloc(0) }, /vacío/],
+  ["ses-643-una-foto-heic-del-iphone-se-dice", { name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic"), Buffer.alloc(4000, 7)]) }, /HEIC/],
+  ["ses-644-un-pdf-de-mas-de-10-mb-se-dice", { name: "correo-enorme.pdf", mimeType: "application/pdf", buffer: pdfDe(11 * 1024) }, /10 MB/],
+  ["ses-645-un-archivo-que-no-es-foto-ni-pdf-se-dice", { name: "contrato.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.alloc(3000, 9) }, /no es foto ni PDF/],
+]) await caso(id, async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1642");
+  await subirArchivo(v, archivo); await p.waitForTimeout(1500);
+  const aviso = await avisoDe(v), quedan = await listaEv(v).getByRole("listitem").count(), apagado = await pasarApagado(p);
+  ok(id, re.test(aviso) && aviso.includes(archivo.name) && quedan === 0 && apagado && subidasA(s).length === 0, `aviso «${aviso}» · en la lista ${quedan} · ${apagado ? "no deja pasar" : "DEJA PASAR"}`);
+});
+await caso("ses-646-el-mismo-archivo-dos-veces-va-una", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1646");
+  const foto = pngDe(900, 700);
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: foto }); await archivosListos(v, 1);
+  await subirArchivo(v, { name: "IMG_1 (copia).png", mimeType: "image/png", buffer: foto }); await p.waitForTimeout(1500);
+  const aviso = await avisoDe(v), quedan = await listaEv(v).getByRole("listitem").count();
+  ok("ses-646-el-mismo-archivo-dos-veces-va-una", quedan === 1 && /ya está en la lista/.test(aviso), `en la lista ${quedan} · aviso «${aviso}»`);
+});
+await caso("ses-647-hasta-seis-archivos", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1647");
+  await subirArchivo(v, Array.from({ length: 7 }, (_, i) => ({ name: "IMG_" + i + ".png", mimeType: "image/png", buffer: pngDe(300 + i * 10, 200) })));
+  await archivosListos(v, 6, 20000);
+  const aviso = await avisoDe(v), quedan = await listaEv(v).getByRole("listitem").count();
+  ok("ses-647-hasta-seis-archivos", quedan === 6 && /hasta 6/.test(aviso), `en la lista ${quedan} · aviso «${aviso}»`);
+});
+await caso("ses-648-se-cae-la-red-a-media-subida-y-se-reintenta", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1648", { subirFalla: "una" });
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(1200, 900) }); await archivosListos(v, 1);
+  await pasar(p);
+  const fallo = await v.getByText(/No se subió/).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+  const dice = await leerTexto(v).catch(() => "");
+  await v.getByRole("button", { name: "Reintentar" }).click().catch(() => {});
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(800);
+  const cerrada = await ventanaAut(p).count();
+  ok("ses-648-se-cae-la-red-a-media-subida-y-se-reintenta", fallo && /Ya quedó la autorización/.test(dice) && /sin conexión/.test(dice) && escritoEn(s, "orders", "PATCH").length === 1 && escritoEn(s, "order_timeline").length === 1 && llamadasA(s, "evidencia_agregar").length === 1 && cerrada === 0,
+    `${fallo ? "dice que no se subió" : "NO DICE QUE NO SE SUBIÓ"} («${dicho(dice, /Ya quedó[^]{0,120}/)}») · autorizaciones ${escritoEn(s, "orders", "PATCH").length} · registros ${llamadasA(s, "evidencia_agregar").length} · la ventana ${cerrada ? "SIGUE ABIERTA" : "se cerró"}`);
+});
+await caso("ses-649-la-red-no-vuelve-y-la-sube-despues", async ({ p, s }) => {
+  const accion = LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP;
+  const { v } = await prepararAut(p, s, "P-1649", { subirFalla: "red" });
+  s.contesta["rpc/evidencias_que_faltan"] = () => escritoEn(s, "orders", "PATCH").length && !llamadasA(s, "evidencia_agregar").length ? [FALTA("P-1649", null, accion)] : [];
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(1200, 900) }); await archivosListos(v, 1);
+  await pasar(p);
+  await v.getByText(/No se subió/).first().waitFor({ timeout: 15000 }).catch(() => {});
+  await v.getByRole("button", { name: "La subo después" }).click().catch(() => {});
+  const vio = await p.getByText(/Falta la evidencia/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  ok("ses-649-la-red-no-vuelve-y-la-sube-despues", vio && (await ventanaAut(p).count()) === 0 && escritoEn(s, "orders", "PATCH").length === 1, `${vio ? "la orden dice «Falta la evidencia»" : "NO DICE QUE FALTA"} · autorizaciones ${escritoEn(s, "orders", "PATCH").length}`);
+});
+await caso("ses-650-la-base-no-registra-el-archivo-se-dice", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1650", { rpcFalla: "evidencia_agregar" });
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(1000, 800) }); await archivosListos(v, 1);
+  await pasar(p);
+  const fallo = await v.getByText(/No se subió/).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+  ok("ses-650-la-base-no-registra-el-archivo-se-dice", fallo && (await v.getByRole("button", { name: "Reintentar" }).count()) === 1 && escritoEn(s, "orders", "PATCH").length === 1, `${fallo ? "lo dice, con «Reintentar»" : "NO LO DICE"}`);
+});
+await caso("ses-651-el-deposito-ya-tenia-el-archivo-se-registra-igual", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1651");
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(1000, 800) }); await archivosListos(v, 1);
+  // el mismo archivo ya estaba en el depósito (otra persona lo subió, o un intento de antes que se cortó después de subir): Storage contesta 409
+  const orig = s.objetos.has.bind(s.objetos); s.objetos.has = k => k.startsWith(BUCKET_EV + "/OP-P-1651/") ? true : orig(k);
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(800);
+  ok("ses-651-el-deposito-ya-tenia-el-archivo-se-registra-igual", llamadasA(s, "evidencia_agregar").length === 1 && (await ventanaAut(p).count()) === 0, `registros ${llamadasA(s, "evidencia_agregar").length} · la ventana ${(await ventanaAut(p).count()) ? "SIGUE ABIERTA" : "se cerró"}`);
+});
+await caso("ses-652-otra-sesion-la-movio-no-sube-nada", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1652", { ordenesSeMueven: false });   // el UPDATE no encuentra la orden en Diseño: «cambió de etapa en otra sesión»
+  await subirArchivo(v, { name: "IMG_1.png", mimeType: "image/png", buffer: pngDe(1000, 800) }); await archivosListos(v, 1);
+  await pasar(p); await p.waitForTimeout(2500);
+  const t = await texto(p);
+  ok("ses-652-otra-sesion-la-movio-no-sube-nada", subidasA(s).length === 0 && llamadasA(s, "evidencia_agregar").length === 0 && escritoEn(s, "order_timeline").length === 0 && /otra sesión/.test(t),
+    `subidas ${subidasA(s).length} · registros ${llamadasA(s, "evidencia_agregar").length} · bitácora ${escritoEn(s, "order_timeline").length} · ${/otra sesión/.test(t) ? "lo dice" : "NO DICE QUE OTRA SESIÓN LA MOVIÓ"}`);
+});
+await caso("ses-653-nombres-raros-no-se-salen-y-se-guardan-tal-cual", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1653");
+  const nombre = "Prueba firmada — María-José Ñúñez 🎉 عربي AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.png";
+  await subirArchivo(v, { name: nombre, mimeType: "image/png", buffer: pngDe(700, 500) }); await archivosListos(v, 1);
+  const bien = await sinSalirse(listaEv(v));
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000);
+  ok("ses-653-nombres-raros-no-se-salen-y-se-guardan-tal-cual", bien && llamadasA(s, "evidencia_agregar")[0]?.cuerpo?.p_nombre === nombre, `${bien ? "nada se sale" : "ALGO SE SALE"} · guardado «${llamadasA(s, "evidencia_agregar")[0]?.cuerpo?.p_nombre}»`);
+});
+for (const [id, viewport] of [["ses-654-a-1366-con-seis-archivos-el-boton-a-la-vista", { width: 1366, height: 768 }], ["ses-655-a-1920-con-seis-archivos-el-boton-a-la-vista", { width: 1920, height: 1080 }]]) await caso(id, async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1654");
+  await subirArchivo(v, [0, 1, 2, 3, 4, 5].map(i => ({ name: "IMG_" + i + ".png", mimeType: "image/png", buffer: pngDe(800 + i, 600) }))); await archivosListos(v, 6, 20000);   // las seis: la ventana ya no cabe y se desliza
+  const boton = v.getByRole("button", { name: PASAR }), ve = await dentroDeLaPantalla(p, boton), bien = await sinSalirse(v);
+  ok(id, ve && bien, `«Registrar y pasar» ${ve ? "a la vista" : "FUERA DE LA PANTALLA"} · ${bien ? "nada se sale" : "ALGO SE SALE"}`);
+}, { viewport });
+await caso("ses-656-en-el-celular-la-camara-y-el-boton", async ({ p, s }) => {
+  const { v } = await prepararAut(p, s, "P-1656");
+  const foto = v.getByRole("button", { name: /Tomar foto/ }), ve = await dentroDeLaPantalla(p, foto);
+  await tomarFoto(v, { name: "foto.png", mimeType: "image/png", buffer: pngDe(1500, 2000) }); await archivosListos(v, 1);
+  const boton = v.getByRole("button", { name: PASAR }), veBoton = await dentroDeLaPantalla(p, boton), ancho = await v.evaluate(el => el.getBoundingClientRect().width <= innerWidth + 1);
+  ok("ses-656-en-el-celular-la-camara-y-el-boton", ve && veBoton && ancho, `«Tomar foto» ${ve ? "a la vista" : "FUERA"} · «Registrar» ${veBoton ? "a la vista" : "FUERA"} · la ventana ${ancho ? "cabe" : "SE SALE DE LO ANCHO"}`);
+}, { viewport: { width: 390, height: 844 } });
+await caso("ses-657-enviar-prueba-esc-con-algo-elegido-pregunta", async ({ p, s }) => {
+  s.filas = enPrueba("P-1657"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1657", "german");
+  await dlg.getByRole("button", { name: /Enviar Prueba al Cliente/ }).click();
+  const v = ventanaEnvio(p); await v.waitFor({ timeout: 6000 });
+  await v.getByRole("radio", { name: /^La lleva una persona/ }).check(); await v.getByLabel(/Quién la lleva/).selectOption({ label: "Genaro" });
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  const pregunta = await v.getByText(/¿Salir sin registrar\?/).count();
+  ok("ses-657-enviar-prueba-esc-con-algo-elegido-pregunta", pregunta === 1 && escritoEn(s, "orders", "PATCH").length === 0, `${pregunta ? "pregunta" : "NO PREGUNTA"} · escrituras ${escritoEn(s, "orders", "PATCH").length}`);
+});
+await caso("ses-658-enviar-prueba-doble-clic-un-renglon", async ({ p, s }) => {
+  s.filas = enPrueba("P-1658"); s.ordenesSeMueven = true; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, "P-1658", "german");
+  await dlg.getByRole("button", { name: /Enviar Prueba al Cliente/ }).click();
+  const v = ventanaEnvio(p); await v.waitFor({ timeout: 6000 });
+  await v.getByRole("radio", { name: /^Por WhatsApp/ }).check(); await p.waitForTimeout(200);
+  await v.getByRole("button", { name: /^Registrar y pasar a / }).dblclick();
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000); await p.waitForTimeout(1200);
+  ok("ses-658-enviar-prueba-doble-clic-un-renglon", escritoEn(s, "orders", "PATCH").length === 1 && escritoEn(s, "order_timeline").length === 1 && escritoEn(s, "order_timeline")[0]?.cuerpo?.action === "📤 Prueba al cliente: por WhatsApp · 🖨️ Prueba → 👤 Aprobación",
+    `escrituras ${escritoEn(s, "orders", "PATCH").length} · renglones ${escritoEn(s, "order_timeline").length} · «${escritoEn(s, "order_timeline")[0]?.cuerpo?.action}»`);
+});
+await caso("ses-659-agregar-desde-el-detalle-esc-con-la-foto-pregunta", async ({ p, s }) => {
+  const accion = LINEA_SIN + " · Lic. Ramírez por correo" + A_CTP;
+  s.filas = autorizada("P-1659", 7659, accion); conLaBaseDeEvidencias(s, [FALTA("P-1659", 7659, accion)]);
+  const dlg = await abrirOrden(p, s, "P-1659");
+  await dlg.getByRole("button", { name: /Agregar evidencia/ }).first().click();
+  const v = ventanaAgregar(p); await v.waitFor({ timeout: 6000 });
+  await pegarCaptura(v, pngDe(800, 600)); await archivosListos(v, 1);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  const pregunta = await v.getByText(/¿Salir sin guardar\?/).count();
+  ok("ses-659-agregar-desde-el-detalle-esc-con-la-foto-pregunta", pregunta === 1 && subidasA(s).length === 0, `${pregunta ? "pregunta" : "NO PREGUNTA"} · subidas ${subidasA(s).length}`);
 });
 
 

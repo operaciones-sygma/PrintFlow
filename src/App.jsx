@@ -85,7 +85,7 @@ const C={bg:"#fcfdfe",canvas:"#f0f3f7",card:"#fcfdfe",sf:"#eff2f6",bd:"#e4e8ee",
 // (etapa/producto) · meta=metadato (agente/fechas/badges) · micro=tags ultra-densos. Se migra incremental, como BADGE_TONES.
 const F={title:15,label:13,body:11,meta:10,micro:9};
 // v10.60.0 — íconos del Sidebar (Phosphor, aliased con sufijo Icon para no chocar con componentes existentes p.ej. Archive)
-const NAV_ICON={torre:BroadcastIcon,pipeline:SquaresFourIcon,tasks:ListChecksIcon,form:PlusIcon,oc:ShoppingCartIcon,web_orders:GlobeIcon,board:FactoryIcon,calendar:CalendarDotsIcon,orders:ListBulletsIcon,archive:ArchiveIcon,analytics:ChartBarIcon,wip:CurrencyDollarIcon,health:HeartbeatIcon,audit:FileTextIcon,storage:FolderOpenIcon,chemicals:FlaskIcon,devoluciones:ArrowUUpLeftIcon,cancelaciones:XCircleIcon,espera:BellSlashIcon,plano:BlueprintIcon,no_conformidades:WarningOctagonIcon,indicadores:TargetIcon};   // v10.84.194, v10.84.195
+const NAV_ICON={torre:BroadcastIcon,pipeline:SquaresFourIcon,tasks:ListChecksIcon,form:PlusIcon,oc:ShoppingCartIcon,web_orders:GlobeIcon,board:FactoryIcon,calendar:CalendarDotsIcon,orders:ListBulletsIcon,archive:ArchiveIcon,analytics:ChartBarIcon,wip:CurrencyDollarIcon,health:HeartbeatIcon,audit:FileTextIcon,storage:FolderOpenIcon,chemicals:FlaskIcon,devoluciones:ArrowUUpLeftIcon,cancelaciones:XCircleIcon,espera:BellSlashIcon,plano:BlueprintIcon,no_conformidades:WarningOctagonIcon,indicadores:TargetIcon,evidencias:PaperclipIcon};   // v10.84.194, v10.84.195
 // v10.73.48 — AUTH F2-full (frontend auth-only): se RETIRA el fallback legacy — el login es SOLO signInWithPassword y el
 //   restore SOLO desde la sesión Supabase Auth (una sesión pre-F1 sin JWT cae a login y re-autentica una vez, misma
 //   contraseña). Esto elimina toda sesión sin JWT → habilita en BD rechazar anon en verify_actor_role (todas las ~37 RPCs
@@ -1491,6 +1491,12 @@ const ACTION_ROLES = {
   // v10.84.189 — quien ve los botones de Diseño (StageFlowButtons): Pre-prensa y Dirección. v10.84.193: salir de Diseño a CTP o sin CTP a Lista, con la
   //   pregunta de cómo autorizó el cliente (era «autorizar_sin_prueba», el botón suelto)
   salir_de_diseno: { allowed:["admin","preprensa"], ownerBound:[] },
+  // v10.84.203 — la evidencia de cada autorización (ISO 9001; Marcelo, 13-dic): «Enviar Prueba al Cliente» pregunta con quién va (Germán, Dirección y, desde
+  //   la 203, Pre-prensa); la evidencia la agregan Pre-prensa, Secretaría, el vendedor (sólo lo suyo) y Dirección, como la base (evidencia_agregar), y «No es de
+  //   esta orden» lo marcan ellos mismos (Secretaría y el vendedor, sólo lo que subieron: la base lo vuelve a revisar)
+  enviar_prueba:   { allowed:["admin","german","preprensa"], ownerBound:[] },
+  agregar_evidencia: { allowed:["admin","preprensa","secretaria","vendedor"], ownerBound:["vendedor"] },
+  anular_evidencia:  { allowed:["admin","preprensa","secretaria","vendedor"], ownerBound:["vendedor"] },
   web_request_file: { allowed:["admin","secretaria","preprensa"], ownerBound:[] },
   edit_specs:       { allowed:["admin","preprensa","produccion"], ownerBound:[] },
   // ─── Cuadra: producción a stock + venta desde stock (v10.42.0) ───
@@ -1601,6 +1607,9 @@ function actionDeniedToast(action, order, user, userLogin) {
     // Phase 3 (v10.12.0.4)
     approve_proof: "aprobar la prueba de",
     salir_de_diseno: "sacar de Diseño",
+    enviar_prueba: "enviar la prueba de",
+    agregar_evidencia: "agregar evidencia a",
+    anular_evidencia: "marcar la evidencia de",
     web_request_file: "solicitar archivo del pedido web",
     edit_specs: "editar specs técnicas de"
   };
@@ -1624,7 +1633,7 @@ async function todasLasFilas(armar){const filas=[];
 const ETAPAS_SIN_RELACION=["delivered","maq_delivered","cancelled","maq_cancelled","stocked"];
 // cómo se ve en la app cada renglón de lo relacionado: una sola vez, para la lectura de todas y para la de una
 const FILA_RELACIONADA={
-  timeline:t=>({ action: t.action, date: t.created_at, by: t.by_user, color: t.color, to: t.to_stage||undefined }),
+  timeline:t=>({ action: t.action, date: t.created_at, by: t.by_user, color: t.color, to: t.to_stage||undefined, _id: t.id }),   // v10.84.203 — con su id: la evidencia respalda UN renglón de autorización (evidencia_agregar)
   comments:c=>({ text: c.text, by: c.by_user, date: c.created_at }),
   waste_log:w=>({ qty: w.qty, pliegos: w.pliegos, note: w.note, date: w.created_at }),
   machine_log:m=>({ machine: m.machine_id, started: m.started_at, ended: m.ended_at, minutes: m.minutes, _id: m.id }),
@@ -2897,7 +2906,7 @@ function queTeToca(o,role,userLogin){
   switch(st){
     case "draft":return (role==="produccion"&&!o.validated_by_production)||(role==="preprensa"&&!o.validated_by_preprensa)?"toca":"espera";
     case "design":return role==="preprensa"?"toca":"espera";
-    case "proof_printing":return role==="german"?"toca":"espera";
+    case "proof_printing":return role==="german"||role==="preprensa"?"toca":"espera";   // v10.84.203 — «Enviar Prueba al Cliente» también es de Pre-prensa
     case "proof_client":return role==="preprensa"||sec?"toca":"espera";
     case "ctp":return role==="german"&&!(o.current_machine&&Number(o.machine_queue_position||0)>0)?"toca":"espera";
     case "placas_listas":case "in_production":case "maquila_out":case "packaging":return role==="produccion"?"toca":"espera";
@@ -3724,19 +3733,37 @@ const TEXTO_SIN_PRUEBA="✅ Cliente autorizó sin prueba de color";   // v10.84.
 const TEXTO_APROBO_PRUEBA="✅ Cliente aprobó la prueba";
 const TEXTO_SIN_VER_PRUEBA="✅ Cliente autorizó sin ver prueba";
 const TEXTO_REIMPRESION="✅ Reimpresión sin cambios de ";
-const CANALES_DEL_CLIENTE=[{id:"whatsapp",l:"WhatsApp",frase:"por WhatsApp"},{id:"correo",l:"Correo",frase:"por correo"},{id:"telefono",l:"Teléfono",frase:"por teléfono"},{id:"persona",l:"En persona",frase:"en persona"}];
+// v10.84.203 — Marcelo, 13-dic (la evidencia de cada autorización; el auditor la pidió en la etapa 1 del 10-dic): «Firmó la prueba en papel» (quién del cliente
+//   firmó y quién la llevó: un vendedor de la lista o un nombre escrito) y «Cliente Aprobó» (la prueba de color) también dice quién y por dónde: «✅ Prueba aprobada ·
+//   firmó Ana · la llevó Pepe Chuy» o «✅ Prueba aprobada · Ana por correo». «Teléfono» ya no se ofrece (0 usos del 30-nov al 11-dic, y los Términos, VEN-D-03 5.2,
+//   aceptan firmada, correo o WhatsApp); lo ya registrado se sigue leyendo (`yaNo`)
+const TEXTO_PRUEBA_APROBADA="✅ Prueba aprobada";
+const TEXTO_FIRMO_PRUEBA="✅ Cliente firmó la prueba";
+const CANALES_DEL_CLIENTE=[{id:"whatsapp",l:"WhatsApp",frase:"por WhatsApp"},{id:"correo",l:"Correo",frase:"por correo"},{id:"telefono",l:"Teléfono",frase:"por teléfono",yaNo:true},{id:"persona",l:"En persona",frase:"en persona"}];
+const CANALES_QUE_SE_OFRECEN=CANALES_DEL_CLIENTE.filter(c=>!c.yaNo);
 // el nombre como se guarda: sin «·» ni «→» (el renglón se lee por ellos), sin saltos ni espacios de más, y hasta 60 letras (las cuenta por letra, no por byte)
 const limpiarQuien=t=>Array.from(String(t||"").replace(/[·→\r\n\t]+/g," ").replace(/\s+/g," ").trim()).slice(0,60).join("").trim();
 // lo que dice el renglón (y el comentario) de cada respuesta, sin las etapas
-const textoDeLaAutorizacion=r=>{if(!r)return "";if(r.como==="reimpresion")return r.de?TEXTO_REIMPRESION+r.de:"";const q=limpiarQuien(r.quien),c=CANALES_DEL_CLIENTE.find(x=>x.id===r.canal);if(q.length<2||!c||(r.como!=="aprobo"&&r.como!=="sin"))return "";return (r.como==="aprobo"?TEXTO_APROBO_PRUEBA:TEXTO_SIN_VER_PRUEBA)+" · "+q+" "+c.frase};
+//   v10.84.203 — `modo:"prueba"` es «Cliente Aprobó» (después de la prueba de color): sólo firmó o la aprobó por algún canal, nunca reimpresión ni «sin ver»
+const textoDeLaAutorizacion=r=>{if(!r)return "";const prueba=r.modo==="prueba";if(r.como==="reimpresion")return !prueba&&r.de?TEXTO_REIMPRESION+r.de:"";const q=limpiarQuien(r.quien);if(q.length<2)return "";if(r.como==="firmo"){const l=limpiarQuien(r.laLlevo);if(l.length<2)return "";return (prueba?TEXTO_PRUEBA_APROBADA+" · firmó "+q:TEXTO_FIRMO_PRUEBA+" · "+q)+" · la llevó "+l}const c=CANALES_QUE_SE_OFRECEN.find(x=>x.id===r.canal);if(!c||(r.como!=="aprobo"&&r.como!=="sin")||(prueba&&r.como!=="aprobo"))return "";return (prueba?TEXTO_PRUEBA_APROBADA:r.como==="aprobo"?TEXTO_APROBO_PRUEBA:TEXTO_SIN_VER_PRUEBA)+" · "+q+" "+c.frase};
 // cómo se lee de vuelta: el «por …» de por dónde es el ÚLTIMO antes de las etapas (un «por» dentro del nombre no lo confunde)
 const RE_QUIEN_Y_POR_DONDE=/^✅ Cliente (?:aprobó la prueba|autorizó sin ver prueba) · (.+?) (por WhatsApp|por correo|por teléfono|en persona)(?= · |$)/;
 const RE_REIMPRESION=/^✅ Reimpresión sin cambios de ([PH]-\d+)/;
+const RE_FIRMO=/^✅ Cliente firmó la prueba · (.+?) · la llevó (.+?)(?= · |$)/;   // v10.84.203
+const RE_PRUEBA_APROBADA=/^✅ Prueba aprobada · (?:firmó (.+?) · la llevó (.+?)|(.+?) (por WhatsApp|por correo|por teléfono|en persona))(?= · |$)/;   // v10.84.203 (la de antes era «✅ Prueba aprobada» a secas)
+// v10.84.203 — «Enviar Prueba al Cliente» pregunta con quién va (Marcelo, 13-dic: la prueba en papel casi siempre la lleva un vendedor u otra persona): el renglón que
+//   llega a «Aprobación» empieza «📤 Prueba al cliente: la lleva Pepe Chuy» (o «por correo», «por WhatsApp»), y la orden dice «Esperando al cliente · la lleva …»
+const TEXTO_ENVIO_PRUEBA="📤 Prueba al cliente: ";
+const textoDelEnvio=e=>{if(!e)return "";if(e.como==="correo")return TEXTO_ENVIO_PRUEBA+"por correo";if(e.como==="whatsapp")return TEXTO_ENVIO_PRUEBA+"por WhatsApp";if(e.como!=="persona")return "";const q=limpiarQuien(e.quien);return q.length<2?"":TEXTO_ENVIO_PRUEBA+"la lleva "+q};
+const RE_ENVIO=/^📤 Prueba al cliente: (la lleva (.+?)|por correo|por WhatsApp)(?= · |$)/;
+// cómo va la prueba de la orden que espera al cliente: lo dice el renglón con el que LLEGÓ a «Aprobación» (uno de una vuelta anterior no cuenta); null si no lo dice
+const comoVaLaPrueba=o=>{if(!o||o.stage!=="proof_client")return null;const l=[...(o.timeline||[])].reverse().find(e=>e?.to==="proof_client");const m=l&&RE_ENVIO.exec(String(l.action||""));return m?{dice:m[1],laLleva:m[2]||null,desde:l.date}:null};
 // `como`: "con" (prueba de color, «Cliente Aprobó»), "sin" (la 189), "prueba" (aprobó la prueba), "sinVer" (sin ver prueba), "reimpresion" o null (sin el renglón)
 //   (en UN renglón: el banco del detalle, tests/banco/gen-detalle.mjs, la copia renglón por renglón con las constantes de arriba)
-const autorizacionDelCliente=o=>{if(!o?.proof_approved)return null;const l=[...(o.timeline||[])].reverse().find(e=>{const a=String(e?.action||"");return a.startsWith(TEXTO_SIN_PRUEBA)||a.startsWith("✅ Prueba aprobada")||a.startsWith(TEXTO_APROBO_PRUEBA)||a.startsWith(TEXTO_SIN_VER_PRUEBA)||a.startsWith(TEXTO_REIMPRESION)});const base={quien:l?.by||null,cuando:o.proof_approved};if(!l)return {como:null,...base};const a=String(l.action);if(a.startsWith("✅ Prueba aprobada"))return {como:"con",...base};if(a.startsWith(TEXTO_SIN_PRUEBA))return {como:"sin",...base};const r=RE_REIMPRESION.exec(a);if(r)return {como:"reimpresion",de:r[1],...base};const m=RE_QUIEN_Y_POR_DONDE.exec(a);return {como:a.startsWith(TEXTO_APROBO_PRUEBA)?"prueba":"sinVer",deQuien:m?m[1]:null,porDonde:m?m[2]:null,...base}};
+//   v10.84.203 — también "firmo" (firmó la prueba en papel: deQuien y laLlevo), «con» con quién y por dónde o con quién firmó, y `tlId`: el id de ese renglón (la evidencia lo respalda)
+const autorizacionDelCliente=o=>{if(!o?.proof_approved)return null;const l=[...(o.timeline||[])].reverse().find(e=>{const a=String(e?.action||"");return a.startsWith(TEXTO_SIN_PRUEBA)||a.startsWith(TEXTO_PRUEBA_APROBADA)||a.startsWith(TEXTO_APROBO_PRUEBA)||a.startsWith(TEXTO_SIN_VER_PRUEBA)||a.startsWith(TEXTO_REIMPRESION)||a.startsWith(TEXTO_FIRMO_PRUEBA)});const base={quien:l?.by||null,cuando:o.proof_approved};const tl=l?._id!=null?{tlId:l._id}:{};if(!l)return {como:null,...base};const a=String(l.action);if(a.startsWith(TEXTO_PRUEBA_APROBADA)){const p=RE_PRUEBA_APROBADA.exec(a);return {como:"con",...(p?(p[1]?{firmo:p[1],laLlevo:p[2]}:{deQuien:p[3],porDonde:p[4]}):{}),...base,...tl}}if(a.startsWith(TEXTO_SIN_PRUEBA))return {como:"sin",...base,...tl};const r=RE_REIMPRESION.exec(a);if(r)return {como:"reimpresion",de:r[1],...base,...tl};if(a.startsWith(TEXTO_FIRMO_PRUEBA)){const f=RE_FIRMO.exec(a);return {como:"firmo",deQuien:f?f[1]:null,laLlevo:f?f[2]:null,...base,...tl}}const m=RE_QUIEN_Y_POR_DONDE.exec(a);return {como:a.startsWith(TEXTO_APROBO_PRUEBA)?"prueba":"sinVer",deQuien:m?m[1]:null,porDonde:m?m[2]:null,...base,...tl}};
 // v10.84.193 — lo que dice el renglón «Cliente autorizó» del detalle (sin el cuándo ni quién lo registró, que se agregan después)
-const comoAutorizo=aut=>!aut?"":aut.como==="con"?"Con prueba de color":aut.como==="sin"?"Sin prueba de color":aut.como==="reimpresion"?"Reimpresión sin cambios de "+aut.de:(aut.como==="prueba"?"Aprobó la prueba":aut.como==="sinVer"?"Sin ver prueba":"")+(aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:"");
+const comoAutorizo=aut=>!aut?"":aut.como==="con"?"Con prueba de color"+(aut.firmo?" · firmó "+aut.firmo+" · la llevó "+aut.laLlevo:aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:""):aut.como==="sin"?"Sin prueba de color":aut.como==="reimpresion"?"Reimpresión sin cambios de "+aut.de:aut.como==="firmo"?"Firmó la prueba en papel"+(aut.deQuien?" · "+aut.deQuien+" · la llevó "+aut.laLlevo:""):(aut.como==="prueba"?"Aprobó la prueba":aut.como==="sinVer"?"Sin ver prueba":"")+(aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:"");
 // el mismo cliente: por su ficha (client_id) o, sin ella, por el nombre
 const mismoCliente=(a,b)=>!!a&&!!b&&(a.client_id&&b.client_id?a.client_id===b.client_id:String(a.client_company||a.client||"").trim().toLowerCase()===String(b.client_company||b.client||"").trim().toLowerCase());
 // el fin del día de su entrega, en ms
@@ -5120,7 +5147,7 @@ const SeccionDelDetalle=({icono,children,mt=12})=><div style={{display:"flex",al
 //   a la vista, sin «Borrar» con folio, y menores.
 // v10.84.55: la tercera revisión independiente: cambiar de etapa pregunta antes (a cuál, de cuál y qué máquina deja, a quién
 //   avisa), la pregunta que se queda vieja se cierra, y «Seguir escribiendo» regresa al campo.
-function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,relacion,onReintentarRelacion}) {
+function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,relacion,onReintentarRelacion,evidencia=null}) {   // v10.84.203 — `evidencia`: {faltan (Set o null), version, refrescar}
   // v10.72.42 — /impeccable: foco al abrir + restaurar al cerrar (a11y de modal; antes el foco quedaba huérfano).
   const dialogRef=useRef(null);const prevFocusRef=useRef(null);
   // v10.84.54 — cerrar no tira lo escrito (la segunda revisión independiente: una nota escrita y un clic fuera cerraban sin
@@ -5168,7 +5195,7 @@ function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,re
   //   —con Esc, «Cancelar» o al terminar— se regresa a la orden, que se actualiza sola (App la busca viva en `orders`), con
   //   el foco donde estaba. Lo que lleva a otra pantalla (editar, duplicar, imprimir) o se hace de una vez (avanzar,
   //   validar, recordar, quitar la espera) sí cierra, como antes.
-  const ENCIMA=["salir_de_diseno","corregir_precio","facturar_siguiente_parte","jalar_a_salidas","deliver_with_invoice","deliver_covered","deliver_only","split_invoice","pre_invoice","apply_historic_folio","refacturar","deshacer_saldo","deshacer_cancelacion","cancel_with_nc","cancel_order","revert","snooze","waste","send_maquila","delete"];
+  const ENCIMA=["salir_de_diseno","approve_proof","enviar_prueba","agregar_evidencia","corregir_precio","facturar_siguiente_parte","jalar_a_salidas","deliver_with_invoice","deliver_covered","deliver_only","split_invoice","pre_invoice","apply_historic_folio","refacturar","deshacer_saldo","deshacer_cancelacion","cancel_with_nc","cancel_order","revert","snooze","waste","send_maquila","delete"];
   const volverA=useRef(null),revisarRef=useRef(null);
   const despachar=(id,action,arg)=>{
     escudoDeClics();   // v10.84.54 — el segundo clic de un doble clic no llega a nada
@@ -5178,7 +5205,7 @@ function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,re
   // v10.72.14 — mismo gate de ownership/etapa que OCard (L8525) para mostrar los botones de flujo en el modal.
   const _agentMatch=isVendedorOwnerByAgent(role,userLogin,o);
   const _secOwns=role==="secretaria"||!isSec(role)||!o.created_by||o.created_by===userLogin||_agentMatch;
-  const canActFlow=_secOwns&&(st?.who===role||(st?.who==="secretaria"&&isSec(role))||(st?.who==="both"&&(role==="produccion"||role==="preprensa"))||role==="admin"||(o.stage==="proof_client"&&isSec(role)));
+  const canActFlow=_secOwns&&(st?.who===role||(st?.who==="secretaria"&&isSec(role))||(st?.who==="both"&&(role==="produccion"||role==="preprensa"))||role==="admin"||(o.stage==="proof_client"&&isSec(role))||(o.stage==="proof_printing"&&role==="preprensa"));
   // v10.73.27 — gate ESPECÍFICO para "Quitar espera": espeja isResp de la card (secretaria estricta, NO isSec que incluye vendedor) para no sobre-otorgar unsnooze de maquila a un vendedor
   const canUnsnooze=_secOwns&&(st?.who===role||(st?.who==="secretaria"&&role==="secretaria")||(st?.who==="both"&&(role==="produccion"||role==="preprensa"))||role==="admin"||(o.stage==="proof_client"&&role==="secretaria"));
   // cierra el modal y despacha (mismo patrón que dispatch, pero forwardea el 3er arg de advance)
@@ -5203,7 +5230,8 @@ function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,re
       confirmLabel:"Sí, pasar",confirmColor:tintaAA(SM[ns]?.c||C.ac,5)};
   };
   const flowDispatch=(id,action,arg)=>{
-    if(action==="approve_proof"||action==="load_stock"||(action==="advance"&&!YA_PREGUNTA.includes(arg))){
+    // v10.84.203 — «Cliente Aprobó» ya no pregunta aquí: abre su propia ventana (cómo aprobó el cliente y la evidencia), encima del detalle
+    if(action==="load_stock"||(action==="advance"&&!YA_PREGUNTA.includes(arg))){
       escudoDeClics();   // el segundo clic de un doble clic no cae en la pregunta
       setAvisoEtapa("");setPreguntaAvance({id,action,arg,desde:o.stage,b:document.activeElement,...queHaceAvanzar(action,arg)});return}
     despachar(id,action,arg)};
@@ -5393,7 +5421,7 @@ function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,re
       {(()=>{
         const bAlias=o.client_id?<ClientAliasManager clientId={o.client_id} role={role} userLogin={userLogin}/>:null;
         const bProducto=<><Seccion>Producto</Seccion>
-          {o.product_type&&<Row l="Descripción" v={o.product}/>}<Row l="Categoría" v={esVentaDeInventario(o.product_type)?"Venta de inventario":(nombreDeCategoria(o.categoria)||"Sin clasificar")}/><Row l="Creada" v={o.created_at?fDT(o.created_at)+(o.created_by?" por "+(o.created_by==="secretaria"?"Lupita":o.created_by):""):null}/><Row l="Entrega" v={o.due_date?(fechaEnPalabras(o.due_date,{corto:true})||fD(o.due_date))+(o.delivery_calculated_at?" · estándar":""):null}/>{/* v10.84.189 — quien la vea sabe si alguien la pidió así o salió sola; y quién autorizó y cuándo, sin abrir el historial */}{(()=>{const aut=autorizacionDelCliente(o);if(!aut)return null;const c=comoAutorizo(aut);return <Row l="Cliente autorizó" v={(c?c+" · ":"")+fDT(aut.cuando)+(aut.quien?" · "+(AUTHOR_NAME[aut.quien]||aut.quien):"")}/>})()/* v10.84.193 — también cómo: aprobó la prueba o sin verla (quién del cliente y por dónde), o reimpresión de P-… */}
+          {o.product_type&&<Row l="Descripción" v={o.product}/>}<Row l="Categoría" v={esVentaDeInventario(o.product_type)?"Venta de inventario":(nombreDeCategoria(o.categoria)||"Sin clasificar")}/><Row l="Creada" v={o.created_at?fDT(o.created_at)+(o.created_by?" por "+(o.created_by==="secretaria"?"Lupita":o.created_by):""):null}/><Row l="Entrega" v={o.due_date?(fechaEnPalabras(o.due_date,{corto:true})||fD(o.due_date))+(o.delivery_calculated_at?" · estándar":""):null}/>{/* v10.84.189 — quien la vea sabe si alguien la pidió así o salió sola; y quién autorizó y cuándo, sin abrir el historial */}{(()=>{const aut=autorizacionDelCliente(o);if(!aut)return null;const c=comoAutorizo(aut);return <Row l="Cliente autorizó" v={(c?c+" · ":"")+fDT(aut.cuando)+(aut.quien?" · "+(AUTHOR_NAME[aut.quien]||aut.quien):"")}/>})()/* v10.84.193 — también cómo: aprobó la prueba o sin verla (quién del cliente y por dónde), o reimpresión de P-… */}{o.stage==="proof_client"&&(()=>{const v=comoVaLaPrueba(o);return <Row l="Prueba" v={"Esperando al cliente"+(v?" · "+v.dice+(v.desde?" · desde "+fDT(v.desde):""):"")}/>})()/* v10.84.203 — con quién va la prueba (o si fue por correo o WhatsApp) */}<EvidenciaDeLaOrden o={o} role={role} userLogin={userLogin} evidencia={evidencia} onAgregar={tlId=>despachar(o.id,"agregar_evidencia",{tlId})}/>{/* v10.84.203 — la evidencia de la autorización: los archivos, «Falta la evidencia» y «Agregar evidencia» */}
           {o.agent&&<Row l={<span style={{display:"inline-flex",alignItems:"center",gap:4}}><UserIcon size={11} weight="bold"/>Vendedor</span>} v={o.agent}/>}
           {role==="admin"&&<Row l="ID interno" v={<span style={{fontFamily:"'Geist Mono',monospace",fontSize:12,color:C.t2}}>{o.id}</span>}/>}</>;
         const bEspecs=!isMaq&&(o.paper_type||o.ink_front||o.width_cm||o.standard_size||o.finishes)?<><Seccion>Especificaciones</Seccion><Row l="Papel" v={o.paper_type}/><Row l="Gramaje" v={o.paper_grammage?o.paper_grammage+" grs":null}/><Row l="Medidas" v={o.standard_size?ssLabel(o.standard_size):(medidaCm(o)||null)}/><Row l="Tintas Frente" v={o.ink_front}/><Row l="Tintas Vuelta" v={o.ink_back}/>{Array.isArray(o.pantone_front)&&o.pantone_front.length>0&&<Row l="Pantones Frente" v={<PantoneChips codes={o.pantone_front} role={role}/>}/>}{Array.isArray(o.pantone_back)&&o.pantone_back.length>0&&<Row l="Pantones Vuelta" v={<PantoneChips codes={o.pantone_back} role={role}/>}/>}<Row l="Acabados" v={o.finishes}/></>:null;
@@ -5574,6 +5602,136 @@ function ConfirmModal({title,message,detalle,confirmLabel,confirmColor,cancelLab
   // Y el título es el nombre accesible del diálogo.
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex}}><div role="dialog" aria-modal="true" aria-labelledby="dlg-confirm-titulo" aria-describedby={(message||!detalle)?"dlg-confirm-mensaje":undefined} onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,padding:28,maxWidth:detalle?460:380,width:"90%",textAlign:"center"}}><div style={{marginBottom:8,display:"flex",justifyContent:"center"}}><WarningIcon size={36} weight="fill" color={C.wn}/></div><h3 id="dlg-confirm-titulo" style={{fontSize:16,fontWeight:700,margin:"0 0 8px"}}>{title}</h3>{detalle&&<div style={{textAlign:"left",background:C.sf,borderRadius:10,padding:"6px 12px",margin:message?"4px 0 12px":"4px 0 20px",maxHeight:"40vh",overflowY:"auto"}}>{detalle.filas.map((f,i)=><div key={i} style={{display:"flex",gap:12,alignItems:"baseline",padding:"6px 0",borderTop:i?"1px solid "+C.bd:"none"}}><div style={{flex:1,minWidth:0}}><div style={{fontSize:12.5,fontWeight:700,color:C.tx}}>{f.titulo}</div>{f.sub&&<div style={{fontSize:11,color:C.t2,marginTop:1}}>{f.sub}</div>}</div><div style={{fontSize:12.5,fontWeight:600,color:C.tx,fontFamily:"'Geist Mono',monospace",fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap"}}>{f.monto}</div></div>)}{detalle.total&&<div style={{display:"flex",gap:12,alignItems:"baseline",padding:"8px 0 4px",borderTop:"1.5px solid "+C.bd}}><div style={{flex:1,fontSize:12.5,fontWeight:700,color:C.tx}}>{detalle.total.titulo}</div><div style={{fontSize:13,fontWeight:700,color:C.tx,fontFamily:"'Geist Mono',monospace",fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap"}}>{detalle.total.monto}</div></div>}</div>}{(message||!detalle)&&<p id="dlg-confirm-mensaje" style={{fontSize:13,color:C.t2,margin:"0 0 20px",whiteSpace:"pre-line"}}>{message}</p>}<div style={{display:"flex",gap:8}}><button autoFocus onClick={onClose} disabled={saving} style={{...bt(C.sf,C.t2),flex:1,justifyContent:"center",border:"0.5px solid "+C.bd,opacity:saving?0.5:1}}>{cancelLabel||"No, cancelar"}</button>{/* v10.84.68 — sin onConfirm es un AVISO que detiene algo (p. ej. el efectivo sobre una factura por adelantado): sólo su botón de cerrar */}{onConfirm&&<button onClick={doConfirm} disabled={saving} style={{...bt(confirmColor||C.ok),flex:1,justifyContent:"center",opacity:saving?0.6:1}}>{saving?"Procesando…":confirmLabel}</button>}</div>{/* v10.84.89 — una tercera salida opcional (la pregunta de anticipos: ir a «Facturar por partes») */}{extra&&<button onClick={()=>{if(saving)return;escudoDeClics(500);extra.onClick()}} disabled={saving} style={{...bt(C.ac),width:"100%",justifyContent:"center",marginTop:8}}>{extra.label}</button>}</div></div>;
 }
+// ─── v10.84.203 — LA EVIDENCIA DE CADA AUTORIZACIÓN (Marcelo, 13-dic, por Central; ISO 9001 8.2.3 y 8.6) ─────────────────────────────────
+// En la etapa 1 (10-dic) el auditor pidió la evidencia de las aprobaciones. Lo medido del 30-nov al 11-dic: 38 autorizaciones (11 «aprobó la prueba», 18 «sin
+//   ver prueba», 7 reimpresiones, 2 con prueba de color); de las 29 con canal, 17 por correo, 7 por WhatsApp, 5 en persona. La evidencia (la foto de la prueba
+//   firmada, el PDF o la captura del correo o del WhatsApp) va a su propio depósito privado, `evidencias-autorizacion`: nunca a order-files (ahí las imágenes se
+//   achican a 640 px a los 30 días de entregada y el archivo se va si se borra la orden). Sólo se agrega: un archivo equivocado se marca «No es de esta orden»,
+//   con su porqué (sigue en el historial y no cuenta). La foto se achica aquí a 2000 px por lado (se lee la firma; una de 12 MP del celular, ~4 MB, queda en
+//   ~600 KB), el PDF va tal cual hasta 10 MB, y cada archivo con su huella (SHA-256): su nombre en el depósito ES la huella, así el mismo archivo dos veces es
+//   uno. La base lo registra (`evidencia_agregar`: la autorización vigente de la orden la busca ella, con quién y su reloj). «La subo después» se puede: la
+//   orden queda «Falta la evidencia» (la lista la da la base, `evidencias_que_faltan`, desde el 14-dic) y la agrega quien la tenga, desde su detalle o desde
+//   «Evidencias». No frena la producción.
+const EV_DEPOSITO="evidencias-autorizacion";
+const EV_LADO=2000, EV_TOPE_PDF=10*1024*1024, EV_TOPE_FOTO=40*1024*1024, EV_MAX=6;
+const pesoEnPalabras=b=>{const n=Number(b)||0;return n>=1024*1024?(Math.round(n/1024/1024*10)/10).toLocaleString("es-MX")+" MB":Math.max(1,Math.round(n/1024)).toLocaleString("es-MX")+" KB"};
+const huellaDeBlob=async b=>{const d=await crypto.subtle.digest("SHA-256",await b.arrayBuffer());return Array.from(new Uint8Array(d)).map(x=>x.toString(16).padStart(2,"0")).join("")};
+// lo que se dice cuando no se pudo subir: sin red, el mensaje de la base (ya viene en palabras: «El archivo no llegó al depósito…»), o el de siempre
+const porQueNoSeSubio=e=>{const m=String(e?.message||e||"");if(/fetch|network|Load failed|ERR_|timeout|conex/i.test(m))return "sin conexión";if(/evidencia|autorizaci|orden|archivo|dep[óo]sito|reimpresi|marca|usuario/i.test(m)&&/[áéíóúñ]|\s/.test(m))return m.replace(/\.$/,"");return errorEnPalabras(e)};
+const esDuplicado=e=>String(e?.statusCode||"")==="409"||e?.status===409||/already exists|duplicate/i.test(String(e?.message||e?.error||""));
+// prepara un archivo para subirlo: la foto, achicada a JPEG; el PDF, tal cual; los dos con su huella. {item} o {error} (en palabras, con su nombre)
+async function prepararEvidencia(f,origen){
+  const nombre=String(f?.name||"").trim()||(origen==="captura"?"captura.png":origen==="foto"?"foto.jpg":"archivo");
+  const tipo=String(f?.type||"").toLowerCase(),ext=(nombre.includes(".")?nombre.split(".").pop():"").toLowerCase();
+  if(!f||!f.size)return {error:"«"+nombre+"» está vacío (0 bytes): no sirve de evidencia."};
+  const esPdf=tipo==="application/pdf"||ext==="pdf";
+  const esImagen=!esPdf&&(tipo.startsWith("image/")||["jpg","jpeg","png","webp","gif","bmp","heic","heif"].includes(ext));
+  if(!esPdf&&!esImagen)return {error:"«"+nombre+"» no es foto ni PDF: la evidencia va en foto (JPG o PNG) o en PDF."};
+  if(!(typeof crypto!=="undefined"&&crypto.subtle))return {error:"Este navegador no puede sacar la huella del archivo: entra por produccion.sygma.mx."};
+  try{
+    if(esPdf){
+      if(f.size>EV_TOPE_PDF)return {error:"«"+nombre+"» pesa "+pesoEnPalabras(f.size)+": el tope para un PDF es 10 MB. Guárdalo más ligero o toma una captura de lo que importa."};
+      const cabeza=new Uint8Array(await f.slice(0,5).arrayBuffer());
+      if(String.fromCharCode(...cabeza)!=="%PDF-")return {error:"«"+nombre+"» dice que es PDF pero no lo es: vuelve a guardarlo como PDF."};
+      const blob=f.type==="application/pdf"?f:new Blob([f],{type:"application/pdf"});
+      return {item:{nombre,origen,tipo:"application/pdf",ext:"pdf",blob,bytes:blob.size,huella:await huellaDeBlob(blob)}};
+    }
+    if(f.size>EV_TOPE_FOTO)return {error:"«"+nombre+"» pesa "+pesoEnPalabras(f.size)+": es demasiado para una foto. Tómala otra vez o mándala más chica."};
+    let bm=null;try{bm=await globalThis.createImageBitmap(f,{imageOrientation:"from-image"})}catch{bm=null}
+    if(!bm||!bm.width||!bm.height)return {error:"«"+nombre+"» no se pudo abrir como imagen"+(/heic|heif/.test(tipo+" "+ext)?" (las fotos HEIC del iPhone no se abren en esta computadora): tómala con «Tomar foto» desde el celular, o guárdala en JPG.":": tómala otra vez o guárdala en JPG.")};
+    const k=Math.min(1,EV_LADO/Math.max(bm.width,bm.height)),w=Math.max(1,Math.round(bm.width*k)),h=Math.max(1,Math.round(bm.height*k));
+    const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+    const cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,w,h);cx.drawImage(bm,0,0,w,h);if(bm.close)bm.close();
+    const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.85));
+    if(!blob||!blob.size)return {error:"«"+nombre+"» no se pudo preparar: vuelve a ponerla."};
+    return {item:{nombre,origen,tipo:"image/jpeg",ext:"jpg",blob,bytes:blob.size,huella:await huellaDeBlob(blob),ancho:w,alto:h}};
+  }catch(e){return {error:"«"+nombre+"» no se pudo preparar: "+errorEnPalabras(e)+"."}}
+}
+// sube un archivo ya preparado y lo registra en la base. Si ya estaba en el depósito (el mismo archivo: su nombre es su huella), sólo lo registra
+async function subirUnaEvidencia(order,it,tlId){
+  const ruta=order.id+"/"+it.huella+"."+it.ext;
+  const {error:eS}=await supabase.storage.from(EV_DEPOSITO).upload(ruta,it.blob,{upsert:false,contentType:it.tipo,cacheControl:"3600"});
+  if(eS&&!esDuplicado(eS))throw eS;
+  const {data,error}=await supabase.rpc("evidencia_agregar",{p_order_id:order.id,p_ruta:ruta,p_huella:it.huella,p_nombre:it.nombre,p_tipo:it.tipo,p_bytes:it.bytes,p_origen:it.origen,p_autorizacion_tl_id:tlId??null});
+  if(error)throw error;
+  return data;
+}
+// los archivos que se van juntando en una ventana: se preparan al ponerlos (lo que no sirve se dice en ese momento) y se quitan antes de guardar
+function useEvidencia(){
+  const [archivos,setArchivos]=useState([]);
+  const [avisos,setAvisos]=useState([]);
+  const vivo=useRef(true),seq=useRef(0),vistas=useRef(new Set()),ref=useRef([]);
+  ref.current=archivos;
+  useEffect(()=>()=>{vivo.current=false;for(const u of vistas.current)URL.revokeObjectURL(u)},[]);
+  const agregar=useCallback((lista,origen)=>{
+    const fs=Array.from(lista||[]);if(!fs.length)return;
+    const lugar=Math.max(0,EV_MAX-ref.current.length),entran=fs.slice(0,lugar),fuera=fs.length-entran.length;
+    setAvisos(fuera?["Van hasta "+EV_MAX+" archivos por autorización: "+(fuera===1?"uno no entró.":fuera+" no entraron.")]:[]);
+    const nuevos=entran.map(f=>({id:"ev"+(++seq.current),nombre:String(f.name||"").trim()||(origen==="captura"?"captura":origen==="foto"?"foto":"archivo"),origen,estado:"preparando"}));
+    ref.current=[...ref.current,...nuevos];
+    setArchivos(a=>[...a,...nuevos]);
+    nuevos.forEach((n,i)=>{prepararEvidencia(entran[i],origen).then(r=>{
+      if(!vivo.current)return;
+      if(r.error){setAvisos(v=>[...v,r.error]);setArchivos(a=>a.filter(x=>x.id!==n.id));return}
+      if(ref.current.some(x=>x.id!==n.id&&x.estado==="listo"&&x.huella===r.item.huella)){setAvisos(v=>[...v,"«"+n.nombre+"» ya está en la lista."]);setArchivos(a=>a.filter(x=>x.id!==n.id));return}
+      const vista=r.item.tipo.startsWith("image/")?URL.createObjectURL(r.item.blob):null;if(vista)vistas.current.add(vista);
+      setArchivos(a=>a.some(x=>x.id===n.id)?a.map(x=>x.id===n.id?{...x,...r.item,nombre:n.nombre,estado:"listo",vista}:x):a);
+    })});
+  },[]);
+  const quitar=useCallback(id=>{const x=ref.current.find(y=>y.id===id);if(x?.vista){URL.revokeObjectURL(x.vista);vistas.current.delete(x.vista)}setArchivos(a=>a.filter(y=>y.id!==id))},[]);
+  // Ctrl+V con una captura (o un PDF copiado); el texto que se pega en una casilla sigue su camino
+  const alPegar=useCallback(e=>{const fs=Array.from(e.clipboardData?.files||[]).filter(f=>/^image\//.test(f.type)||f.type==="application/pdf");if(!fs.length)return;e.preventDefault();agregar(fs,"captura")},[agregar]);
+  return {archivos,listos:archivos.filter(x=>x.estado==="listo"),preparando:archivos.some(x=>x.estado==="preparando"),avisos,agregar,quitar,alPegar};
+}
+// dónde se pone la evidencia: la cámara del celular, un archivo (imagen o PDF, varios) o Ctrl+V; la lista con lo que va, y quitar antes de guardar
+function EvidenciaCaptura({ev,disabled}){
+  const refFoto=useRef(null),refArch=useRef(null);
+  const elegir=(e,origen)=>{ev.agregar(e.target.files,origen);e.target.value=""};
+  const bot={...bt(C.bg,C.tx),fontSize:12,padding:"7px 12px",border:"1px solid "+C.bdSt,gap:6,opacity:disabled?.5:1};
+  return <div role="group" aria-label="Evidencia de la autorización" style={{margin:"12px 0 4px"}}>
+    <div style={{fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 2px"}}>Evidencia</div>
+    <p style={{fontSize:11.5,color:C.t2,margin:"0 0 8px",lineHeight:1.45,overflowWrap:"anywhere"}}>La foto de la prueba firmada, o la captura o el PDF del correo o del WhatsApp.</p>
+    <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8}}>
+      <button type="button" disabled={disabled} onClick={()=>refFoto.current?.click()} style={bot}><CameraIcon size={14} weight="bold"/>Tomar foto</button>
+      <button type="button" disabled={disabled} onClick={()=>refArch.current?.click()} style={bot}><PaperclipIcon size={14} weight="bold"/>Subir archivo</button>
+      <span style={{fontSize:11.5,color:C.t2}}>o pega una captura con Ctrl+V</span>
+    </div>
+    <input ref={refFoto} type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" style={{display:"none"}} onChange={e=>elegir(e,"foto")}/>
+    <input ref={refArch} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple tabIndex={-1} aria-hidden="true" style={{display:"none"}} onChange={e=>elegir(e,"archivo")}/>
+    {ev.avisos.length>0&&<div role="alert" style={{marginTop:8,fontSize:12,color:C.dnInk,fontWeight:600,overflowWrap:"anywhere",display:"flex",flexDirection:"column",gap:2}}>{ev.avisos.map((a,i)=><span key={i}>{a}</span>)}</div>}
+    {ev.archivos.length>0&&<ul aria-label="Archivos de la evidencia" style={{listStyle:"none",margin:"8px 0 0",padding:0,display:"flex",flexDirection:"column",gap:6}}>
+      {ev.archivos.map(a=><li key={a.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 8px",borderRadius:9,border:"1px solid "+C.bd,background:C.bg,minWidth:0}}>
+        {a.vista?<img src={a.vista} alt="" style={{width:40,height:40,objectFit:"cover",borderRadius:6,flexShrink:0,background:C.sf}}/>:<span aria-hidden="true" style={{width:40,height:40,borderRadius:6,background:C.sf,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:C.t2,flexShrink:0}}>{a.estado==="preparando"?"…":"PDF"}</span>}
+        <span style={{flex:1,minWidth:0,fontSize:12,color:C.tx,overflowWrap:"anywhere"}}>{a.nombre}<span style={{display:"block",fontSize:11,color:C.t2}}>{a.estado==="preparando"?"Preparando…":(a.tipo==="application/pdf"?"PDF":"Foto")+" · "+pesoEnPalabras(a.bytes)}</span></span>
+        <button type="button" disabled={disabled} onClick={()=>ev.quitar(a.id)} aria-label={"Quitar "+a.nombre} title="Quitar" style={{...bt(C.bg,C.t2),padding:6,minWidth:32,justifyContent:"center",border:"1px solid "+C.bd,opacity:disabled?.5:1}}><XIcon size={13} weight="bold"/></button>
+      </li>)}
+    </ul>}
+  </div>;
+}
+// la subida, con sus fallas: después de registrar (o desde el detalle), cada archivo por su lado; si alguno no sube, se dice cuál y por qué, y se puede reintentar
+function useSubidaDeEvidencia(order,tlId){
+  const [fase,setFase]=useState("lista");   // lista → subiendo → (fallo); al terminar sin fallas, `alTerminar`
+  const [subida,setSubida]=useState({hechos:0,de:0,fallas:[]});
+  const total=useRef(0);
+  const subir=async(lista,alTerminar)=>{
+    setFase("subiendo");setSubida({hechos:0,de:lista.length,fallas:[]});
+    const fallas=[];let hechos=0;
+    for(const it of lista){try{await subirUnaEvidencia(order,it,tlId);hechos++;total.current++;setSubida(s=>({...s,hechos:s.hechos+1}))}catch(e){fallas.push({it,porque:porQueNoSeSubio(e)})}}
+    if(!fallas.length){alTerminar({subidas:total.current});return}
+    setSubida({hechos,de:lista.length,fallas});setFase("fallo");
+  };
+  return {fase,subida,total,subir};
+}
+// el aviso de lo que no subió (dentro de la ventana): cuál y por qué, «Reintentar» y «La subo después»
+const FallaDeLaSubida=({subida,yaQuedo,onReintentar,onDespues})=><div role="alert" style={{margin:"10px 0 4px",padding:"10px 12px",borderRadius:10,background:C.dn+"12",border:"1px solid "+C.dn+"55",fontSize:12,color:C.tx,overflowWrap:"anywhere"}}>
+  <div style={{fontWeight:700,marginBottom:4}}>{yaQuedo}{subida.hechos?" Subieron "+subida.hechos+" de "+subida.de+".":""}</div>
+  <div>No se subió: {subida.fallas.map(f=>"«"+f.it.nombre+"» ("+f.porque+")").join("; ")}.</div>
+  <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
+    <button onClick={onReintentar} style={{...bt(C.ac),fontSize:12,padding:"6px 12px"}}>Reintentar</button>
+    <button onClick={onDespues} style={{...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt}}>La subo después</button>
+  </div>
+</div>;
+
 // ─── v10.84.193 — LA PREGUNTA AL SALIR DE DISEÑO (Marcelo, 27-nov; ISO 9001 8.2.3 y 8.6) ────────────────────────────────────────────────
 // «Directo a CTP» y «Sin CTP, Lista» ya no mueven en un clic: preguntan cómo autorizó el cliente. Lo medido el 27-nov: desde el 9-nov, de 76 salidas de Diseño 3
 //   dejaron registro, y 44 de 75 eran del mismo cliente y el mismo producto que una orden anterior (las reimpresiones). Tres respuestas:
@@ -5582,25 +5740,57 @@ function ConfirmModal({title,message,detalle,confirmLabel,confirmColor,cancelLab
 //     nuevas), o se escribe el número. La que no existe, ella misma o un número mal escrito no dejan; la de otro cliente o la cancelada se avisan y dejan.
 // Lo que se responde lo escribe App en el renglón de la bitácora (doAdv con `autorizacion`). Esc o el fondo con algo elegido preguntan antes de tirarlo (como
 //   «Poner en espera»); el pie con «Registrar y pasar» siempre a la vista (lo que crece se desliza arriba). Se monta sobre la orden viva (regla 14).
-const OPCIONES_DE_AUTORIZACION=[{id:"aprobo",l:"Aprobó la prueba",d:"Vio el PDF o la foto y dijo que sí"},{id:"sin",l:"Autorizó sin ver prueba",d:"Dijo que se imprima sin verla"},{id:"reimpresion",l:"Es reimpresión sin cambios",d:"Igual que una orden anterior"}];
-function ComoAutorizoVentana({order,orders,destino,onConfirm,onClose}){
+// v10.84.203 — y la evidencia: la foto, el archivo o la captura (Ctrl+V), o «La subo después» (sin decidir, no deja pasar); la reimpresión no la pide. Una
+//   cuarta respuesta, «Firmó la prueba en papel» (quién del cliente firmó y quién la llevó); «Teléfono» ya no se ofrece. Y `modo="prueba"`: «Cliente Aprobó»
+//   (después de la prueba de color) pregunta lo mismo, sin reimpresión ni «sin ver». La ventana se queda abierta mientras registra y sube: si un archivo no sube,
+//   lo dice ahí, con «Reintentar» (la autorización ya quedó: la orden queda «Falta la evidencia» hasta que suba).
+const OPCIONES_DE_AUTORIZACION=[{id:"aprobo",l:"Aprobó la prueba",d:"Vio el PDF o la foto y dijo que sí"},{id:"firmo",l:"Firmó la prueba en papel",d:"Se la llevaron impresa y la firmó"},{id:"sin",l:"Autorizó sin ver prueba",d:"Dijo que se imprima sin verla"},{id:"reimpresion",l:"Es reimpresión sin cambios",d:"Igual que una orden anterior"}];
+const OPCIONES_DE_LA_PRUEBA=[{id:"firmo",l:"Firmó la prueba en papel",d:"Se la llevaron impresa y la firmó"},{id:"aprobo",l:"La aprobó por correo, WhatsApp o en persona",d:"Vio la prueba de color y dijo que sí"}];
+const OTRA_PERSONA="Otra persona";
+// quién llevó la prueba: un vendedor de la lista (AGENTS) u «Otra persona» con su nombre (no todos los que la llevan tienen cuenta)
+function QuienLaLlevo({id,etiqueta,valor,setValor,otra,setOtra,disabled,estilo}){
+  return <>
+    <label htmlFor={id} style={estilo}>{etiqueta}</label>
+    <select id={id} value={valor} disabled={disabled} onChange={e=>setValor(e.target.value)} style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box",marginBottom:valor===OTRA_PERSONA?8:0}}>
+      <option value="">Escoge quién…</option>
+      {AGENTS.map(a=><option key={a} value={a}>{a}</option>)}
+      <option value={OTRA_PERSONA}>{OTRA_PERSONA}</option>
+    </select>
+    {valor===OTRA_PERSONA&&<><label htmlFor={id+"-otra"} style={estilo}>{etiqueta==="¿Quién la llevó?"?"Nombre de quien la llevó":"Nombre de quien la lleva"}</label>
+      <input id={id+"-otra"} type="text" value={otra} disabled={disabled} maxLength={80} autoComplete="off" onChange={e=>setOtra(e.target.value)} placeholder="Por ejemplo, el mensajero" style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box"}}/></>}
+  </>;
+}
+function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=null,onConfirm,onTerminado,onClose}){
+  const prueba=modo==="prueba";
+  const enLista=!!laLlevaAntes&&AGENTS.includes(laLlevaAntes);
+  const llevoAlAbrir=laLlevaAntes?(enLista?laLlevaAntes:OTRA_PERSONA):"",otraAlAbrir=laLlevaAntes&&!enLista?laLlevaAntes:"";
   const [como,setComo]=useState(null);
   const [quien,setQuien]=useState("");
   const [canal,setCanal]=useState(null);
+  const [llevo,setLlevo]=useState(llevoAlAbrir);
+  const [llevoOtra,setLlevoOtra]=useState(otraAlAbrir);
   const [de,setDe]=useState(null);       // la anterior elegida de la lista (su P-)
   const [otra,setOtra]=useState("");     // o la que se escribe (gana sobre la lista)
-  const [saving,setSaving]=useState(false);
+  const [despues,setDespues]=useState(false);
+  const [fase,setFase]=useState("pregunta");   // pregunta → registrando → subiendo → (fallo)
   const [preguntaSalir,setPreguntaSalir]=useState(false);
+  const ev=useEvidencia();
+  const sub=useSubidaDeEvidencia(order,null);
   const enviando=useRef(false),primera=useRef(null),refQuien=useRef(null);
-  const sucio=!!como||quien.trim().length>0||!!canal||!!de||otra.trim().length>0;
-  const salir=()=>{if(saving)return;if(sucio&&!preguntaSalir){setPreguntaSalir(true);return}onClose()};
+  const ocupado=fase==="registrando"||sub.fase==="subiendo";
+  const fallo=sub.fase==="fallo";
+  const pideEvidencia=!!como&&como!=="reimpresion";
+  useEffect(()=>{if(ev.archivos.length)setDespues(false)},[ev.archivos.length]);
+  const sucio=!!como||quien.trim().length>0||!!canal||!!de||otra.trim().length>0||ev.archivos.length>0||despues||llevo!==llevoAlAbrir||llevoOtra!==otraAlAbrir;
+  const terminarSinLoQueFalta=()=>onTerminado?.({subidas:sub.total.current,faltaron:sub.subida.fallas.length});
+  const salir=()=>{if(ocupado)return;if(fallo){if(!preguntaSalir){setPreguntaSalir(true);return}terminarSinLoQueFalta();return}if(sucio&&!preguntaSalir){setPreguntaSalir(true);return}onClose()};
   useEscClose(salir);
   useDevolverFoco();
   useLayoutEffect(()=>{primera.current?.focus({preventScroll:true})},[]);
   const num=order.production_number||"la orden";
-  const anteriores=useMemo(()=>{const t0=Date.parse(order.created_at),antes=isNaN(t0)?Infinity:t0;
+  const anteriores=useMemo(()=>{if(prueba)return [];const t0=Date.parse(order.created_at),antes=isNaN(t0)?Infinity:t0;
     return (orders||[]).filter(x=>x&&x.id!==order.id&&x.production_number&&mismoCliente(x,order)&&!/cancelled|web_rejected/.test(String(x.stage||""))&&(Date.parse(x.created_at)||0)<antes)
-      .sort((a,b)=>((b.product_type===order.product_type)-(a.product_type===order.product_type))||((Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0))).slice(0,5)},[orders,order]);
+      .sort((a,b)=>((b.product_type===order.product_type)-(a.product_type===order.product_type))||((Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0))).slice(0,5)},[orders,order,prueba]);
   const escrita=useMemo(()=>{const t=otra.trim();if(!t)return null;const m=/^(?:([PH])\s*-?\s*)?(\d{1,5})$/i.exec(t);if(!m)return {mal:"Escribe el número de la orden, como P-0743."};
     const n=(m[1]||"P").toUpperCase()+"-"+m[2].padStart(4,"0");if(n===order.production_number)return {mal:"Es esta misma orden."};
     const x=(orders||[]).find(y=>y&&y.production_number===n);if(!x)return {mal:"No encuentro "+n+" en PrintFlow."};
@@ -5608,50 +5798,272 @@ function ComoAutorizoVentana({order,orders,destino,onConfirm,onClose}){
     return {numero:n,aviso:avisos.join(" ")}},[otra,orders,order]);
   const deCual=como==="reimpresion"?(otra.trim()?(escrita&&!escrita.mal?escrita.numero:null):de):null;
   const q=limpiarQuien(quien);
-  const falta=!como?"cómo autorizó el cliente":como==="reimpresion"?(deCual?null:"de cuál orden es la reimpresión"):([q.length<2&&"quién del cliente",!canal&&"por dónde"].filter(Boolean).join(" y ")||null);
-  const enviar=async()=>{if(falta||enviando.current)return;enviando.current=true;setSaving(true);try{await onConfirm(como==="reimpresion"?{como,de:deCual}:{como,quien:q,canal})}finally{enviando.current=false;setSaving(false)}};
+  const quienLlevo=llevo===OTRA_PERSONA?limpiarQuien(llevoOtra):llevo;
+  const falta=!como?(prueba?"cómo aprobó el cliente":"cómo autorizó el cliente"):como==="reimpresion"?(deCual?null:"de cuál orden es la reimpresión")
+    :([q.length<2&&(como==="firmo"?"quién del cliente firmó":"quién del cliente"),como==="firmo"?(!llevo?"quién la llevó":quienLlevo.length<2?"quién la llevó (su nombre)":null):!canal&&"por dónde",
+      ev.preparando?"que termine de preparar la evidencia":!ev.listos.length&&!despues&&"la evidencia (o «La subo después»)"].filter(Boolean).join(" y ")||null);
+  const respuesta=()=>como==="reimpresion"?{como,de:deCual,modo}:como==="firmo"?{como,quien:q,laLlevo:quienLlevo,modo}:{como,quien:q,canal,modo};
+  const subirYTerminar=lista=>sub.subir(lista,t=>onTerminado?.(t));
+  const enviar=async()=>{if(falta||enviando.current||ocupado||fallo)return;enviando.current=true;setFase("registrando");
+    try{
+      const res=await onConfirm(respuesta());
+      if(!res?.ok){setFase("pregunta");return}   // App ya dijo por qué (y cierra la ventana)
+      const lista=pideEvidencia?ev.listos:[];
+      if(!lista.length){onTerminado?.({subidas:0,despues:pideEvidencia});return}
+      setFase("registrada");
+      await subirYTerminar(lista);
+    }finally{enviando.current=false}};
+  const reintentar=async()=>{if(enviando.current)return;enviando.current=true;setPreguntaSalir(false);try{await subirYTerminar(sub.subida.fallas.map(x=>x.it))}finally{enviando.current=false}};
   const elegir=(fijar,v)=>{fijar(v);setPreguntaSalir(false)};
   const seguirAqui=()=>{setPreguntaSalir(false);requestAnimationFrame(()=>{const f=refQuien.current||primera.current;f&&f.isConnected&&f.focus({preventScroll:true})})};
   const tarjeta=sel=>({display:"flex",alignItems:"flex-start",gap:8,padding:"8px 11px",borderRadius:9,border:"1.5px solid "+(sel?C.ac:C.bd),background:sel?C.ac+"0e":C.bg,cursor:"pointer",fontSize:12,color:C.tx,minWidth:0,overflowWrap:"anywhere"});
   const etiqueta={display:"block",fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 6px"};
+  const bloqueado=ocupado||fase==="registrada"||fallo;
+  const opciones=prueba?OPCIONES_DE_LA_PRUEBA:OPCIONES_DE_AUTORIZACION;
+  const yaQuedo=prueba?"Ya quedó la aprobación de la prueba.":"Ya quedó la autorización.";
+  const etiquetaBoton=fase==="registrando"?"Registrando…":sub.fase==="subiendo"?"Subiendo la evidencia "+Math.min(sub.subida.hechos+1,sub.subida.de)+" de "+sub.subida.de+"…":"Registrar y pasar a "+(destino==="ctp"?"CTP":"Lista");
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1100,padding:16}} onClick={salir}>
-    <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="como-aut-titulo" aria-describedby="como-aut-desc" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,maxWidth:520,width:"100%",maxHeight:"calc(100vh - 32px)",display:"flex",flexDirection:"column",boxSizing:"border-box",overflow:"hidden"}}>
+    <div onClick={e=>e.stopPropagation()} onPaste={!bloqueado&&como!=="reimpresion"?ev.alPegar:undefined} role="dialog" aria-modal="true" aria-labelledby="como-aut-titulo" aria-describedby="como-aut-desc" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,maxWidth:520,width:"100%",maxHeight:"calc(100vh - 32px)",display:"flex",flexDirection:"column",boxSizing:"border-box",overflow:"hidden"}}>
       <div style={{padding:"22px 22px 8px",overflowY:"auto",overflowX:"hidden",minHeight:0}}>
-        <h3 id="como-aut-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",color:C.tx,overflowWrap:"anywhere"}}>¿Cómo autorizó el cliente {num}?</h3>
-        <p id="como-aut-desc" style={{fontSize:12,color:C.t2,margin:"0 0 14px",lineHeight:1.45,overflowWrap:"anywhere"}}>{destino==="ctp"?"Pasa a «CTP» y le avisa a Germán.":"Pasa sin CTP a «Lista para imprimir» y le avisa a Gerardo."} Queda a tu nombre, con la fecha y la hora de ahora.</p>
-        <div role="radiogroup" aria-label="¿Cómo autorizó el cliente?" style={{display:"flex",flexDirection:"column",gap:6,marginBottom:12}}>
-          {OPCIONES_DE_AUTORIZACION.map((op,i)=><label key={op.id} style={tarjeta(como===op.id)}><input ref={i===0?primera:undefined} type="radio" name="como-aut" checked={como===op.id} onChange={()=>elegir(setComo,op.id)} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}><span style={{display:"block",fontWeight:700}}>{op.l}</span><span style={{display:"block",fontSize:11,color:C.t2}}>{op.d}</span></span></label>)}
+        <h3 id="como-aut-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",color:C.tx,overflowWrap:"anywhere"}}>{prueba?"¿Cómo aprobó el cliente la prueba de color de "+num+"?":"¿Cómo autorizó el cliente "+num+"?"}</h3>
+        <p id="como-aut-desc" style={{fontSize:12,color:C.t2,margin:"0 0 14px",lineHeight:1.45,overflowWrap:"anywhere"}}>{prueba?"Pasa a «CTP» y le avisa a Germán.":destino==="ctp"?"Pasa a «CTP» y le avisa a Germán.":"Pasa sin CTP a «Lista para imprimir» y le avisa a Gerardo."} Queda a tu nombre, con la fecha y la hora de ahora.</p>
+        <div role="radiogroup" aria-label={prueba?"¿Cómo aprobó el cliente?":"¿Cómo autorizó el cliente?"} style={{display:"flex",flexDirection:"column",gap:6,marginBottom:12}}>
+          {opciones.map((op,i)=><label key={op.id} style={tarjeta(como===op.id)}><input ref={i===0?primera:undefined} type="radio" name="como-aut" checked={como===op.id} disabled={bloqueado} onChange={()=>elegir(setComo,op.id)} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}><span style={{display:"block",fontWeight:700}}>{op.l}</span><span style={{display:"block",fontSize:11,color:C.t2}}>{op.d}</span></span></label>)}
         </div>
         {(como==="aprobo"||como==="sin")&&<div style={{marginBottom:6}}>
           <label htmlFor="como-aut-quien" style={etiqueta}>¿Quién del cliente?</label>
-          <input id="como-aut-quien" ref={refQuien} type="text" value={quien} maxLength={80} autoComplete="off" onChange={e=>elegir(setQuien,e.target.value)} placeholder="El nombre de quien autorizó" style={{...inp,fontSize:12,marginBottom:10,width:"100%",boxSizing:"border-box"}}/>
+          <input id="como-aut-quien" ref={refQuien} type="text" value={quien} maxLength={80} autoComplete="off" disabled={bloqueado} onChange={e=>elegir(setQuien,e.target.value)} placeholder="El nombre de quien autorizó" style={{...inp,fontSize:12,marginBottom:10,width:"100%",boxSizing:"border-box"}}/>
           <div id="como-aut-canal" style={etiqueta}>¿Por dónde?</div>
           <div role="radiogroup" aria-labelledby="como-aut-canal" style={{display:"flex",flexWrap:"wrap",gap:6}}>
-            {CANALES_DEL_CLIENTE.map(c=><label key={c.id} style={{...tarjeta(canal===c.id),alignItems:"center",padding:"6px 10px"}}><input type="radio" name="como-aut-canal" checked={canal===c.id} onChange={()=>elegir(setCanal,c.id)} style={{margin:0}}/>{c.l}</label>)}
+            {CANALES_QUE_SE_OFRECEN.map(c=><label key={c.id} style={{...tarjeta(canal===c.id),alignItems:"center",padding:"6px 10px"}}><input type="radio" name="como-aut-canal" checked={canal===c.id} disabled={bloqueado} onChange={()=>elegir(setCanal,c.id)} style={{margin:0}}/>{c.l}</label>)}
           </div>
+        </div>}
+        {como==="firmo"&&<div style={{marginBottom:6}}>
+          <label htmlFor="como-aut-quien" style={etiqueta}>¿Quién del cliente firmó?</label>
+          <input id="como-aut-quien" ref={refQuien} type="text" value={quien} maxLength={80} autoComplete="off" disabled={bloqueado} onChange={e=>elegir(setQuien,e.target.value)} placeholder="El nombre de quien firmó" style={{...inp,fontSize:12,marginBottom:10,width:"100%",boxSizing:"border-box"}}/>
+          <QuienLaLlevo id="como-aut-llevo" etiqueta="¿Quién la llevó?" valor={llevo} setValor={v=>elegir(setLlevo,v)} otra={llevoOtra} setOtra={v=>elegir(setLlevoOtra,v)} disabled={bloqueado} estilo={etiqueta}/>
         </div>}
         {como==="reimpresion"&&<div style={{marginBottom:6}}>
           {anteriores.length?<><div id="como-aut-de" style={etiqueta}>¿De cuál orden?</div>
             <div role="radiogroup" aria-labelledby="como-aut-de" style={{display:"flex",flexDirection:"column",gap:6,marginBottom:10}}>
-              {anteriores.map(x=>{const sel=!otra.trim()&&de===x.production_number;return <label key={x.id} style={tarjeta(sel)}><input type="radio" name="como-aut-de" checked={sel} onChange={()=>{elegir(setDe,x.production_number);setOtra("")}} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}>{x.production_number+" · "+fD(x.created_at)+" · "+(x.product_type||"Sin tipo")+" · "+Number(x.quantity||0).toLocaleString("es-MX")+" pzas"}</span></label>})}
+              {anteriores.map(x=>{const sel=!otra.trim()&&de===x.production_number;return <label key={x.id} style={tarjeta(sel)}><input type="radio" name="como-aut-de" checked={sel} disabled={bloqueado} onChange={()=>{elegir(setDe,x.production_number);setOtra("")}} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}>{x.production_number+" · "+fD(x.created_at)+" · "+(x.product_type||"Sin tipo")+" · "+Number(x.quantity||0).toLocaleString("es-MX")+" pzas"}</span></label>})}
             </div></>:<p style={{fontSize:12,color:C.t2,margin:"0 0 10px"}}>No hay órdenes anteriores de este cliente en PrintFlow.</p>}
           <label htmlFor="como-aut-otra" style={etiqueta}>Otra orden (P-…)</label>
-          <input id="como-aut-otra" type="text" value={otra} maxLength={12} autoComplete="off" onChange={e=>{elegir(setOtra,e.target.value);setDe(null)}} placeholder="P-0743" style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box"}}/>
+          <input id="como-aut-otra" type="text" value={otra} maxLength={12} autoComplete="off" disabled={bloqueado} onChange={e=>{elegir(setOtra,e.target.value);setDe(null)}} placeholder="P-0743" style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box"}}/>
           {escrita?.mal&&<div style={{fontSize:12,color:C.dnInk,marginTop:6,fontWeight:600,overflowWrap:"anywhere"}}>{escrita.mal}</div>}
           {escrita?.aviso&&<div style={{fontSize:12,color:C.wnInk,marginTop:6,fontWeight:600,overflowWrap:"anywhere"}}>{"Ojo: "+escrita.aviso}</div>}
         </div>}
+        {(pideEvidencia||(!como&&ev.archivos.length>0))&&!fallo&&<>
+          <EvidenciaCaptura ev={ev} disabled={bloqueado}/>
+          <label style={{display:"flex",alignItems:"center",gap:8,margin:"10px 0 2px",fontSize:12,color:ev.archivos.length?C.t3:C.tx,cursor:ev.archivos.length?"default":"pointer"}} title={ev.archivos.length?"Ya pusiste evidencia: quítala si la vas a subir después":undefined}>
+            <input type="checkbox" checked={despues} disabled={bloqueado||ev.archivos.length>0} onChange={e=>elegir(setDespues,e.target.checked)}/>La subo después<span style={{fontSize:11,color:C.t2}}>(la orden queda «Falta la evidencia»; no frena la producción)</span>
+          </label>
+        </>}
+        {fallo&&<FallaDeLaSubida subida={sub.subida} yaQuedo={yaQuedo} onReintentar={reintentar} onDespues={terminarSinLoQueFalta}/>}
         {preguntaSalir&&<div role="alert" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8,margin:"10px 0 4px",padding:"10px 12px",borderRadius:10,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx}}>
-          <span style={{flex:"1 1 200px"}}>¿Salir sin registrar? Lo que elegiste se pierde y {num} se queda en Diseño.</span>
-          <button onClick={seguirAqui} style={{...bt(C.ac),fontSize:12,padding:"6px 12px"}}>Seguir aquí</button>
+          <span style={{flex:"1 1 200px"}}>{fallo?"¿Salir sin subir lo que falta? "+num+" queda «Falta la evidencia»; se agrega desde su detalle.":"¿Salir sin registrar? Lo que elegiste se pierde y "+num+" se queda en "+(prueba?"«Aprobación»":"Diseño")+"."}</span>
+          <button onClick={fallo?()=>setPreguntaSalir(false):seguirAqui} style={{...bt(C.ac),fontSize:12,padding:"6px 12px"}}>Seguir aquí</button>
+          <button onClick={fallo?terminarSinLoQueFalta:onClose} style={{...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt}}>{fallo?"Salir":"Salir sin registrar"}</button>
+        </div>}
+      </div>
+      {!fallo&&<div style={{padding:"10px 22px 18px",borderTop:"0.5px solid "+C.bd,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+        <div aria-live="polite" style={{flex:"1 1 180px",fontSize:12,color:C.t2,minWidth:0}}>{bloqueado?null:falta?"Falta: "+falta+".":null}</div>
+        <button onClick={onClose} disabled={bloqueado} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd,opacity:bloqueado?.5:1}}>Todavía no</button>
+        <button onClick={enviar} disabled={!!falta||bloqueado} style={!falta?{...bt(tintaAA(destino==="ctp"?C.ctp:C.ok,5)),fontSize:12,padding:"8px 14px",cursor:bloqueado?"default":"pointer",opacity:bloqueado?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{etiquetaBoton}</button>
+      </div>}
+    </div>
+  </div>;
+}
+// ─── v10.84.203 — «ENVIAR PRUEBA AL CLIENTE» PREGUNTA CON QUIÉN VA (Marcelo, 13-dic: la prueba en papel casi siempre la lleva un vendedor u otra persona;
+//   el cliente la firma y Pre-prensa la recibe de regreso) ───────────────────────────────────────────────────────────────────────────────
+// La lleva una persona (un vendedor de la lista o un nombre escrito), o va por correo o por WhatsApp. El renglón que llega a «Aprobación» lo dice, y la orden dice
+//   «Esperando al cliente · la lleva …» en su ficha y en su detalle; «Cliente Aprobó» ya trae quién la llevó. Germán, Dirección y, desde la 203, Pre-prensa.
+function EnviarPruebaVentana({order,onConfirm,onClose}){
+  const [como,setComo]=useState(null);
+  const [lleva,setLleva]=useState("");
+  const [llevaOtra,setLlevaOtra]=useState("");
+  const [saving,setSaving]=useState(false);
+  const [preguntaSalir,setPreguntaSalir]=useState(false);
+  const enviando=useRef(false),primera=useRef(null);
+  const sucio=!!como||!!lleva||llevaOtra.trim().length>0;
+  const salir=()=>{if(saving)return;if(sucio&&!preguntaSalir){setPreguntaSalir(true);return}onClose()};
+  useEscClose(salir);
+  useDevolverFoco();
+  useLayoutEffect(()=>{primera.current?.focus({preventScroll:true})},[]);
+  const num=order.production_number||"la orden";
+  const quienLleva=lleva===OTRA_PERSONA?limpiarQuien(llevaOtra):lleva;
+  const falta=!como?"cómo le llega la prueba":como==="persona"?(!lleva?"quién la lleva":quienLleva.length<2?"quién la lleva (su nombre)":null):null;
+  const enviar=async()=>{if(falta||enviando.current)return;enviando.current=true;setSaving(true);try{await onConfirm(como==="persona"?{como,quien:quienLleva}:{como})}finally{enviando.current=false;setSaving(false)}};
+  const elegir=(fijar,v)=>{fijar(v);setPreguntaSalir(false)};
+  const tarjeta=sel=>({display:"flex",alignItems:"flex-start",gap:8,padding:"8px 11px",borderRadius:9,border:"1.5px solid "+(sel?C.ac:C.bd),background:sel?C.ac+"0e":C.bg,cursor:"pointer",fontSize:12,color:C.tx,minWidth:0,overflowWrap:"anywhere"});
+  const etiqueta={display:"block",fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 6px"};
+  const OPCIONES=[{id:"persona",l:"La lleva una persona",d:"Un vendedor u otra persona se la lleva impresa"},{id:"correo",l:"Por correo",d:"Se le manda el PDF o la foto"},{id:"whatsapp",l:"Por WhatsApp",d:"Se le manda el PDF o la foto"}];
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1100,padding:16}} onClick={salir}>
+    <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="envio-titulo" aria-describedby="envio-desc" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,maxWidth:480,width:"100%",maxHeight:"calc(100vh - 32px)",display:"flex",flexDirection:"column",boxSizing:"border-box",overflow:"hidden"}}>
+      <div style={{padding:"22px 22px 8px",overflowY:"auto",overflowX:"hidden",minHeight:0}}>
+        <h3 id="envio-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",color:C.tx,overflowWrap:"anywhere"}}>¿Cómo le llega la prueba al cliente {num}?</h3>
+        <p id="envio-desc" style={{fontSize:12,color:C.t2,margin:"0 0 14px",lineHeight:1.45,overflowWrap:"anywhere"}}>Pasa a «Aprobación» y les avisa a Noemí y a Lupita. La orden dirá «Esperando al cliente» y cómo va. Queda a tu nombre.</p>
+        <div role="radiogroup" aria-label="¿Cómo le llega la prueba?" style={{display:"flex",flexDirection:"column",gap:6,marginBottom:12}}>
+          {OPCIONES.map((op,i)=><label key={op.id} style={tarjeta(como===op.id)}><input ref={i===0?primera:undefined} type="radio" name="envio-como" checked={como===op.id} disabled={saving} onChange={()=>elegir(setComo,op.id)} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}><span style={{display:"block",fontWeight:700}}>{op.l}</span><span style={{display:"block",fontSize:11,color:C.t2}}>{op.d}</span></span></label>)}
+        </div>
+        {como==="persona"&&<div style={{marginBottom:6}}><QuienLaLlevo id="envio-lleva" etiqueta="¿Quién la lleva?" valor={lleva} setValor={v=>elegir(setLleva,v)} otra={llevaOtra} setOtra={v=>elegir(setLlevaOtra,v)} disabled={saving} estilo={etiqueta}/></div>}
+        {preguntaSalir&&<div role="alert" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8,margin:"10px 0 4px",padding:"10px 12px",borderRadius:10,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx}}>
+          <span style={{flex:"1 1 200px"}}>¿Salir sin registrar? Lo que elegiste se pierde y {num} se queda en «Prueba».</span>
+          <button onClick={()=>setPreguntaSalir(false)} style={{...bt(C.ac),fontSize:12,padding:"6px 12px"}}>Seguir aquí</button>
           <button onClick={onClose} style={{...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt}}>Salir sin registrar</button>
         </div>}
       </div>
       <div style={{padding:"10px 22px 18px",borderTop:"0.5px solid "+C.bd,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
         <div aria-live="polite" style={{flex:"1 1 180px",fontSize:12,color:C.t2,minWidth:0}}>{falta?"Falta: "+falta+".":null}</div>
         <button onClick={onClose} disabled={saving} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd}}>Todavía no</button>
-        <button onClick={enviar} disabled={!!falta||saving} style={!falta?{...bt(tintaAA(destino==="ctp"?C.ctp:C.ok,5)),fontSize:12,padding:"8px 14px",cursor:saving?"default":"pointer",opacity:saving?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{saving?"Registrando…":"Registrar y pasar a "+(destino==="ctp"?"CTP":"Lista")}</button>
+        <button onClick={enviar} disabled={!!falta||saving} style={!falta?{...bt(tintaAA("#b8902f",5)),fontSize:12,padding:"8px 14px",cursor:saving?"default":"pointer",opacity:saving?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{saving?"Registrando…":"Registrar y pasar a «Aprobación»"}</button>
       </div>
     </div>
+  </div>;
+}
+// ─── v10.84.203 — AGREGAR LA EVIDENCIA DESPUÉS (desde el detalle de la orden o desde «Evidencias») ────────────────────────────────────────────
+// La agrega quien la tenga: Pre-prensa, Secretaría, el vendedor (lo suyo) o Dirección. Va a la autorización vigente de la orden (`tlId`: el renglón que se vio;
+//   si la autorización cambió mientras tanto, la base no la registra y lo dice). La misma ventana de la evidencia, con su subida y sus fallas.
+function AgregarEvidenciaVentana({order,tlId,onTerminado,onClose}){
+  const ev=useEvidencia();
+  const sub=useSubidaDeEvidencia(order,tlId??null);
+  const [preguntaSalir,setPreguntaSalir]=useState(false);
+  const enviando=useRef(false);
+  const ocupado=sub.fase==="subiendo",fallo=sub.fase==="fallo";
+  const terminarSinLoQueFalta=()=>onTerminado({subidas:sub.total.current,faltaron:sub.subida.fallas.length});
+  const salir=()=>{if(ocupado)return;if(fallo){if(!preguntaSalir){setPreguntaSalir(true);return}terminarSinLoQueFalta();return}if(ev.archivos.length&&!preguntaSalir){setPreguntaSalir(true);return}onClose()};
+  useEscClose(salir);
+  useDevolverFoco();
+  const num=order.production_number||"la orden";
+  const aut=autorizacionDelCliente(order);
+  const falta=ev.preparando?"que termine de preparar la evidencia":!ev.listos.length?"la evidencia":null;
+  const guardar=async()=>{if(falta||enviando.current||ocupado||fallo)return;enviando.current=true;try{await sub.subir(ev.listos,t=>onTerminado(t))}finally{enviando.current=false}};
+  const reintentar=async()=>{if(enviando.current)return;enviando.current=true;setPreguntaSalir(false);try{await sub.subir(sub.subida.fallas.map(x=>x.it),t=>onTerminado(t))}finally{enviando.current=false}};
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1100,padding:16}} onClick={salir}>
+    <div onClick={e=>e.stopPropagation()} onPaste={!ocupado&&!fallo?ev.alPegar:undefined} role="dialog" aria-modal="true" aria-labelledby="agregar-ev-titulo" aria-describedby="agregar-ev-desc" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,maxWidth:520,width:"100%",maxHeight:"calc(100vh - 32px)",display:"flex",flexDirection:"column",boxSizing:"border-box",overflow:"hidden"}}>
+      <div style={{padding:"22px 22px 8px",overflowY:"auto",overflowX:"hidden",minHeight:0}}>
+        <h3 id="agregar-ev-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",color:C.tx,overflowWrap:"anywhere"}}>Agregar evidencia a {num}</h3>
+        <p id="agregar-ev-desc" style={{fontSize:12,color:C.t2,margin:"0 0 6px",lineHeight:1.45,overflowWrap:"anywhere"}}>{aut?"Cliente autorizó: "+(comoAutorizo(aut)||"sin decir cómo")+" · "+fDT(aut.cuando)+".":"La autorización de la orden."} Queda a tu nombre, con la fecha y la hora de ahora.</p>
+        {!fallo&&<EvidenciaCaptura ev={ev} disabled={ocupado}/>}
+        {fallo&&<FallaDeLaSubida subida={sub.subida} yaQuedo={sub.total.current?"Se subió una parte.":"No se subió nada todavía."} onReintentar={reintentar} onDespues={terminarSinLoQueFalta}/>}
+        {preguntaSalir&&<div role="alert" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8,margin:"10px 0 4px",padding:"10px 12px",borderRadius:10,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx}}>
+          <span style={{flex:"1 1 200px"}}>{fallo?"¿Salir sin subir lo que falta?":"¿Salir sin guardar? Lo que pusiste no se sube."}</span>
+          <button onClick={()=>setPreguntaSalir(false)} style={{...bt(C.ac),fontSize:12,padding:"6px 12px"}}>Seguir aquí</button>
+          <button onClick={fallo?terminarSinLoQueFalta:onClose} style={{...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt}}>{fallo?"Salir":"Salir sin guardar"}</button>
+        </div>}
+      </div>
+      {!fallo&&<div style={{padding:"10px 22px 18px",borderTop:"0.5px solid "+C.bd,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+        <div aria-live="polite" style={{flex:"1 1 180px",fontSize:12,color:C.t2,minWidth:0}}>{ocupado?null:falta?"Falta: "+falta+".":null}</div>
+        <button onClick={onClose} disabled={ocupado} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd,opacity:ocupado?.5:1}}>Cancelar</button>
+        <button onClick={guardar} disabled={!!falta||ocupado} style={!falta?{...bt(tintaAA(C.ok,5)),fontSize:12,padding:"8px 14px",opacity:ocupado?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{ocupado?"Subiendo "+Math.min(sub.subida.hechos+1,sub.subida.de)+" de "+sub.subida.de+"…":"Guardar la evidencia"+(ev.listos.length>1?" ("+ev.listos.length+")":"")}</button>
+      </div>}
+    </div>
+  </div>;
+}
+// «No es de esta orden»: no se borra; se marca con su porqué (5 letras o más), a nombre de quien la marca, y deja de contar. Encima del detalle, en un portal
+//   (dentro del detalle, un fixed se acomoda a su animación)
+function MarcarNoEsDeEstaOrden({f,onHecho,onClose}){
+  const [porque,setPorque]=useState("");
+  const [saving,setSaving]=useState(false);
+  const [err,setErr]=useState("");
+  const enviando=useRef(false);
+  const salir=()=>{if(saving)return;onClose()};
+  useEscClose(salir);
+  useDevolverFoco();
+  const p=porque.trim(),corto=Array.from(p).length<5;
+  const marcar=async()=>{if(corto||enviando.current)return;enviando.current=true;setSaving(true);setErr("");
+    try{const {error}=await supabase.rpc("evidencia_no_es_de_esta_orden",{p_id:f.id,p_motivo:p});if(error)throw error;onHecho()}
+    catch(e){setErr("No se marcó: "+porQueNoSeSubio(e)+".")}finally{enviando.current=false;setSaving(false)}};
+  return createPortal(<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1200,padding:16}} onClick={salir}>
+    <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="no-es-titulo" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:16,maxWidth:440,width:"100%",padding:20,boxSizing:"border-box"}}>
+      <h3 id="no-es-titulo" style={{fontSize:15,fontWeight:800,margin:"0 0 6px",color:C.tx,overflowWrap:"anywhere"}}>No es de esta orden: «{f.nombre}»</h3>
+      <p style={{fontSize:12,color:C.t2,margin:"0 0 10px",lineHeight:1.45}}>No se borra: se queda en el historial, marcada, y deja de contar como evidencia. Queda a tu nombre.</p>
+      <label htmlFor="no-es-porque" style={{display:"block",fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 6px"}}>¿Por qué no es de esta orden?</label>
+      <textarea id="no-es-porque" autoFocus value={porque} maxLength={500} rows={3} onChange={e=>{setPorque(e.target.value);setErr("")}} placeholder="Por ejemplo: es la prueba de otra orden" style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box",resize:"vertical"}}/>
+      {err&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginTop:6,overflowWrap:"anywhere"}}>{err}</div>}
+      <div style={{display:"flex",gap:8,justifyContent:"flex-end",marginTop:12,flexWrap:"wrap"}}>
+        <button onClick={salir} disabled={saving} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd}}>Cancelar</button>
+        <button onClick={marcar} disabled={corto||saving} style={!corto?{...bt(tintaAA(C.dn,5)),fontSize:12,padding:"8px 14px",opacity:saving?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{saving?"Marcando…":"Marcar «No es de esta orden»"}</button>
+      </div>
+    </div>
+  </div>,document.body);
+}
+// la evidencia en el detalle de la orden: los archivos (la foto se ve; el PDF se abre), quién y cuándo, «Falta la evidencia» (lo dice la base) y «Agregar
+//   evidencia». Sin lectura no dice nada falso (regla 12): «No se pudo leer la evidencia · Reintentar»
+function EvidenciaDeLaOrden({o,role,userLogin,evidencia,onAgregar}){
+  const aut=autorizacionDelCliente(o);
+  const [lect,setLect]=useState({estado:"leyendo",filas:[]});
+  const [urls,setUrls]=useState({});
+  const [marcar,setMarcar]=useState(null);
+  const [intento,setIntento]=useState(0);
+  const version=evidencia?.version||0;
+  useEffect(()=>{let vivo=true;(async()=>{
+    const {data,error}=await supabase.from("evidencias_autorizacion").select("id,order_id,autorizacion_tl_id,ruta,nombre,tipo,bytes,origen,subida_por,subida_por_usuario,subida_en,anulada_en,anulada_por_usuario,anulada_motivo").eq("order_id",o.id).order("subida_en").order("id");
+    if(!vivo)return;
+    if(error){setLect(l=>({estado:"error",filas:l.filas}));return}
+    const filas=Array.isArray(data)?data:[];setLect({estado:"ok",filas});
+    if(!filas.length){setUrls({});return}
+    const {data:fir}=await supabase.storage.from(EV_DEPOSITO).createSignedUrls(filas.map(f=>f.ruta),3600);
+    if(vivo)setUrls(Object.fromEntries((fir||[]).filter(x=>x&&x.signedUrl&&!x.error).map(x=>[x.path,x.signedUrl])));
+  })().catch(()=>{if(vivo)setLect(l=>({estado:"error",filas:l.filas}))});return()=>{vivo=false}},[o.id,version,intento]);
+  if(!aut&&!lect.filas.length)return null;
+  const falta=!!evidencia?.faltan&&evidencia.faltan.has(o.id);
+  const puedeAgregar=!!aut&&aut.como!=="reimpresion"&&canExecuteAction("agregar_evidencia",o,role,userLogin);
+  const puedeMarcar=f=>!f.anulada_en&&canExecuteAction("anular_evidencia",o,role,userLogin)&&(role==="admin"||role==="preprensa"||f.subida_por===AUTH_UID);
+  const quien=u=>userDisplayName(u);
+  return <div role="group" aria-label="Evidencia de la autorización del cliente" style={{margin:"2px 0 8px",padding:"8px 10px",borderRadius:10,background:C.sf,minWidth:0}}>
+    <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <span style={{fontSize:10,fontWeight:700,color:C.t2,textTransform:"uppercase",letterSpacing:"0.04em"}}>Evidencia</span>
+      {aut?.como==="reimpresion"&&<span style={{fontSize:12,color:C.t2}}>Reimpresión: su autorización es la de {aut.de}.</span>}
+      {falta&&<span style={{fontSize:12,fontWeight:700,color:C.wnInk}}>Falta la evidencia</span>}
+      {puedeAgregar&&<button onClick={()=>onAgregar(aut?.tlId??null)} style={{...bt(C.bg,C.tx),fontSize:12,padding:"5px 10px",border:"1px solid "+C.bdSt,gap:6,marginLeft:"auto"}}><PaperclipIcon size={13} weight="bold"/>Agregar evidencia</button>}
+    </div>
+    {lect.estado==="leyendo"&&<div style={{fontSize:12,color:C.t2,marginTop:4}}>Leyendo la evidencia…</div>}
+    {lect.estado==="error"&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginTop:4,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>No se pudo leer la evidencia.<button onClick={()=>setIntento(i=>i+1)} style={{...bt(C.bg,C.tx),fontSize:12,padding:"4px 10px",border:"1px solid "+C.bdSt}}>Reintentar</button></div>}
+    {lect.estado==="ok"&&!lect.filas.length&&aut&&aut.como!=="reimpresion"&&!falta&&<div style={{fontSize:12,color:C.t2,marginTop:4}}>Sin archivos.</div>}
+    {lect.filas.length>0&&<ul aria-label="Archivos de la evidencia de la orden" style={{listStyle:"none",margin:"6px 0 0",padding:0,display:"flex",flexDirection:"column",gap:6}}>
+      {lect.filas.map(f=>{const url=urls[f.ruta],anulada=!!f.anulada_en,img=String(f.tipo||"").startsWith("image/");const deOtra=!!aut?.tlId&&f.autorizacion_tl_id!==aut.tlId&&!anulada;
+        return <li key={f.id} style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
+          {img&&url?<a href={url} target="_blank" rel="noopener noreferrer" style={{flexShrink:0}}><img src={url} alt={"Evidencia: "+f.nombre} style={{width:44,height:44,objectFit:"cover",borderRadius:6,display:"block",opacity:anulada?.45:1}}/></a>
+            :<span aria-hidden="true" style={{width:44,height:44,borderRadius:6,background:C.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:C.t2,flexShrink:0}}>{img?"Foto":"PDF"}</span>}
+          <span style={{flex:1,minWidth:0,fontSize:12,color:anulada?C.t2:C.tx,overflowWrap:"anywhere"}}>
+            {url?<a href={url} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:anulada?"line-through":"underline"}}>{f.nombre}</a>:<span style={{textDecoration:anulada?"line-through":"none"}}>{f.nombre}</span>}
+            <span style={{display:"block",fontSize:11,color:C.t2}}>{(img?"Foto":"PDF")+" · "+pesoEnPalabras(f.bytes)+" · la subió "+quien(f.subida_por_usuario)+" el "+fDT(f.subida_en)+(deOtra?" · de una autorización anterior":"")}</span>
+            {anulada&&<span style={{display:"block",fontSize:11.5,color:C.dnInk,fontWeight:600}}>No es de esta orden: {f.anulada_motivo}{" · la marcó "+quien(f.anulada_por_usuario)+" el "+fDT(f.anulada_en)}</span>}
+          </span>
+          {puedeMarcar(f)&&<button onClick={()=>setMarcar(f)} style={{...bt(C.bg,C.t2),fontSize:11.5,padding:"4px 9px",border:"1px solid "+C.bd,flexShrink:0}}>No es de esta orden</button>}
+        </li>})}
+    </ul>}
+    {marcar&&<MarcarNoEsDeEstaOrden f={marcar} onHecho={()=>{setMarcar(null);setIntento(i=>i+1);evidencia?.refrescar?.()}} onClose={()=>setMarcar(null)}/>}
+  </div>;
+}
+// ─── v10.84.203 — «EVIDENCIAS»: LAS AUTORIZACIONES QUE TODAVÍA NO TIENEN SU EVIDENCIA (para Pre-prensa; también Secretaría, el vendedor y Dirección) ───────
+// La lista la da la base (`evidencias_que_faltan`: desde el 14-dic, sin reimpresiones ni canceladas; al vendedor, lo suyo). Sin lectura, no dice «no falta ninguna».
+const accionSinEtapas=t=>String(t||"").split(" · ").filter(s=>!/→/.test(s)).join(" · ").replace(/^✅ /,"");
+function EvidenciasVista({faltan,orders,role,userLogin,onAbrirOrden,onAgregar,onReintentar}){
+  const filas=faltan?.filas||[],estado=faltan?.estado||"leyendo";
+  return <div style={{maxWidth:860,margin:"0 auto",padding:"4px 2px 24px"}}>
+    <h2 style={{fontSize:20,fontWeight:800,margin:"0 0 4px",color:C.tx}}>Evidencias</h2>
+    <p style={{fontSize:12.5,color:C.t2,margin:"0 0 14px",lineHeight:1.5,maxWidth:680}}>Las autorizaciones del cliente desde el 14-dic que todavía no tienen su evidencia: la foto de la prueba firmada, o la captura o el PDF del correo o del WhatsApp. La reimpresión no la pide. Se agrega aquí o desde el detalle de la orden.</p>
+    {estado==="error"&&<div role="alert" style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",padding:"10px 12px",borderRadius:10,background:C.dn+"12",border:"1px solid "+C.dn+"55",fontSize:12.5,color:C.tx,marginBottom:12}}>No se pudo leer la lista de evidencias: no se sabe cuáles faltan.<button onClick={onReintentar} style={{...bt(C.bg,C.tx),fontSize:12,padding:"5px 12px",border:"1px solid "+C.bdSt}}>Reintentar</button></div>}
+    {estado==="leyendo"&&<div style={{fontSize:12.5,color:C.t2}}>Leyendo…</div>}
+    {estado==="ok"&&!filas.length&&<div style={{fontSize:13,color:C.okInk,fontWeight:600}}>No falta ninguna: todas las autorizaciones desde el 14-dic tienen su evidencia.</div>}
+    {filas.length>0&&<section aria-label="Falta la evidencia">
+      <h3 style={{fontSize:13,fontWeight:800,color:C.wnInk,margin:"0 0 8px"}}>Falta la evidencia ({filas.length})</h3>
+      <ul aria-label="Falta la evidencia" style={{listStyle:"none",margin:0,padding:0,display:"flex",flexDirection:"column",gap:8}}>
+        {filas.map(f=>{const o=(orders||[]).find(x=>x.id===f.order_id),puede=!!o&&canExecuteAction("agregar_evidencia",o,role,userLogin);
+          return <li key={f.order_id+"-"+f.autorizacion_tl_id} style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",padding:"10px 12px",borderRadius:12,border:"1px solid "+C.bd,background:C.bg,minWidth:0}}>
+            <span style={{flex:"1 1 320px",minWidth:0,overflowWrap:"anywhere"}}>
+              <span style={{display:"block",fontSize:13,fontWeight:800,color:C.tx}}>{(f.production_number||"Sin folio")+" · "+(f.cliente||o?.client||"Sin cliente")}</span>
+              <span style={{display:"block",fontSize:12,color:C.t2}}>{accionSinEtapas(f.autorizacion_texto)+" · "+fDT(f.autorizacion_en)+(f.etapa?" · ahora en «"+(SM[f.etapa]?.lt||f.etapa)+"»":"")}</span>
+            </span>
+            <span style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+              {puede&&<button onClick={()=>onAgregar(f.order_id,f.autorizacion_tl_id)} style={{...bt(C.ac),fontSize:12,padding:"6px 12px",gap:6}}><PaperclipIcon size={13} weight="bold"/>Agregar evidencia</button>}
+              {o&&<button onClick={()=>onAbrirOrden(f.order_id)} style={{...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt}}>Ver orden</button>}
+            </span>
+          </li>})}
+      </ul>
+    </section>}
   </div>;
 }
 // ─── v10.84.67 — KARLA PASA A SALIDAS LO QUE YA ESTÁ LISTO (Marcelo, 8-oct) ─────────────────────────────────────────────────
@@ -16313,7 +16725,8 @@ function StageFlowButtons({o,role,onAction:onActionSinEscudo,variante}){
       {o.stage==="draft"&&(role==="produccion"||role==="preprensa"||role==="admin")&&<>{!det&&(role==="preprensa"||role==="admin")&&<button onClick={()=>onAction(o.id,"edit_specs")} style={E(C.dsn)}><NotePencilIcon size={14} weight="bold"/>Specs y archivo</button>}{!det&&(role==="produccion"||role==="admin")&&<button onClick={()=>onAction(o.id,"edit")} style={E(C.ios)}><ClipboardTextIcon size={14} weight="bold"/>Revisar y Editar</button>}{role==="produccion"&&!o.validated_by_production&&<button onClick={()=>onAction(o.id,"validate_prod")} style={B(C.ok)}><CheckCircleIcon size={14} weight="bold"/>Validar Producción</button>}{role==="produccion"&&o.validated_by_production&&<span style={{fontSize:10,color:T(C.ok),fontWeight:600,padding:"8px 0"}}><CheckCircleIcon size={12} weight="fill" style={{verticalAlign:"-2px",marginRight:3}}/>Ya validaste</span>}{role==="preprensa"&&!o.validated_by_preprensa&&<button onClick={()=>onAction(o.id,"validate_pre")} style={B(C.ok)}><CheckCircleIcon size={14} weight="bold"/>Validar Pre-prensa</button>}{role==="preprensa"&&o.validated_by_preprensa&&<span style={{fontSize:10,color:T(C.ok),fontWeight:600,padding:"8px 0"}}><CheckCircleIcon size={12} weight="fill" style={{verticalAlign:"-2px",marginRight:3}}/>Ya validaste</span>}{role==="admin"&&<button onClick={()=>onAction(o.id,"advance","design")} style={B(C.dsn)}><PaletteIcon size={14} weight="bold"/>Enviar a Diseño</button>}<div style={{display:"flex",gap:4,fontSize:10,color:C.t2,alignItems:"center",padding:"4px 0"}}><span style={{color:T(o.validated_by_production?C.ok:C.wn)}}>{o.validated_by_production?<CheckCircleIcon size={10} weight="fill" style={{verticalAlign:"-1px",marginRight:2}}/>:<HourglassIcon size={10} style={{verticalAlign:"-1px",marginRight:2}}/>}Prod</span><span style={{color:T(o.validated_by_preprensa?C.ok:C.wn)}}>{o.validated_by_preprensa?<CheckCircleIcon size={10} weight="fill" style={{verticalAlign:"-1px",marginRight:2}}/>:<HourglassIcon size={10} style={{verticalAlign:"-1px",marginRight:2}}/>}Pre-p</span></div></>}
       {o.stage==="design"&&(role==="preprensa"||role==="admin")&&<><button onClick={()=>onAction(o.id,"advance","proof_printing")} style={B(C.prf)}><PrinterIcon size={14} weight="bold"/>Prueba de Color{recProof(o)?" (Rec.)":""}</button>{/* v10.84.193 — «Directo a CTP» y «Sin CTP, Lista» preguntan cómo autorizó el cliente (aprobó la prueba, sin verla o reimpresión de P-…): la pregunta es de App
           (salir_de_diseno), encima del detalle. El botón suelto «Cliente autorizó sin prueba» de la 189 es una de las respuestas */}<button onClick={()=>onAction(o.id,"salir_de_diseno","ctp")} style={B(C.ctp)}><DiscIcon size={14} weight="bold"/>Directo a CTP</button><button onClick={()=>onAction(o.id,"salir_de_diseno","ready")} style={B(C.ok)}><FastForwardIcon size={14} weight="bold"/>Sin CTP, Lista</button></>}
-      {o.stage==="proof_printing"&&(role==="german"||role==="admin")&&<button onClick={()=>onAction(o.id,"advance","proof_client")} style={B("#f59e0b")}><ExportIcon size={14} weight="bold"/>Enviar Prueba al Cliente</button>}
+      {/* v10.84.203 — pregunta con quién va (o si va por correo o WhatsApp), y también Pre-prensa (Marcelo, 13-dic) */}
+      {o.stage==="proof_printing"&&(role==="german"||role==="admin"||role==="preprensa")&&<button onClick={()=>onAction(o.id,"enviar_prueba")} style={B("#f59e0b")}><ExportIcon size={14} weight="bold"/>Enviar Prueba al Cliente</button>}
       {o.stage==="proof_client"&&(role==="preprensa"||isSec(role)||role==="admin")&&<><button onClick={()=>onAction(o.id,"approve_proof")} style={B(C.ok)}><CheckCircleIcon size={14} weight="bold"/>Cliente Aprobó</button><button onClick={()=>onAction(o.id,"advance","design")} style={B(C.dn)}><XIcon size={14} weight="bold"/>Pide Cambios</button></>}
       {/* v10.84.94 — Germán (y admin) sin arrastrar: la que espera va «A CTP», la activa de CTP «A Procesadora», la activa de la Procesadora
           «Placas Listas»; las que esperan turno dentro de una máquina dicen cuál es su turno (antes: «Arrastra… en el Tablero») */}
@@ -16411,7 +16824,7 @@ function accionesDeLaFicha(o,role,userLogin){
   const st=SM[o.stage];
   const agentMatch=isVendedorOwnerByAgent(role,userLogin,o);
   const secOwns=role==="secretaria"||!isSec(role)||!o.created_by||o.created_by===userLogin||agentMatch;
-  const canAct=secOwns&&(st?.who===role||(st?.who==="secretaria"&&isSec(role))||st?.who==="both"&&(role==="produccion"||role==="preprensa")||role==="admin"||(o.stage==="proof_client"&&isSec(role)));
+  const canAct=secOwns&&(st?.who===role||(st?.who==="secretaria"&&isSec(role))||st?.who==="both"&&(role==="produccion"||role==="preprensa")||role==="admin"||(o.stage==="proof_client"&&isSec(role))||(o.stage==="proof_printing"&&role==="preprensa"));
   const canCancelBtn=!o.stage.includes("delivered")&&!o.stage.includes("cancelled")&&!o.invoice_folio&&(role==="admin"||(isSec(role)&&secOwns));
   const canDeleteBtn=role==="admin"&&!o.invoice_folio&&!o.stock_loaded;
   const _resp=orderResponsible(o);
@@ -16481,7 +16894,7 @@ function OCard({o,role,onAction,compact,busy,noDragHint,userLogin,inOCView,inEsp
   // v10.58.50: el gate de ownership es para VENDEDOR (no operar órdenes ajenas).
   // Lupita (secretaria) coordina TODAS las órdenes/maquilas sin importar quién las
   // creó — desde que Genaro captura las suyas, el gate viejo la dejaba sin botones.
-  const secOwns=role==="secretaria"||!isSec(role)||!o.created_by||o.created_by===userLogin||agentMatch;const vOwns=role!=="vendedor"||!o.created_by||o.created_by===userLogin||agentMatch;const canAct=secOwns&&(st?.who===role||(st?.who==="secretaria"&&isSec(role))||st?.who==="both"&&(role==="produccion"||role==="preprensa")||role==="admin"||(o.stage==="proof_client"&&isSec(role)));const stale=getStale(o);const hp=role==="produccion"||role==="preprensa"||role==="german";
+  const secOwns=role==="secretaria"||!isSec(role)||!o.created_by||o.created_by===userLogin||agentMatch;const vOwns=role!=="vendedor"||!o.created_by||o.created_by===userLogin||agentMatch;const canAct=secOwns&&(st?.who===role||(st?.who==="secretaria"&&isSec(role))||st?.who==="both"&&(role==="produccion"||role==="preprensa")||role==="admin"||(o.stage==="proof_client"&&isSec(role))||(o.stage==="proof_printing"&&role==="preprensa"));const stale=getStale(o);const hp=role==="produccion"||role==="preprensa"||role==="german";
   // v10.84.172 — la de Karla en Salidas («Asigna el folio fiscal… y marca entregada») salía encima de «Marcar como Entregada» de lo ya facturado
   //   (Hotsson, OC-0966): ahí sólo se entrega, y la guía lo dice con su factura
   const guide=role==="karla"&&(o.stage==="salidas"||o.stage==="maq_received")&&fiscalOk(o)?"Ya está facturada ("+dichoDeLaFacturacion(facturacionDeLaEntrega(o,null))+"): sólo márcala entregada":GUIDES[role]?.[o.stage];
@@ -16530,7 +16943,7 @@ function OCard({o,role,onAction,compact,busy,noDragHint,userLogin,inOCView,inEsp
   if(o.stock_role==="sale") bT2.push(<Badge key="stocks" tone="context" title="Venta desde stock — sale del inventario para entregar al cliente" icon={<ShoppingCartIcon size={11} weight="bold"/>}>desde Stock</Badge>);
   // T3 — metadata (recede; colapsa tras "+N")
   if(o.source==="web") bT3.push(<Badge key="web" tone="context" title={o.web_order_ref?"Ref: "+o.web_order_ref:"Pedido recibido desde sygma.mx"} icon={<GlobeIcon size={11} weight="bold"/>}>Web</Badge>);
-  if(o.proof_approved){const aut=autorizacionDelCliente(o),c=comoAutorizo(aut);bT3.push(<Badge key="proof" tone="context" title={c?"Cliente autorizó: "+c:undefined} icon={<CheckIcon size={10} weight="bold"/>}>{aut?.como==="con"?"Prueba":aut?.como==="prueba"?"Aprobó":aut?.como==="reimpresion"?"Reimpresión":"Autorizó"}</Badge>);}   // v10.84.189 — «Prueba» sólo si hubo prueba de color; v10.84.193 — «Aprobó» (la prueba) y «Reimpresión»
+  if(o.proof_approved){const aut=autorizacionDelCliente(o),c=comoAutorizo(aut);bT3.push(<Badge key="proof" tone="context" title={c?"Cliente autorizó: "+c:undefined} icon={<CheckIcon size={10} weight="bold"/>}>{aut?.como==="con"?"Prueba":aut?.como==="prueba"?"Aprobó":aut?.como==="reimpresion"?"Reimpresión":aut?.como==="firmo"?"Firmó":"Autorizó"}</Badge>);}if(o.stage==="proof_client"){const v=comoVaLaPrueba(o);if(v)bT3.push(<Badge key="lleva" tone="context" title={"La prueba al cliente: "+v.dice}>{v.laLleva?"La lleva "+v.laLleva:v.dice==="por correo"?"Por correo":"Por WhatsApp"}</Badge>);}   // v10.84.203 — con quién va la prueba   // v10.84.189 — «Prueba» sólo si hubo prueba de color; v10.84.193 — «Aprobó» (la prueba) y «Reimpresión»
   if(o.file_url) bT3.push(<Badge key="file" tone="context" title="Tiene archivo adjunto" icon={<PaperclipIcon size={11} weight="bold"/>}>archivo</Badge>);
   if(o.plate_status==="existing"&&!compact) bT3.push(<Badge key="plate" tone="context" title="Reutiliza placa existente — saltó CTP" icon={<ArrowsClockwiseIcon size={10} weight="bold"/>}>Placa</Badge>);
   if(o.plate_status==="new_ctp"&&!compact) bT3.push(<Badge key="ctp" tone="context" title="Requiere nueva placa CTP" icon={<PlusIcon size={10} weight="bold"/>}>CTP</Badge>);
@@ -20226,6 +20639,8 @@ const DATOS_DEL_MES=[
   {clave:"quejas",dice:v=>v?.quejas?.n==null?null:"Quejas recibidas: "+v.quejas.n},
   {clave:"no_conformidades",dice:v=>{const nc=v?.no_conformidades;return nc?"No conformidades del mes: "+(nc.del_mes??0)+" ("+(nc.abiertas??0)+" abiertas, "+(nc.cerradas??0)+" cerradas"+(nc.no_eran?", "+nc.no_eran+" no eran":"")+")":null}},
   {clave:"diseno",dice:v=>{const d=v?.diseno;return d?"Salidas de Diseño a CTP o Lista: "+(d.salidas??0)+", con la autorización del cliente registrada "+(d.con_autorizacion??0):null}},
+  // v10.84.203 — la evidencia de cada autorización (sin las reimpresiones; la última de cada orden en el mes): de las que la piden (desde el 14-dic), cuántas la tienen
+  {clave:"autorizaciones",dice:v=>{const a=v?.autorizaciones;if(!a||a.n==null)return null;const desde=a.desde?fD(a.desde):"";if(!a.piden)return "Autorizaciones del cliente: "+a.n+" (sin reimpresiones; la evidencia se pide desde el "+desde+")";return "Autorizaciones con su evidencia: "+(a.con_evidencia_piden??0)+" de "+a.piden+" que la piden (desde el "+desde+"; sin reimpresiones)"}},
 ];
 // un mes guardado sin sus metas (no debería pasar: se copian al guardarlo) se lee con los renglones de la 195
 const METAS_DE_ANTES=["entrega_a_tiempo","regresos_por_falla","devoluciones","quejas","merma"].map((clave,i)=>({clave,nombre:MEDIDORES[clave].nombre,meta:null,orden:i+1}));
@@ -22081,6 +22496,23 @@ export default function PrintFlow() {
   useEffect(()=>{const onKey=e=>{if((e.ctrlKey||e.metaKey)&&(e.key==="k"||e.key==="K")){e.preventDefault();setPaletteOpen(o=>!o);}};window.addEventListener("keydown",onKey);return ()=>window.removeEventListener("keydown",onKey);},[]);
   const [devolverModal,setDevolverModal]=useState(null);
   const [salirDiseno,setSalirDiseno]=useState(null);   // v10.84.193 — {id, destino}: la pregunta al salir de Diseño, montada sobre la orden viva (regla 14)
+  // v10.84.203 — la evidencia de cada autorización (Marcelo, 13-dic): `salirDiseno` también es «Cliente Aprobó» ({id, destino:"ctp", desde:"proof_client"}) y
+  //   `registrada` la deja abierta mientras sube la evidencia (la orden ya salió de su etapa); la pregunta de «Enviar Prueba al Cliente»; «Agregar evidencia»
+  //   ({id, tlId}); las autorizaciones a las que les falta la evidencia (las da la base: `evidencias_que_faltan`; sin lectura, nadie dice «falta» ni «no falta»)
+  //   y un contador que la sección del detalle mira para volver a leer
+  const [envioPrueba,setEnvioPrueba]=useState(null);
+  const [agregarEvidencia,setAgregarEvidencia]=useState(null);
+  const [faltanEv,setFaltanEv]=useState({estado:"leyendo",filas:[]});
+  const [evidenciaVersion,setEvidenciaVersion]=useState(0);
+  const pidiendoFaltan=useRef(0),faltanLuego=useRef(null);
+  const refrescarFaltan=useCallback(async()=>{const n=++pidiendoFaltan.current;
+    try{const {data,error}=await supabase.rpc("evidencias_que_faltan");if(n!==pidiendoFaltan.current)return;if(error)throw error;setFaltanEv({estado:"ok",filas:Array.isArray(data)?data:[]})}
+    catch(e){if(n===pidiendoFaltan.current)setFaltanEv(f=>({estado:"error",filas:f.filas}))}},[]);
+  const refrescarFaltanLuego=useCallback(()=>{if(faltanLuego.current)clearTimeout(faltanLuego.current);faltanLuego.current=setTimeout(()=>{faltanLuego.current=null;refrescarFaltan()},1500)},[refrescarFaltan]);
+  const faltanSet=useMemo(()=>faltanEv.estado==="ok"?new Set(faltanEv.filas.map(f=>f.order_id)):null,[faltanEv]);
+  // al entrar (con sesión: la base no se la contesta a nadie más) y al abrir «Evidencias»; luego, con el tiempo real y después de lo que uno registra
+  useEffect(()=>{if(user)refrescarFaltan();else setFaltanEv({estado:"leyendo",filas:[]})},[user,refrescarFaltan]);
+  useEffect(()=>{if(user&&view==="evidencias")refrescarFaltan()},[user,view,refrescarFaltan]);
   const [cancelModal,setCancelModal]=useState(null);
   const [moveModal,setMoveModal]=useState(null); // ↔️ v10.11.0 Sub-fase A — Modal mover orden entre OCs
   const [folioOCModal,setFolioOCModal]=useState(null); // 📄 v10.11.0 Sub-fase B — Modal asignar folio a OC: {oc, ocOrders, preAssigned}
@@ -22618,6 +23050,10 @@ export default function PrintFlow() {
       // o desde CobranzaFlow (cancelar el CFDI de una parte regresa su dinero al resto). Sin esto la otra
       // pestaña veia el resto viejo hasta recargar. La tabla se agrego a la publicacion supabase_realtime.
       .on("postgres_changes", { event: "*", schema: "public", table: "order_invoice_splits" }, doReload)
+      // v10.84.203 — la evidencia de las autorizaciones: lo que sube otro (o se marca «No es de esta orden») se ve en el detalle y en «Evidencias»; una
+      //   autorización nueva (un renglón de la bitácora) puede sumar a la lista de las que les falta. La tabla se agregó a la publicación supabase_realtime.
+      .on("postgres_changes", { event: "*", schema: "public", table: "evidencias_autorizacion" }, () => { setEvidenciaVersion(v => v + 1); refrescarFaltanLuego(); })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "order_timeline" }, payload => { if (String(payload?.new?.action || "").startsWith("✅")) refrescarFaltanLuego(); })
       .subscribe((status) => {
         const ok = status==="SUBSCRIBED";
         setConnected(ok);
@@ -23630,7 +24066,10 @@ export default function PrintFlow() {
     const textoAut=opts.autorizacion?textoDeLaAutorizacion(opts.autorizacion):"";
     if(opts.autorizacion&&!textoAut){setActionLoading(null);showToast("⚠️ Falta decir cómo autorizó el cliente: no se movió.","error");return {ok:false}}
     const autorizadaEn=textoAut?new Date().toISOString():null;
-    const prefijoAut=textoAut?textoAut+" · ":"";
+    // v10.84.203 — opts.envio: «Enviar Prueba al Cliente» ({como:"persona", quien} o {como:"correo"|"whatsapp"}): el renglón que llega a «Aprobación» lo dice
+    const textoEnvio=opts.envio?textoDelEnvio(opts.envio):"";
+    if(opts.envio&&!textoEnvio){setActionLoading(null);showToast("⚠️ Falta decir cómo le llega la prueba al cliente: no se movió.","error");return {ok:false}}
+    const prefijoAut=textoAut?textoAut+" · ":textoEnvio?textoEnvio+" · ":"";
     setOrders(p=>p.map(o=>{if(o.id!==id)return o;const u={...o,stage:ns,timeline:addTL(o,prefijoAut+(SM[o.stage]?.l||"")+" → "+(SM[ns]?.l||""),{to:ns})};if(autorizadaEn){u.proof_approved=autorizadaEn;u.comments=[...(o.comments||[]),{text:textoAut,by:"sistema",date:autorizadaEn}]}if(o.current_machine&&willClearMachine){u.machine_log=closeML(o);u.current_machine=null;u.machine_queue_position=null}if(ns==="packaging"){if(o.current_machine){u.machine_log=closeML(o)}const l=[...(u.machine_log||o.machine_log||[])];l.push({machine:"vm_manual",started:new Date().toISOString()});u.machine_log=l;u.current_machine="vm_manual";u.machine_queue_position=null}if(ns.includes("delivered")){u.deliveredAt=new Date().toISOString();u.delivered_at=u.deliveredAt}if(!ns.includes("delivered")&&o.stage.includes("delivered")){u.deliveredAt=null;u.delivered_at=null}if(ns==="draft"){u.validated_by_production=false;u.validated_by_preprensa=false}if(ns==="design"){u.proof_approved=null}return u}));
     try{
     // v10.26.0 — Si estaba en cola de máquina real, sacarla via RPC (puede promover siguiente)
@@ -23688,7 +24127,8 @@ export default function PrintFlow() {
     if(ns==="delivered"){const delMsg="✅ "+(o?.client||"")+" — "+(o?.product_type||"")+" entregada al cliente";await db.notify("produccion",id,"delivered",delMsg,null,user);const _sr=["secretaria","produccion","preprensa","german","admin"];if(user!=="secretaria")await db.addNotification("secretaria",id,"delivered",delMsg,null,user);if(o?.created_by&&!_sr.includes(o.created_by)&&o.created_by!==user)await db.addNotification(o.created_by,id,"delivered",delMsg,null,user)}
     if(ns==="maq_delivered")await db.notifySecs(id,"delivered","✅ Maquila "+(o?.client||"")+" — "+(o?.product_type||"")+" entregada al cliente",null,user,o?.created_by);
     if(ns==="proof_printing")await db.notify("german",id,"new_order","🖨️ Prueba de color lista para imprimir — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);
-    if(ns==="proof_client"){await db.addNotification("preprensa",id,"new_order","📤 Prueba enviada al cliente, esperando aprobación — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);await db.notifySecs(id,"new_order","📤 Prueba enviada al cliente, esperando aprobación — "+(o?.client||"")+" · "+(o?.product_type||""),null,user,o?.created_by)}
+    if(ns==="proof_client"){const envio=textoEnvio?" ("+textoEnvio.slice(TEXTO_ENVIO_PRUEBA.length)+")":"";await db.addNotification("preprensa",id,"new_order","📤 Prueba enviada al cliente"+envio+", esperando aprobación — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);await db.notifySecs(id,"new_order","📤 Prueba enviada al cliente"+envio+", esperando aprobación — "+(o?.client||"")+" · "+(o?.product_type||""),null,user,o?.created_by)}   // v10.84.203 — con quién va
+    if(ns==="ctp"&&o?.stage==="proof_client")await db.notify("german",id,"new_order","✅ Prueba aprobada, pasar a CTP — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);   // v10.84.203 — «Cliente Aprobó» por doAdv (era approveProof)
     if(ns==="ctp"&&o?.stage==="design")await db.notify("german",id,"new_order","💿 Orden directo a CTP — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);
     if(ns==="placas_listas")await db.notify("produccion",id,"new_order","📋 Placas listas para recoger — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);
     if(ns==="ready"&&o?.stage==="design")await db.notify("produccion",id,"new_order","⏩ Orden lista (sin CTP) — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);
@@ -23716,7 +24156,10 @@ export default function PrintFlow() {
     const o=orders.find(x=>x.id===id);
     if(o&&!canExecuteAction("advance",o,user,userLogin)){showToast(actionDeniedToast("advance",o,user,userLogin),"error");return}
     // v10.84.193 — de Diseño a CTP, o sin CTP a Lista, no se pasa sin decir cómo autorizó el cliente (Marcelo, 27-nov): cualquier puerta que llegue aquí abre la pregunta
-    if(o&&o.stage==="design"&&(ns==="ctp"||ns==="ready")){escudoDeClics();setSalirDiseno({id,destino:ns});return}
+    if(o&&o.stage==="design"&&(ns==="ctp"||ns==="ready")){escudoDeClics();setSalirDiseno({id,destino:ns,desde:"design"});return}
+    // v10.84.203 — y «Cliente Aprobó» pregunta cómo aprobó y la evidencia; «Enviar Prueba al Cliente», con quién va (cualquier puerta que llegue aquí)
+    if(o&&o.stage==="proof_client"&&ns==="ctp"){if(!canExecuteAction("approve_proof",o,user,userLogin)){showToast(actionDeniedToast("approve_proof",o,user,userLogin),"error");return}escudoDeClics();setSalirDiseno({id,destino:"ctp",desde:"proof_client"});return}
+    if(o&&o.stage==="proof_printing"&&ns==="proof_client"){if(!canExecuteAction("enviar_prueba",o,user,userLogin)){showToast(actionDeniedToast("enviar_prueba",o,user,userLogin),"error");return}escudoDeClics();setEnvioPrueba({id});return}
     // v10.49.1 punto 3 — Al recibir maquila ("📥 Recibimos el Trabajo": maq_in_progress → maq_received),
     // precio cliente Y costo proveedor son OBLIGATORIOS. Sin ellos no puede facturarse correctamente.
     if(ns==="maq_received"&&o?.order_type==="maquila"){
@@ -23921,33 +24364,38 @@ export default function PrintFlow() {
     }finally{setActionLoading(null)}
   },[orders,user,userLogin,showToast,reload]);
 
-  const approveProof=useCallback(async id=>{
-    const o=orders.find(x=>x.id===id);
-    // 🔒 v10.12.0.4 Phase 3 — Hardstop: admin/sec/vendedor/preprensa/produccion (vendedor solo propias)
-    if(o&&!canExecuteAction("approve_proof",o,user,userLogin)){showToast(actionDeniedToast("approve_proof",o,user,userLogin),"error");return}
-    setActionLoading(id);
-    const now=new Date().toISOString();
-    setOrders(p=>p.map(o=>o.id===id?{...o,stage:"ctp",proof_approved:now,timeline:addTL(o,"✅ Prueba aprobada",{to:"ctp"}),comments:[...(o.comments||[]),{text:"✅ Prueba aprobada",by:"sistema",date:now}]}:o));
-    try{
-    const {error:apErr}=await supabase.from("orders").update({stage:"ctp",proof_approved:now}).eq("id",id);
-    if(apErr)throw new Error(apErr.message);
-    await db.addTimeline(id,"✅ Prueba aprobada",user,C.ctp,"ctp");
-    await db.addComment(id,"✅ Prueba aprobada","sistema");
-    await db.notify("german",id,"new_order","✅ Prueba aprobada, pasar a CTP — "+(o?.client||"")+" · "+(o?.product_type||""),null,user);
-    showToast("✅ Prueba aprobada → CTP");
-    }catch(e){console.error("[approveProof] Error:",e);showToast("❌ No se pudo aprobar prueba: "+(e?.message||"error desconocido"),"error");reload()}finally{setActionLoading(null)}
-  },[user,orders,showToast,reload]);
-
+  // v10.84.203 — se fue `approveProof` («Cliente Aprobó» en un clic, sin decir quién del cliente ni por dónde, y sin la condición de la etapa): ahora «Cliente
+  //   Aprobó» pregunta como la salida de Diseño (ComoAutorizoVentana con modo "prueba") y pasa por doAdv, con su renglón «✅ Prueba aprobada · …» y el aviso a Germán.
   // v10.84.189 — por doAdv, como «Directo a CTP» y «Sin CTP, Lista» antes (la fila, la pausa, los avisos a Germán o a Gerardo y la condición de la etapa). La ventana se
   //   pudo quedar vieja: lo que vale es dónde está la orden ahora. v10.84.193 — con la respuesta de la pregunta (era «autorizarSinPrueba», del botón suelto)
-  const registrarAutorizacion=useCallback(async(id,destino,respuesta)=>{
+  // v10.84.203 — `desde`: "design" (la salida de Diseño) o "proof_client" («Cliente Aprobó», a CTP). Siempre contesta {ok}: la ventana se queda abierta para la evidencia
+  const registrarAutorizacion=useCallback(async(id,destino,respuesta,desde="design")=>{
     const o=orders.find(x=>x.id===id);
-    if(!o)return;
-    if(!canExecuteAction("salir_de_diseno",o,user,userLogin)){showToast(actionDeniedToast("salir_de_diseno",o,user,userLogin),"error");return}
-    if(o.stage!=="design"){showToast("⚠️ "+nombreDeOrden(o)+" ya no está en Diseño: no se registró nada.","error");return}
-    if(destino!=="ctp"&&destino!=="ready")return;
-    return doAdv(id,destino,{autorizacion:respuesta});
+    if(!o)return {ok:false};
+    const accion=desde==="proof_client"?"approve_proof":"salir_de_diseno";
+    if(!canExecuteAction(accion,o,user,userLogin)){showToast(actionDeniedToast(accion,o,user,userLogin),"error");return {ok:false}}
+    if(o.stage!==desde){showToast("⚠️ "+nombreDeOrden(o)+(desde==="design"?" ya no está en Diseño":" ya no está en «"+(SM[desde]?.lt||desde)+"»")+": no se registró nada.","error");return {ok:false}}
+    if(desde==="design"?destino!=="ctp"&&destino!=="ready":destino!=="ctp")return {ok:false};
+    return (await doAdv(id,destino,{autorizacion:respuesta}))||{ok:false};
   },[user,userLogin,orders,showToast,doAdv]);
+  // v10.84.203 — «Enviar Prueba al Cliente» con quién va (o si va por correo o WhatsApp): por doAdv, a «Aprobación», con su renglón «📤 Prueba al cliente: …»
+  const registrarEnvio=useCallback(async(id,envio)=>{
+    const o=orders.find(x=>x.id===id);
+    if(!o)return {ok:false};
+    if(!canExecuteAction("enviar_prueba",o,user,userLogin)){showToast(actionDeniedToast("enviar_prueba",o,user,userLogin),"error");return {ok:false}}
+    if(o.stage!=="proof_printing"){showToast("⚠️ "+nombreDeOrden(o)+" ya no está en «"+(SM.proof_printing?.lt||"Prueba")+"»: no se registró nada.","error");return {ok:false}}
+    return (await doAdv(id,"proof_client",{envio}))||{ok:false};
+  },[user,userLogin,orders,showToast,doAdv]);
+  // v10.84.203 — lo que se dice al terminar la evidencia (y la lista y el detalle se vuelven a leer)
+  const terminoLaEvidencia=useCallback((o,t)=>{
+    refrescarFaltan();setEvidenciaVersion(v=>v+1);
+    const num=nombreDeOrden(o),n=t?.subidas||0,faltaron=t?.faltaron||0;
+    const paso=t?.hacia?" · "+num+" pasó a «"+t.hacia+"»":" · "+num;   // lo que decía doAdv, más la evidencia
+    if(n&&!faltaron)showToast(t?.desdeElDetalle?"Quedó la evidencia de "+num+" ("+n+(n===1?" archivo)":" archivos)"):"Quedó la autorización del cliente y su evidencia ("+n+(n===1?" archivo)":" archivos)")+paso);
+    else if(n&&faltaron)showToast("Subieron "+n+" de "+(n+faltaron)+" archivos de "+num+": lo demás se agrega desde su detalle.","error");
+    else if(faltaron)showToast(num+" dice «Falta la evidencia»: no se subió; se agrega desde su detalle o desde «Evidencias».","error");
+    else if(t?.despues)showToast("Quedó la autorización del cliente"+paso+" · falta la evidencia: se agrega desde su detalle o desde «Evidencias».");
+  },[refrescarFaltan,showToast]);
 
   // v10.73.82 (scan w1sw90ei4) — `undo` entra como PARÁMETRO. Antes, assignNow (en Kanban) pintaba su propio toast
   //   con el botón "Deshacer" de forma SÍNCRONA, y 0.5-2s después el toast terminal de aquí abajo lo PISABA (showToast
@@ -24852,8 +25300,12 @@ export default function PrintFlow() {
       if(!o.invoice_folio){showToast("❌ Esta orden no tiene folio que liberar","error");return}
       setRefacturarModal(o);
     }
-    if(action==="approve_proof")approveProof(id);
-    if(action==="salir_de_diseno"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("salir_de_diseno",oa,user,userLogin)){showToast(actionDeniedToast("salir_de_diseno",oa,user,userLogin),"error");return}if(payload!=="ctp"&&payload!=="ready")return;escudoDeClics();setSalirDiseno({id,destino:payload})}   // v10.84.193 (era autorizar_sin_prueba, v10.84.189)
+    // v10.84.203 — «Cliente Aprobó» pregunta cómo aprobó el cliente y la evidencia (era approveProof, en un clic); «Enviar Prueba al Cliente», con quién va;
+    //   «Agregar evidencia» (el detalle y «Evidencias»: payload {tlId}, el renglón de la autorización que se vio)
+    if(action==="approve_proof"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("approve_proof",oa,user,userLogin)){showToast(actionDeniedToast("approve_proof",oa,user,userLogin),"error");return}if(oa.stage!=="proof_client")return;escudoDeClics();setSalirDiseno({id,destino:"ctp",desde:"proof_client"})}
+    if(action==="enviar_prueba"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("enviar_prueba",oa,user,userLogin)){showToast(actionDeniedToast("enviar_prueba",oa,user,userLogin),"error");return}if(oa.stage!=="proof_printing")return;escudoDeClics();setEnvioPrueba({id})}
+    if(action==="agregar_evidencia"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("agregar_evidencia",oa,user,userLogin)){showToast(actionDeniedToast("agregar_evidencia",oa,user,userLogin),"error");return}escudoDeClics();setAgregarEvidencia({id,tlId:payload&&payload.tlId!=null?payload.tlId:null})}
+    if(action==="salir_de_diseno"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("salir_de_diseno",oa,user,userLogin)){showToast(actionDeniedToast("salir_de_diseno",oa,user,userLogin),"error");return}if(payload!=="ctp"&&payload!=="ready")return;escudoDeClics();setSalirDiseno({id,destino:payload,desde:"design"})}   // v10.84.193 (era autorizar_sin_prueba, v10.84.189)
     if(action==="send_maquila"){
       // 🔒 v10.12.0.3 Phase 2 — Hardstop: admin/sec/vendedor (vendedor solo propias)
       const sm=orders.find(x=>x.id===id);
@@ -25187,7 +25639,7 @@ export default function PrintFlow() {
   //   prop fresco del Kanban, Gerardo lo aprieta, y el closure viejo le decía "está fuera de servicio"). `maintenance`
   //   se refresca SIN tocar `orders` (su realtime es el único del canal que no llama doReload), así que ninguna otra
   //   dep lo arrastraba. Costo ~cero: cambia rarísimo y el Kanban ya re-renderiza en cada cambio por el prop.
-  },[orders,advance,approveProof,addComment,duplicate,deleteOrder,doAdv,showToast,user,userName,userLogin,reload,webApprove,maintenance,jalarASalidas,purchaseOrders,assignMachine]);   // v10.84.73: purchaseOrders (el folio de la OC)
+  },[orders,advance,addComment,duplicate,deleteOrder,doAdv,showToast,user,userName,userLogin,reload,webApprove,maintenance,jalarASalidas,purchaseOrders,assignMachine]);   // v10.84.73: purchaseOrders (el folio de la OC)
 
   // Filtered orders for view — "mine" shows only orders created by current user, "all" shows everything
   // Only applies to vendedor/secretaría/admin; other roles always see all orders
@@ -25334,6 +25786,9 @@ export default function PrintFlow() {
   if(user==="admin")navs.push({id:"health",g:"ctrl",l:"Salud Operativa"}); // v10.28.0
   if(user==="admin"||user==="karla")navs.push({id:"audit",g:"ctrl",l:"Auditoría"});
   if(user==="admin")navs.push({id:"indicadores",g:"ctrl",l:"Indicadores del mes"});   // v10.84.195 — la revisión por la dirección (ISO 9001): sólo Dirección, como la base
+  // v10.84.203 — «Evidencias»: las autorizaciones a las que les falta su evidencia (para Pre-prensa; también Secretaría, el vendedor y Dirección), con cuántas
+  //   (sin una lectura buena, sin número)
+  if(user==="preprensa"||isSec(user)||user==="admin")navs.push({id:"evidencias",g:"reg",l:faltanEv.estado==="ok"&&faltanEv.filas.length?"Evidencias ("+faltanEv.filas.length+")":"Evidencias"});
   // v10.72.83 — Devoluciones (re-trabajo) y Cancelaciones: ventanas dedicadas con historial + búsqueda.
   // Roles alineados con los RPCs: create_return = admin/secretaria/karla/preprensa; cancelar = admin/secretaria/karla.
   if(user==="admin"||user==="secretaria"||user==="karla"||user==="preprensa")navs.push({id:"devoluciones",g:"reg",l:"Devoluciones"});
@@ -25599,6 +26054,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
         {view==="no_conformidades"&&VEN_NC.includes(user)&&<NoConformidadesVista role={user} orders={orders} showToast={showToast} onDetail={o=>handleAction(o.id,"detail")}/>}
         {/* v10.84.195 — «Indicadores del mes» (ISO 9001): lo guardado de cada mes y el mes en curso, contra las metas; la revisión de Dirección */}
         {view==="indicadores"&&user==="admin"&&<IndicadoresDelMesVista showToast={showToast}/>}
+        {view==="evidencias"&&(user==="preprensa"||isSec(user)||user==="admin")&&<EvidenciasVista faltan={faltanEv} orders={orders} role={user} userLogin={userLogin} onAbrirOrden={oid=>handleAction(oid,"detail")} onAgregar={(oid,tlId)=>handleAction(oid,"agregar_evidencia",{tlId})} onReintentar={refrescarFaltan}/>}   {/* v10.84.203 */}
         {view==="cancelaciones"&&(user==="admin"||user==="secretaria"||user==="karla")&&<div>{!archiveLoaded?<div style={{textAlign:"center",padding:"20px"}}><h2 style={{fontSize:18,fontWeight:800,letterSpacing:"-0.01em",margin:"0 0 14px",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}><XCircleIcon size={18} weight="bold"/>Cancelaciones</h2><button onClick={loadArchive} style={{...bt(C.ac),fontSize:13,padding:"12px 24px"}}><FolderOpenIcon size={14} weight="bold"/>Cargar archivo para gestionar cancelaciones</button><p style={{fontSize:11,color:C.t2,marginTop:8}}>Carga el historial completo para buscar la orden a cancelar y ver el historial</p></div>:<CancelacionesView orders={orders} role={user} onCancelOrders={doCancelOrders} onDetail={(id)=>setDetailModalId(id)}/>}</div>}
         {view==="oc"&&(isSec(user)||user==="admin"||user==="karla")&&<OrdenesCompraView onJalar={jalarASalidas} purchaseOrders={purchaseOrders} orders={orders} role={user} userLogin={userLogin} orderFilter={orderFilter} onAction={handleAction} onReload={reload} showToast={showToast} onCreateOC={createOC} onAddProduct={addProductToOC} onAddExisting={addExistingToOC} onAssignFolio={(oc,ocOrders)=>setFolioOCModal({oc,ocOrders,preAssigned:false})} onPreAssignFolio={(oc,ocOrders)=>setFolioOCModal({oc,ocOrders,preAssigned:true})} onMatrixPlan={(oc,ocOrders)=>setOcMatrixModal({oc,orders:ocOrders})} onCancelMatrixLine={(line,group,order,oc)=>setMatrixCancelModal({kind:"line",line,group,order,oc})} onCancelMatrixGroup={(group,oc)=>setMatrixCancelModal({kind:"group",group,oc})} pendingOCId={pendingOCNavId} onConsumedPendingOC={()=>setPendingOCNavId(null)} leido={!!lectura.ok}/>}
         {view==="storage"&&(user==="preprensa"||user==="german")&&<div><h2 style={{fontSize:18,fontWeight:800,letterSpacing:"-0.01em",margin:"0 0 14px",textAlign:"center",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}><FolderIcon size={18} weight="bold"/>Archivos de Producción</h2><StorageTab orders={viewOrders} onReload={reload}/></div>}
@@ -25631,9 +26087,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       }} onClose={()=>{setInventoryOpen(false);reload()}}/>}
       {coronaOpen&&<CoronaModal user={user} userLogin={userLogin} showToast={showToast} onClose={()=>setCoronaOpen(false)} pnDeOrden={id=>(orders.find(x=>x.id===id)||{}).production_number||null} onAbrirOrden={id=>{setCoronaOpen(false);handleAction(id,"detail")}}/>}
       {/* v10.84.193 — la pregunta al salir de Diseño (era «¿El cliente autorizó … sin prueba de color?», del botón suelto de la 189), sobre la orden viva */}
-      {salirDiseno&&(()=>{const oa=orders.find(x=>x.id===salirDiseno.id);if(!oa)return null;const num=oa.production_number||"la orden";const cerrar=()=>setSalirDiseno(null);
-        if(oa.stage!=="design")return <ConfirmModal key={oa.id+oa.stage} zIndex={1100} title={num+" ya no está en Diseño"} message={"Mientras decidías pasó a «"+(SM[oa.stage]?.lt||oa.stage)+"» desde otra sesión: no se registró nada."} cancelLabel="Entendido" onClose={cerrar}/>;
-        return <ComoAutorizoVentana key={oa.id} order={oa} orders={orders} destino={salirDiseno.destino} onConfirm={r=>{escudoDeClics();cerrar();return registrarAutorizacion(oa.id,salirDiseno.destino,r)}} onClose={cerrar}/>})()}
+      {/* v10.84.203 — también «Cliente Aprobó» (desde «Aprobación», a CTP) y la evidencia: la ventana se queda abierta mientras registra y sube (`registrada`: la orden
+          ya salió de su etapa y no es «otra sesión»); se cierra al terminar o si no se pudo registrar (App ya dijo por qué) */}
+      {salirDiseno&&(()=>{const oa=orders.find(x=>x.id===salirDiseno.id);if(!oa)return null;const num=oa.production_number||"la orden";const cerrar=()=>setSalirDiseno(null);const desde=salirDiseno.desde||"design";
+        if(oa.stage!==desde&&!salirDiseno.registrada)return <ConfirmModal key={oa.id+oa.stage} zIndex={1100} title={num+(desde==="design"?" ya no está en Diseño":" ya no está en «"+(SM[desde]?.lt||desde)+"»")} message={"Mientras decidías pasó a «"+(SM[oa.stage]?.lt||oa.stage)+"» desde otra sesión: no se registró nada."} cancelLabel="Entendido" onClose={cerrar}/>;
+        return <ComoAutorizoVentana key={oa.id} order={oa} orders={orders} destino={salirDiseno.destino} modo={desde==="proof_client"?"prueba":"diseno"} laLlevaAntes={desde==="proof_client"?(comoVaLaPrueba(oa)?.laLleva||null):null}
+          onConfirm={async r=>{escudoDeClics();setSalirDiseno(x=>x&&x.id===oa.id?{...x,registrada:true}:x);const res=await registrarAutorizacion(oa.id,salirDiseno.destino,r,desde);if(!res?.ok)cerrar();return res}}
+          onTerminado={t=>{cerrar();terminoLaEvidencia(oa,{...t,hacia:SM[salirDiseno.destino]?.lt})}} onClose={cerrar}/>})()}
+      {/* v10.84.203 — «Enviar Prueba al Cliente» pregunta con quién va, sobre la orden viva */}
+      {envioPrueba&&(()=>{const oa=orders.find(x=>x.id===envioPrueba.id);if(!oa)return null;const num=oa.production_number||"la orden";const cerrar=()=>setEnvioPrueba(null);
+        if(oa.stage!=="proof_printing"&&!envioPrueba.registrada)return <ConfirmModal key={oa.id+oa.stage} zIndex={1100} title={num+" ya no está en «"+(SM.proof_printing?.lt||"Prueba")+"»"} message={"Mientras decidías pasó a «"+(SM[oa.stage]?.lt||oa.stage)+"» desde otra sesión: no se registró nada."} cancelLabel="Entendido" onClose={cerrar}/>;
+        return <EnviarPruebaVentana key={oa.id} order={oa} onConfirm={async r=>{escudoDeClics();setEnvioPrueba(x=>x&&x.id===oa.id?{...x,registrada:true}:x);const res=await registrarEnvio(oa.id,r);cerrar();return res}} onClose={cerrar}/>})()}
+      {/* v10.84.203 — «Agregar evidencia» (el detalle o «Evidencias») */}
+      {agregarEvidencia&&(()=>{const oa=orders.find(x=>x.id===agregarEvidencia.id);if(!oa)return null;const cerrar=()=>setAgregarEvidencia(null);
+        return <AgregarEvidenciaVentana key={oa.id} order={oa} tlId={agregarEvidencia.tlId} onTerminado={t=>{cerrar();terminoLaEvidencia(oa,{...t,desdeElDetalle:true})}} onClose={cerrar}/>})()}
       {devolverModal&&<DevolverModal onConfirm={async(reason)=>{try{const o=orders.find(x=>x.id===devolverModal);await doAdv(devolverModal,"design");await db.addComment(devolverModal,"↩️ Devuelto a Diseño: "+reason,user);await db.notify("preprensa",devolverModal,"order_edit","↩️ Orden devuelta a Diseño — "+(o?.client||"")+" · "+(o?.product_type||"")+": "+reason,null,user);if(user==="admin")await db.addNotification("produccion",devolverModal,"order_edit","↩️ Orden devuelta a Diseño — "+(o?.client||"")+" · "+(o?.product_type||"")+": "+reason,null,user);setDevolverModal(null)}catch(e){console.error("[DevolverModal] Error:",e);showToast("❌ No se pudo devolver: "+(e?.message||"error desconocido"),"error");reload()}}} onClose={()=>setDevolverModal(null)}/>}
       {/* v10.38.0 — Modal regresar orden a CTP (legacy, conservado por compat — sin botón en UI) */}
       {returnToCtpModal&&<ReturnToCtpModal order={returnToCtpModal} onConfirm={async(reason)=>{await returnToCtp(returnToCtpModal.id,reason);setReturnToCtpModal(null)}} onClose={()=>setReturnToCtpModal(null)}/>}
@@ -26329,7 +26796,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       {printModal&&<PrintOrder order={printModal} role={user} userLogin={userLogin} onClose={()=>setPrintModal(null)} onPrintError={(msg)=>showToast(msg,"warning")}/>}
       {clientHistory&&<ClientHistory clientName={clientHistory} orders={viewOrders} role={user} userLogin={userLogin} onClose={()=>setClientHistory(null)}/>}
       {flowDiagram&&<FlowDiagram currentStage={flowDiagram.stage} orderType={flowDiagram.type} onClose={()=>setFlowDiagram(null)}/>}
-      {detailModalId&&orders.find(x=>x.id===detailModalId)&&<DetailModal order={orders.find(x=>x.id===detailModalId)} role={user} userLogin={userLogin} onClose={()=>setDetailModalId(null)} onPrint={o=>setPrintModal(o)} onAction={handleAction}
+      {detailModalId&&orders.find(x=>x.id===detailModalId)&&<DetailModal order={orders.find(x=>x.id===detailModalId)} role={user} userLogin={userLogin} onClose={()=>setDetailModalId(null)} onPrint={o=>setPrintModal(o)} onAction={handleAction} evidencia={{faltan:faltanSet,version:evidenciaVersion,refrescar:refrescarFaltan}}
         relacion={ETAPAS_SIN_RELACION.includes(orders.find(x=>x.id===detailModalId)?.stage)?(relacionDe[detailModalId]||"leyendo"):undefined} onReintentarRelacion={()=>leerRelacionDe(detailModalId)}
         oc={(purchaseOrders||[]).find(p=>p.id===orders.find(x=>x.id===detailModalId)?.purchase_order_id)||null}/>}
       {/* ☀️ v10.58.51 — Despertador (encima de todo; solo se cierra con SI ENTIENDO) */}

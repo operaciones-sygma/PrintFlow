@@ -1063,14 +1063,15 @@ await caso("det-160-cargar-a-stock-pregunta", "caso=empaque&rol=produccion", asy
   ok("det-160-cargar-a-stock-pregunta", /¿Cargar P-0585 a stock\?/.test(t) && /inventario/.test(t) && !/accion:load_stock/.test(l1) && /accion:load_stock/.test(l2),
     `«Cargar a Stock»: ${/¿Cargar/.test(t) ? "pregunta" : /accion:load_stock/.test(l1) ? "CARGÓ SIN PREGUNTAR" : "no hace nada"}; al confirmar, ${/accion:load_stock/.test(l2) ? "carga" : "no carga"}`);
 });
-await caso("det-161-cliente-aprobo-pregunta", "caso=alertas&rol=admin", async p => {
+// v10.84.203 — «Cliente Aprobó» ya no pregunta con «¿El cliente aprobó la prueba de …?» del detalle: abre la ventana de App, «¿Cómo aprobó el cliente la prueba de
+//   color …?» (quién del cliente, por dónde o quién la llevó, y la evidencia; la prueba con la app real es ses-611 de sesion-7), encima del detalle, como «Directo a CTP»
+//   (det-255). Antes de la 203 esta prueba pedía la pregunta del detalle: era la regla de entonces.
+await caso("det-161-cliente-aprobo-pregunta-en-app-y-el-detalle-se-queda", "caso=alertas&rol=admin", async p => {
   await p.evaluate(() => window.__cambiar({ stage: "proof_client", current_machine: null })); await espera(p, 400);
-  await dlg(p).getByRole("button", { name: /Cliente Aprobó/ }).click(); await espera(p, 700);
-  const t = await p.evaluate(() => document.body.innerText), l1 = await log(p);
-  let l2 = "";
-  if (/aprobó la prueba de P-0591/.test(t)) { await p.getByRole("button", { name: /Sí, la aprobó/ }).click(); await espera(p, 400); l2 = await log(p); }
-  ok("det-161-cliente-aprobo-pregunta", /aprobó la prueba de P-0591\?/.test(t) && /Germán/.test(t) && !/accion:approve_proof/.test(l1) && /accion:approve_proof/.test(l2),
-    `«Cliente Aprobó»: ${/aprobó la prueba/.test(t) ? "pregunta" : /accion:approve_proof/.test(l1) ? "APROBÓ SIN PREGUNTAR" : "no hace nada"}; al confirmar, ${/accion:approve_proof/.test(l2) ? "aprueba" : "no aprueba"}`);
+  await dlg(p).getByRole("button", { name: /Cliente Aprobó/ }).click(); await espera(p, 800);
+  const l = await log(p), abierto = await p.locator('[role="dialog"]').count(), t = await textoDlg(p);
+  ok("det-161-cliente-aprobo-pregunta-en-app-y-el-detalle-se-queda", /accion:approve_proof/.test(l) && !/accion:advance/.test(l) && abierto >= 1 && !/aprobó la prueba de P-0591\?/.test(t),
+    `${(l.match(/accion:\S+( \S+)?/g) || []).join() || "ninguna acción"} · diálogos ${abierto} · ${/aprobó la prueba de P-0591/.test(t) ? "PREGUNTA EL DETALLE (dos veces)" : "el detalle no pregunta"}`);
 });
 // vuelta 3 de v10.84.55, por donde no se diseñó
 await caso("det-162-doble-clic-en-si-pasar", "caso=alertas&rol=produccion", async p => {

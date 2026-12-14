@@ -28,6 +28,7 @@ const hasta = (re, fin, desc) => { const s = find(l => re.test(l), desc); let e 
 const partes = [
   `import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from "react";`,
   `import { createRoot } from "react-dom/client";`,
+  `import { createPortal } from "react-dom";`,   // v10.84.203 — «No es de esta orden» va en un portal
   line(/^import \{ Broadcast as BroadcastIcon/, "íconos"),
   ...importacionesDeLib(L.join("\n")),   // v10.84.91 — lo que App importa de ./lib/ (las categorías)
   `import * as CATS from "../src/lib/categorias.js";`,
@@ -59,7 +60,7 @@ const partes = [
   //   antes no (la corrida doble). Sin esto el banco se quedaba en blanco y cada caso esperaba su tope (el candado de la 140 frenó por eso: «detalle» pasó de 12 min)
   //   v10.84.149 — y `vencidaAhora` pregunta `listaATiempo` (con `listaEn` y `finDeLaEntrega`): si el App.jsx las trae
   // v10.84.189; v10.84.193 — y lo que el detalle usa para decir cómo autorizó el cliente (las tres respuestas de la pregunta al salir de Diseño)
-  ...["TEXTO_SIN_PRUEBA", "TEXTO_APROBO_PRUEBA", "TEXTO_SIN_VER_PRUEBA", "TEXTO_REIMPRESION", "RE_QUIEN_Y_POR_DONDE", "RE_REIMPRESION", "autorizacionDelCliente", "comoAutorizo"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
+  ...["TEXTO_SIN_PRUEBA", "TEXTO_APROBO_PRUEBA", "TEXTO_SIN_VER_PRUEBA", "TEXTO_REIMPRESION", "TEXTO_PRUEBA_APROBADA", "TEXTO_FIRMO_PRUEBA", "RE_QUIEN_Y_POR_DONDE", "RE_REIMPRESION", "RE_FIRMO", "RE_PRUEBA_APROBADA", "TEXTO_ENVIO_PRUEBA", "RE_ENVIO", "comoVaLaPrueba", "autorizacionDelCliente", "comoAutorizo"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
   ...opcional(L.some(l => l.startsWith("const vencidaAhora=")), () => [line(/^const ETAPAS_LISTA=/, "ETAPAS_LISTA"), line(/^const esperaAlCliente=/, "esperaAlCliente"),
     //   v10.84.199 — y `listaEn` y `listaATiempo` cuentan con `ETAPAS_A_TIEMPO` (Empaque, Salidas y Recibida): si el App.jsx la trae. Sin ella el banco truena
     //   y «detalle» pasó de 12 minutos en el candado de la 199 (18:29-18:46), como en la 140
@@ -109,7 +110,7 @@ const bitacora = [];   // lo que el detalle le pide a la base y a la app (lo pin
 const anotar = t => { bitacora.push(t); window.dispatchEvent(new Event("bitacora")); };
 // la base simulada: Storage y la tabla de órdenes contestan {error} como supabase-js (que NO lanza)
 const supabase = {
-  storage: { from: b => ({ remove: async rutas => { anotar("storage:remove " + b + " " + rutas.join(",")); return FALLA === "storage" ? { data: null, error: { message: "Storage no contestó" } } : { data: rutas, error: null }; } }) },
+  storage: { from: b => ({ createSignedUrls: async rutas => { anotar("storage:firmar " + b + " " + rutas.length); return { data: rutas.map(path => ({ path, signedUrl: IMG, error: null })), error: null }; }, remove: async rutas => { anotar("storage:remove " + b + " " + rutas.join(",")); return FALLA === "storage" ? { data: null, error: { message: "Storage no contestó" } } : { data: rutas, error: null }; } }) },
   // los nombres internos del cliente (ClientAliasManager real): falla=alias rechaza agregar uno
   rpc: async (n, a) => {
     // los pantones: el catálogo conoce dos; upsert_pantone escribe en el catálogo de TODOS (falla=pantone lo rechaza)
@@ -117,7 +118,8 @@ const supabase = {
     if (n === "upsert_pantone") { anotar("rpc:upsert_pantone " + a.p_code + " " + a.p_hex); return FALLA === "pantone" ? { data: null, error: { message: "permiso denegado" } } : { data: null, error: null }; }
     anotar("rpc:" + n); if (n === "get_client_aliases") return { data: [], error: null };
     if (FALLA === "alias") return { data: null, error: { message: "permiso denegado" } }; return { data: [a.p_alias], error: null }; },
-  from: t => ({ update: campos => ({ eq: async (c, v) => { anotar("tabla:update " + t + " " + JSON.stringify(campos)); return FALLA === "tabla" ? { error: { message: "permiso denegado" } } : { error: null }; } }) }),
+  // v10.84.203 — la evidencia de la orden (EvidenciaDeLaOrden): por omisión ninguna; Q evidencia=falla, la lectura truena
+  from: t => ({ select: () => { const q = { eq: () => q, order: () => q, then: (ok, mal) => Promise.resolve(Q.get("evidencia") === "falla" ? { data: null, error: { message: "503" } } : { data: [], error: null }).then(ok, mal) }; return q; }, update: campos => ({ eq: async (c, v) => { anotar("tabla:update " + t + " " + JSON.stringify(campos)); return FALLA === "tabla" ? { error: { message: "permiso denegado" } } : { error: null }; } }) }),
 };
 // el historial de cambios: getOrderChangeLog LANZA si la base falla (falla=historial siempre; historial1, sólo la primera vez)
 let vecesHistorial = 0;
@@ -141,6 +143,10 @@ function SignedImg({ src, alt, style, onClick, title, fallback }) { return <img 
   // v10.84.67 — «Ya está lista: pasar a Salidas» en «Más» (Karla) usa lo de «En la planta»
   ...["ETAPAS_JALABLES", "ETAPAS_JALABLES_MAQUILA", "recibeDeMaquila", "faltaParaRecibir", "destinoAlJalar", "sePuedeJalar", "LUGAR_DE_ETAPA"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
   ...opcional(L.some(l => l.startsWith("function dondeVa(")), () => fnBlock("dondeVa")),
+  // v10.84.203 — la evidencia de la autorización en el detalle (opcionales: el App.jsx de antes no los tiene)
+  ...["EV_DEPOSITO", "pesoEnPalabras", "errorEnPalabras", "porQueNoSeSubio"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
+  ...opcional(L.some(l => l.startsWith("function EvidenciaDeLaOrden(")), () => "let AUTH_UID = null;"),
+  ...["userDisplayName", "MarcarNoEsDeEstaOrden", "EvidenciaDeLaOrden"].flatMap(n => opcional(L.some(l => l.startsWith("function " + n + "(")) && L.some(l => l.startsWith("function EvidenciaDeLaOrden(")), () => fnBlock(n))),
   fnBlock("DetailModal"),
   ...["MasDelDetalle", "MenuMasDelDetalle"].flatMap(n => opcional(L.some(l => l.startsWith("function " + n + "(")), () => fnBlock(n))),
   `const BASE = { id: "OP-MUH77BVYVQW", client: "SILVIA MARGARITA MARTINEZ HERNANDEZ", client_id: "c1", client_agent: "ALEJANDRA DELGADO",
