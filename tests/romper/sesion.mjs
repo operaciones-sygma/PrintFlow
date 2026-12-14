@@ -4559,6 +4559,23 @@ await caso("ses-359-a-390-el-aviso-cabe-con-un-correo-largo", async ({ p, s }) =
   ok("ses-359-a-390-el-aviso-cabe-con-un-correo-largo", e === "login" && COMO_SE_ENTRA("bartholomew.fitzgerald-montenegro@sygma.mx").test(t) && aviso && await cabeEnPantalla(p), `${e}; dentro ${aviso}; «${t}»`);
 }, { viewport: { width: 390, height: 844 } });
 
+// ── v10.84.208 — la letra de lo que sale a <body> (las ventanas en un portal): la de la app, Geist. Van aquí, antes de la parte 6, porque ses-532 las usa
+//   («Pon tu contraseña nueva») y las ses-752 a 758 también («No es de esta orden»). Ningún banco lo podía ver: su página pone Geist en <body>.
+const LETRA_APP = /^\s*["']?Geist( Mono)?["']?\s*(,|$)/;
+const letraDe = loc => loc.evaluate(el => getComputedStyle(el).fontFamily, null, { timeout: 3000 }).catch(() => "(no está)");
+// lo que se ve fuera de la raíz de la app (lo que sale a <body>) en otra letra: «etiqueta «texto» (su letra)»
+const fueraDeLaLetra = p => p.evaluate(() => {
+  const raiz = document.getElementById("root"), malos = [];
+  for (const el of document.body.querySelectorAll("*")) {
+    if ((raiz && raiz.contains(el)) || ["SCRIPT", "STYLE", "LINK", "NOSCRIPT"].includes(el.tagName)) continue;
+    const propio = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim();
+    if (!propio || !el.getClientRects().length) continue;
+    const f = getComputedStyle(el).fontFamily;
+    if (!/^\s*["']?Geist( Mono)?["']?\s*(,|$)/.test(f)) malos.push(el.tagName.toLowerCase() + " «" + propio.slice(0, 28) + "» (" + f + ")");
+  }
+  return malos;
+}).catch(e => ["(no se pudo medir: " + String(e.message).split("\n")[0] + ")"]);
+
 // ── v10.84.197 — «Pon tu contraseña nueva» (SESION_PARTE=6, desde ses-500): los casos de las cinco apps (contrasena-casos.mjs), con la app real de
 //   aquí y la Supabase de mentira de esta tanda. Karla entra con su contraseña; el caso recarga y la marca llega por Auth (lo contesta el caso, que
 //   también hace de Auth al cambiarla y de la función de la base al quitar la marca). Nada sale a producción.
@@ -4619,6 +4636,13 @@ if (!PARTE || PARTE === "6") {
     const seFue = await dialogoPF(p).waitFor({ state: "hidden", timeout: 10000 }).then(() => true, () => false);
     const aviso = await p.getByText("Listo: ya quedó tu contraseña nueva.").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
     ok("ses-531", seFue && aviso && (await estado(p)) === "app", "al terminar, PrintFlow lo dice con su aviso («Listo: ya quedó tu contraseña nueva.») y la app se usa · se fue " + seFue + " · aviso " + aviso);
+  });
+  // v10.84.208 — la otra ventana que sale a <body>: también en la letra de la app (la vuelta 1 de la letra; ésta ya la ponía en su contenedor y pasaba)
+  await conLaMarca("ses-532", async p => {
+    const d = dialogoPF(p);
+    const vistas = [["el título", await letraDe(d.locator("#pon-la-tuya-titulo"))], ["la explicación", await letraDe(d.locator("#pon-la-tuya-que"))], ["«Guardar y entrar»", await letraDe(d.getByRole("button", { name: "Guardar y entrar" }))]];
+    const malos = await fueraDeLaLetra(p);
+    ok("ses-532", vistas.every(([, f]) => LETRA_APP.test(f)) && malos.length === 0, "«Pon tu contraseña nueva» (la otra ventana que sale a <body>) en la letra de la app: " + vistas.map(([k, f]) => k + " en " + f).join(", ") + " · lo de <body> en otra letra: " + (malos.length ? malos.slice(0, 3).join(" · ") : "nada"));
   });
 }
 
@@ -5910,6 +5934,255 @@ await caso("ses-751-el-porque-de-la-base-con-signo-abreviatura-o-sin-punto-cierr
   }
   ok("ses-751-el-porque-de-la-base-con-signo-abreviatura-o-sin-punto-cierra-bien", /¿Ya la cobraste\?$/.test(vistos[0]) && /HOTSSON, S\.A\.$/.test(vistos[1]) && /ya está cancelada\.$/.test(vistos[2]) && !vistos.some(dosPuntos),
     vistos.map(x => "«" + x + "»").join(" · "));
+});
+
+// ════════════ v10.84.208 — «No es de esta orden» en la letra de la app, y lo escrito no se pierde con un Esc o un clic afuera ════════════
+// Central, 14-dic 10:39, con el sí de Marcelo («sí, pásaselo a PrintFlow»): haciendo la guía de Noemí, la ventana salía en Times. Es un portal a <body>, y
+//   la letra de la app vivía en el contenedor de la app, no en <body>: lo que sale a <body> no la heredaba.
+// Vuelta 1, escrita ANTES del arreglo y corrida contra la v10.84.207: la letra (752, 753, y 757 a 1920), lo escrito con Esc (754) y con el fondo (755); y lo
+//   que ya hacía bien se queda (756: sin nada escrito cierra sin preguntar; 758: el doble clic la marca una vez).
+const POR_QUE_NO_ES = "Es la foto de la orden P-1590";
+const abrirNoEs = async (p, s, pn, nombre = "foto-equivocada.jpg") => {
+  const tl = 7000 + Number(pn.slice(2)) % 1000;
+  s.filas = { ...autorizada(pn, tl, LINEA_SIN + " · Lic. Ramírez por correo" + A_CTP), evidencias_autorizacion: [EVID(pn, "ev-" + pn, tl, { nombre })] }; conLaBaseDeEvidencias(s);
+  const dlg = await abrirOrden(p, s, pn);
+  await dlg.getByText(nombre).first().waitFor({ timeout: 8000 }).catch(() => {});
+  const b = dlg.getByRole("button", { name: /No es de esta orden/ });
+  if (!(await b.count())) return { dlg, v: null };
+  await b.first().click();
+  const v = p.getByRole("dialog", { name: /No es de esta orden/ }); await v.waitFor({ timeout: 6000 });
+  return { dlg, v };
+};
+const sinLaVentana = (n, v) => { if (v) return false; ok(n, false, "no está «No es de esta orden»"); return true; };
+const textoDeLaAlerta = async v => ((await v.getByRole("alert").first().innerText({ timeout: 1500 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+await caso("ses-752-no-es-de-esta-orden-sale-en-la-letra-de-la-app", async ({ p, s }) => {
+  const n = "ses-752-no-es-de-esta-orden-sale-en-la-letra-de-la-app";
+  const { dlg, v } = await abrirNoEs(p, s, "P-1752"); if (sinLaVentana(n, v)) return;
+  const partes = [["el título", v.locator("#no-es-titulo")], ["la explicación", v.locator("p").first()], ["la pregunta", v.locator('label[for="no-es-porque"]')], ["la casilla", v.locator("#no-es-porque")], ["«Cancelar»", v.getByRole("button", { name: "Cancelar" })]];
+  const vistas = []; for (const [k, loc] of partes) vistas.push([k, await letraDe(loc)]);
+  const atras = await letraDe(dlg.getByText("foto-equivocada.jpg").first());   // el detalle de atrás: la letra de la app
+  const malas = vistas.filter(([, f]) => !LETRA_APP.test(f));
+  ok(n, malas.length === 0 && LETRA_APP.test(atras), (malas.length ? "en otra letra: " + malas.map(([k, f]) => k + " (" + f + ")").join(", ") : "las cinco en " + vistas[0][1]) + " · el detalle de atrás, en " + atras);
+});
+await caso("ses-753-si-ya-la-habian-marcado-lo-dice-en-la-letra-de-la-app-y-nada-sale-en-otra", async ({ p, s }) => {
+  const n = "ses-753-si-ya-la-habian-marcado-lo-dice-en-la-letra-de-la-app-y-nada-sale-en-otra";
+  const { v } = await abrirNoEs(p, s, "P-1753"); if (sinLaVentana(n, v)) return;
+  // alguien más la marcó mientras estaba abierta: la base dice que ya estaba
+  s.rpcFalla = "evidencia_no_es_de_esta_orden"; s.rpcFallaMensaje = "Ya estaba marcada «No es de esta orden».";
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);
+  await v.getByRole("button", { name: /^Marcar/ }).click();
+  await v.getByRole("alert").first().waitFor({ timeout: 8000 }).catch(() => {});
+  const t = await textoDeLaAlerta(v), f = await letraDe(v.getByRole("alert").first()), malos = await fueraDeLaLetra(p);
+  ok(n, t === "No se marcó: Ya estaba marcada «No es de esta orden»." && LETRA_APP.test(f) && malos.length === 0,
+    `dice «${t}» en ${f} · lo que sale a <body> en otra letra: ${malos.length ? malos.slice(0, 4).join(" · ") : "nada"}`);
+});
+await caso("ses-754-con-el-porque-escrito-esc-pregunta-y-no-lo-pierde", async ({ p, s }) => {
+  const n = "ses-754-con-el-porque-escrito-esc-pregunta-y-no-lo-pierde";
+  const { v } = await abrirNoEs(p, s, "P-1754"); if (sinLaVentana(n, v)) return;
+  const casilla = v.getByLabel(/Por qué/);
+  await casilla.fill(POR_QUE_NO_ES);
+  // en la casilla Esc no hace nada (la convención de la app: en un campo de texto Esc no cierra)
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  const enLaCasilla = { abierta: await v.isVisible().catch(() => false), preguntas: await v.getByRole("alert").count().catch(() => 0) };
+  // con el foco ya fuera de la casilla (un Tab: «Cancelar»), Esc pregunta y lo escrito se queda
+  await p.keyboard.press("Tab"); const desde = await p.evaluate(() => (document.activeElement?.textContent || document.activeElement?.tagName || "").trim().slice(0, 24));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  const abierta = await v.isVisible().catch(() => false);
+  const pregunta = abierta ? await textoDeLaAlerta(v) : "", escrito = abierta ? await casilla.inputValue({ timeout: 1500 }).catch(() => "") : "";
+  let regresa = "no se probó";
+  if (abierta && pregunta) {
+    await v.getByRole("button", { name: "Seguir aquí" }).click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(300);
+    regresa = (await v.getByRole("alert").count()) === 0 && (await casilla.inputValue({ timeout: 1500 }).catch(() => "")) === POR_QUE_NO_ES ? "sí" : "NO";
+  }
+  ok(n, enLaCasilla.abierta && enLaCasilla.preguntas === 0 && abierta && /¿Salir sin marcarla\?/.test(pregunta) && escrito === POR_QUE_NO_ES && regresa === "sí",
+    `Esc en la casilla: ${enLaCasilla.abierta ? "nada" : "LA CERRÓ"}${enLaCasilla.preguntas ? " (Y PREGUNTÓ)" : ""} · Esc desde «${desde}»: ${abierta ? "sigue abierta" : "SE CERRÓ Y SE PERDIÓ LO ESCRITO"} · pregunta «${pregunta.slice(0, 80)}» · lo escrito «${escrito}» · «Seguir aquí» regresa a lo escrito: ${regresa}`);
+});
+await caso("ses-755-con-el-porque-escrito-soltar-afuera-no-la-cierra-y-el-clic-afuera-pregunta", async ({ p, s }) => {
+  const n = "ses-755-con-el-porque-escrito-soltar-afuera-no-la-cierra-y-el-clic-afuera-pregunta";
+  const { v } = await abrirNoEs(p, s, "P-1755"); if (sinLaVentana(n, v)) return;
+  const casilla = v.getByLabel(/Por qué/);
+  await casilla.fill(POR_QUE_NO_ES);
+  const cb = await casilla.boundingBox(), vb = await v.boundingBox(), afuera = { x: Math.max(8, vb.x - 40), y: vb.y + vb.height / 2 };
+  // escoger lo escrito arrastrando y soltar ya afuera, sobre el fondo: eso no es un clic afuera
+  await p.mouse.move(cb.x + cb.width - 12, cb.y + 14); await p.mouse.down();
+  await p.mouse.move(cb.x + 8, cb.y + 14, { steps: 5 }); await p.mouse.move(afuera.x, afuera.y, { steps: 5 }); await p.mouse.up();
+  await p.waitForTimeout(400);
+  const trasSoltar = { abierta: await v.isVisible().catch(() => false), preguntas: await v.getByRole("alert").count().catch(() => 0), escrito: await casilla.inputValue({ timeout: 1500 }).catch(() => "") };
+  // un clic de verdad en el fondo, con algo escrito: pregunta y no la cierra
+  if (trasSoltar.abierta) { await p.mouse.click(afuera.x, afuera.y); await p.waitForTimeout(400); }
+  const trasClic = { abierta: await v.isVisible().catch(() => false), pregunta: await textoDeLaAlerta(v), escrito: await casilla.inputValue({ timeout: 1500 }).catch(() => "") };
+  ok(n, trasSoltar.abierta && trasSoltar.preguntas === 0 && trasSoltar.escrito === POR_QUE_NO_ES && trasClic.abierta && /¿Salir sin marcarla\?/.test(trasClic.pregunta) && trasClic.escrito === POR_QUE_NO_ES,
+    `al soltar afuera: ${trasSoltar.abierta ? "abierta" : "SE CERRÓ"}, ${trasSoltar.preguntas} preguntas, «${trasSoltar.escrito}» · con un clic afuera: ${trasClic.abierta ? "abierta" : "SE CERRÓ"}, «${trasClic.pregunta.slice(0, 80)}», «${trasClic.escrito}»`);
+});
+await caso("ses-756-sin-nada-escrito-esc-y-el-clic-afuera-la-cierran-sin-preguntar", async ({ p, s }) => {
+  const n = "ses-756-sin-nada-escrito-esc-y-el-clic-afuera-la-cierran-sin-preguntar";
+  const { dlg, v } = await abrirNoEs(p, s, "P-1756"); if (sinLaVentana(n, v)) return;
+  await p.keyboard.press("Tab"); await p.keyboard.press("Escape");   // (desde «Cancelar»: en la casilla Esc no cierra, la convención de la app)
+  const conEsc = await v.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false);
+  if (!conEsc) { ok(n, false, "sin nada escrito, Esc desde «Cancelar»: SIGUE ABIERTA"); return; }
+  // otra vez, con sólo espacios (no hay nada que perder), y un clic en el fondo
+  await dlg.getByRole("button", { name: /No es de esta orden/ }).first().click(); await v.waitFor({ timeout: 6000 }).catch(() => {});
+  await v.getByLabel(/Por qué/).fill("   ");
+  const vb = await v.boundingBox(); await p.mouse.click(Math.max(8, vb.x - 40), vb.y + vb.height / 2);
+  const conClic = await v.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false);
+  const detalle = await dlg.isVisible().catch(() => false);
+  ok(n, conEsc && conClic && detalle, `con Esc: se cerró · con sólo espacios y un clic afuera: ${conClic ? "se cerró" : "SIGUE ABIERTA"} · el detalle de atrás: ${detalle ? "sigue" : "SE CERRÓ TAMBIÉN"}`);
+});
+await caso("ses-757-a-1920-el-nombre-de-la-camara-se-parte-adentro-y-en-la-letra-de-la-app", async ({ p, s }) => {
+  const n = "ses-757-a-1920-el-nombre-de-la-camara-se-parte-adentro-y-en-la-letra-de-la-app", nombre = "IMG_20250914_183022_HDR_portrait_edited_edited.HEIC";
+  const { v } = await abrirNoEs(p, s, "P-1757", nombre); if (sinLaVentana(n, v)) return;
+  const m = await v.evaluate(d => { const t = d.querySelector("#no-es-titulo"), r = t.getBoundingClientRect(), rd = d.getBoundingClientRect();
+    return { letra: getComputedStyle(t).fontFamily, texto: t.textContent, sale: Math.round(Math.max(r.right - rd.right, t.scrollWidth - t.clientWidth, d.scrollWidth - d.clientWidth)), cabe: rd.left >= 0 && rd.right <= innerWidth && rd.top >= 0 && rd.bottom <= innerHeight }; });
+  ok(n, LETRA_APP.test(m.letra) && m.texto.includes(nombre) && m.sale <= 0 && m.cabe,
+    `el título en ${m.letra} · ${m.texto.includes(nombre) ? "el nombre completo" : "EL NOMBRE NO ESTÁ COMPLETO"} · se sale ${m.sale} px · la ventana ${m.cabe ? "cabe en la pantalla" : "NO CABE"}`);
+}, { viewport: { width: 1920, height: 1080 } });
+await caso("ses-758-doble-clic-en-marcar-la-marca-una-vez", async ({ p, s }) => {
+  const n = "ses-758-doble-clic-en-marcar-la-marca-una-vez";
+  const { v } = await abrirNoEs(p, s, "P-1758"); if (sinLaVentana(n, v)) return;
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);
+  await v.getByRole("button", { name: /^Marcar/ }).dblclick();
+  await esperarQue(() => llamadasA(s, "evidencia_no_es_de_esta_orden").length > 0, 8000); await p.waitForTimeout(1200);
+  const k = llamadasA(s, "evidencia_no_es_de_esta_orden").length;
+  ok(n, k === 1, `${k} marcas`);
+});
+// (vuelta 1, también contra la 207) lo que destapó ses-754: el Tab de la ventana se iba al detalle de atrás. React pasa los eventos de un portal a sus padres
+//   de React aunque en la página esté fuera de ellos, y el atrapa-Tab del detalle se llevaba el foco a su primer botón; con Ctrl+Enter, el detalle apretaba su
+//   botón principal (el de pasar la orden) desde un botón de la ventana.
+const dondeEstaElFoco = p => p.evaluate(() => { const a = document.activeElement, d = document.querySelector('[role="dialog"][aria-labelledby="no-es-titulo"]');
+  return (d && d.contains(a) ? "" : "AFUERA: ") + (a?.id || (a?.textContent || "").trim().slice(0, 30) || a?.tagName || "nada"); });
+await caso("ses-759-el-tab-se-queda-en-la-ventana-y-da-la-vuelta", async ({ p, s }) => {
+  const n = "ses-759-el-tab-se-queda-en-la-ventana-y-da-la-vuelta";
+  const { v } = await abrirNoEs(p, s, "P-1759"); if (sinLaVentana(n, v)) return;
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);   // («Marcar» se prende: son tres paradas)
+  const vuelta = [];
+  for (let i = 0; i < 3; i++) { await p.keyboard.press("Tab"); await p.waitForTimeout(120); vuelta.push(await dondeEstaElFoco(p)); }
+  await p.keyboard.press("Shift+Tab"); await p.waitForTimeout(120); const atras = await dondeEstaElFoco(p);
+  ok(n, vuelta.join(" → ") === "Cancelar → Marcar «No es de esta orden» → no-es-porque" && atras === "Marcar «No es de esta orden»",
+    `con Tab desde la casilla: ${vuelta.join(" → ")} · con Shift+Tab desde la casilla: ${atras}`);
+});
+await caso("ses-760-ctrl-enter-en-la-ventana-no-aprieta-el-boton-principal-del-detalle", async ({ p, s }) => {
+  const n = "ses-760-ctrl-enter-en-la-ventana-no-aprieta-el-boton-principal-del-detalle";
+  const { v } = await abrirNoEs(p, s, "P-1760"); if (sinLaVentana(n, v)) return;
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);
+  // el botón principal del detalle (el que aprieta Ctrl+Enter, y lo declara con aria-keyshortcuts): se cuenta cada clic que recibe
+  const principal = await p.evaluate(() => { const b = document.querySelector('button[aria-keyshortcuts="Control+Enter"]'); if (!b) return "";
+    b.addEventListener("click", () => { window.__principal = (window.__principal || 0) + 1; }, true); return (b.textContent || "").trim(); });
+  const vecesQueApreto = [];
+  for (const boton of ["Cancelar", /^Marcar/]) {
+    await v.getByRole("button", { name: boton }).focus({ timeout: 3000 }).catch(() => {});
+    await p.keyboard.press("Control+Enter"); await p.waitForTimeout(500);
+    vecesQueApreto.push(await p.evaluate(() => window.__principal || 0));
+    if (!(await v.isVisible().catch(() => false))) break;   // (si el Enter cerró la ventana, ya no hay de dónde)
+  }
+  const apreto = vecesQueApreto[vecesQueApreto.length - 1] || 0;
+  ok(n, !!principal && apreto === 0, `el principal del detalle: «${principal || "NO HAY"}» · Ctrl+Enter en los botones de la ventana lo apretó ${apreto} ${apreto === 1 ? "vez" : "veces"} (${vecesQueApreto.join(", ")})`);
+});
+// v10.84.208, vuelta 2 (escritas DESPUÉS del arreglo; saboteadas): la pregunta de salir por donde no se diseñó: escribir con ella a la vista, Esc o el fondo dos
+//   veces, «Cancelar», mientras marca, con la base que no la marcó, con el teclado, y en las dos pantallas
+const preguntaDeSalir = v => v.getByRole("alert").filter({ hasText: "¿Salir sin marcarla?" });
+const escDesdeCancelar = async p => { await p.keyboard.press("Tab"); await p.keyboard.press("Escape"); await p.waitForTimeout(300); };   // (en la casilla Esc no cierra)
+await caso("ses-761-con-la-pregunta-a-la-vista-escribir-la-quita-y-marcar-sigue-sirviendo", async ({ p, s }) => {
+  const n = "ses-761-con-la-pregunta-a-la-vista-escribir-la-quita-y-marcar-sigue-sirviendo";
+  const { v } = await abrirNoEs(p, s, "P-1761"); if (sinLaVentana(n, v)) return;
+  const casilla = v.getByLabel(/Por qué/);
+  await casilla.fill(POR_QUE_NO_ES); await escDesdeCancelar(p);
+  const pregunto = await preguntaDeSalir(v).count();
+  await casilla.click(); await p.keyboard.press("End"); await p.keyboard.type(" de Cuadra"); await p.waitForTimeout(200);
+  const sigue = await preguntaDeSalir(v).count();
+  await v.getByRole("button", { name: /^Marcar/ }).click();
+  await esperarQue(() => llamadasA(s, "evidencia_no_es_de_esta_orden").length > 0, 8000);
+  const cerro = await v.waitFor({ state: "hidden", timeout: 6000 }).then(() => true, () => false);
+  const rpc = llamadasA(s, "evidencia_no_es_de_esta_orden");
+  ok(n, pregunto === 1 && sigue === 0 && rpc.length === 1 && rpc[0]?.cuerpo?.p_motivo === POR_QUE_NO_ES + " de Cuadra" && cerro,
+    `preguntó: ${pregunto} · al escribir, la pregunta ${sigue ? "SIGUE" : "se quita"} · ${rpc.length} marcas, con «${rpc[0]?.cuerpo?.p_motivo || ""}» · la ventana ${cerro ? "se cerró" : "SIGUE ABIERTA"}`);
+});
+await caso("ses-762-esc-dos-veces-o-dos-clics-afuera-sale-sin-marcar-y-el-foco-regresa", async ({ p, s }) => {
+  const n = "ses-762-esc-dos-veces-o-dos-clics-afuera-sale-sin-marcar-y-el-foco-regresa";
+  const { dlg, v } = await abrirNoEs(p, s, "P-1762"); if (sinLaVentana(n, v)) return;
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES); await escDesdeCancelar(p);
+  const pregunto = await preguntaDeSalir(v).count();
+  await p.keyboard.press("Escape");
+  const conEsc = await v.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false); await p.waitForTimeout(150);
+  const foco = await p.evaluate(() => { const a = document.activeElement; return { texto: (a?.textContent || "").trim().slice(0, 40), enElDetalle: !!a?.closest?.('[role="dialog"][aria-label^="Detalle de orden"]') }; });
+  // con el ratón: un clic afuera pregunta, el segundo sale
+  await dlg.getByRole("button", { name: /No es de esta orden/ }).first().click(); await v.waitFor({ timeout: 6000 }).catch(() => {});
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);
+  const vb = await v.boundingBox(), afuera = { x: Math.max(8, vb.x - 40), y: vb.y + vb.height / 2 };
+  await p.mouse.click(afuera.x, afuera.y); await p.waitForTimeout(300);
+  const preguntoConClic = await preguntaDeSalir(v).count();
+  await p.mouse.click(afuera.x, afuera.y);
+  const conClic = await v.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false);
+  const marcas = llamadasA(s, "evidencia_no_es_de_esta_orden").length, detalle = await dlg.isVisible().catch(() => false);
+  ok(n, pregunto === 1 && conEsc && foco.enElDetalle && /No es de esta orden/.test(foco.texto) && preguntoConClic === 1 && conClic && marcas === 0 && detalle,
+    `Esc: preguntó ${pregunto}, el segundo ${conEsc ? "salió" : "NO SALIÓ"}; el foco en «${foco.texto}»${foco.enElDetalle ? " del detalle" : " (FUERA DEL DETALLE)"} · clic afuera: preguntó ${preguntoConClic}, el segundo ${conClic ? "salió" : "NO SALIÓ"} · ${marcas} marcas · el detalle ${detalle ? "sigue" : "SE CERRÓ"}`);
+});
+await caso("ses-763-cancelar-con-algo-escrito-sale-sin-preguntar", async ({ p, s }) => {
+  const n = "ses-763-cancelar-con-algo-escrito-sale-sin-preguntar";
+  const { dlg, v } = await abrirNoEs(p, s, "P-1763"); if (sinLaVentana(n, v)) return;
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);
+  await v.getByRole("button", { name: "Cancelar" }).click();
+  const cerro = await v.waitFor({ state: "hidden", timeout: 2000 }).then(() => true, () => false);
+  const marcas = llamadasA(s, "evidencia_no_es_de_esta_orden").length, detalle = await dlg.isVisible().catch(() => false);
+  ok(n, cerro && marcas === 0 && detalle, `«Cancelar» con el porqué escrito: ${cerro ? "salió sin preguntar" : "NO SALIÓ (¿preguntó?)"} · ${marcas} marcas · el detalle ${detalle ? "sigue" : "SE CERRÓ"}`);
+});
+await caso("ses-764-mientras-marca-esc-y-el-fondo-no-hacen-nada", async ({ p, s }) => {
+  const n = "ses-764-mientras-marca-esc-y-el-fondo-no-hacen-nada";
+  const { v } = await abrirNoEs(p, s, "P-1764"); if (sinLaVentana(n, v)) return;
+  s.retrasoEscritura = { ...(s.retrasoEscritura || {}), "rpc/evidencia_no_es_de_esta_orden": 2500 };
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);
+  await v.getByRole("button", { name: /^Marcar/ }).click(); await p.waitForTimeout(250);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  const vb = await v.boundingBox(); if (vb) await p.mouse.click(Math.max(8, vb.x - 40), vb.y + vb.height / 2); await p.waitForTimeout(200);
+  const durante = { abierta: await v.isVisible().catch(() => false), preguntas: await preguntaDeSalir(v).count().catch(() => 0), boton: ((await v.getByRole("button", { name: /Marcando/ }).count().catch(() => 0)) ? "Marcando…" : "otro") };
+  const cerro = await v.waitFor({ state: "hidden", timeout: 8000 }).then(() => true, () => false);
+  const marcas = llamadasA(s, "evidencia_no_es_de_esta_orden").length;
+  ok(n, durante.abierta && durante.preguntas === 0 && durante.boton === "Marcando…" && cerro && marcas === 1,
+    `mientras marca, con Esc y un clic afuera: ${durante.abierta ? "sigue" : "SE CERRÓ"}, ${durante.preguntas} preguntas, el botón «${durante.boton}» · al terminar ${cerro ? "se cerró" : "NO SE CERRÓ"} · ${marcas} marcas`);
+});
+await caso("ses-765-la-pregunta-cabe-y-va-en-la-letra-de-la-app-a-1366-y-a-1920", async ({ p, s }) => {
+  const n = "ses-765-la-pregunta-cabe-y-va-en-la-letra-de-la-app-a-1366-y-a-1920";
+  const { v } = await abrirNoEs(p, s, "P-1765", "IMG_20250914_183022_HDR_portrait_edited_edited.HEIC"); if (sinLaVentana(n, v)) return;
+  await v.getByLabel(/Por qué/).fill("نور الهدى عبد الرحمن 👩🏽‍💻 Đặng Thị Ngọc Hân — no es de esta orden"); await escDesdeCancelar(p);
+  const medir = () => v.evaluate(d => { const a = [...d.querySelectorAll('[role="alert"]')].find(x => /Salir sin marcarla/.test(x.textContent)); if (!a) return null;
+    const r = a.getBoundingClientRect(), rd = d.getBoundingClientRect(), bs = [...a.querySelectorAll("button")].map(b => b.getBoundingClientRect());
+    return { letra: getComputedStyle(a.querySelector("span") || a).fontFamily, sale: Math.round(Math.max(r.right - rd.right, rd.left - r.left, d.scrollWidth - d.clientWidth, ...bs.map(b => b.right - r.right))),
+      botones: bs.length, cabe: rd.top >= 0 && rd.bottom <= innerHeight && rd.right <= innerWidth }; });
+  const a1366 = await medir();
+  await p.setViewportSize({ width: 1920, height: 1080 }); await p.waitForTimeout(300);
+  const a1920 = await medir(), malos = await fueraDeLaLetra(p);
+  const bien = m => !!m && LETRA_APP.test(m.letra) && m.sale <= 0 && m.botones === 2 && m.cabe;
+  const dicho = m => m ? `${m.letra}, se sale ${m.sale} px, ${m.botones} botones, ${m.cabe ? "cabe" : "NO CABE"}` : "SIN PREGUNTA";
+  ok(n, bien(a1366) && bien(a1920) && malos.length === 0, `a 1366: ${dicho(a1366)} · a 1920: ${dicho(a1920)} · lo de <body> en otra letra: ${malos.length ? malos.slice(0, 3).join(" · ") : "nada"}`);
+});
+await caso("ses-766-con-el-teclado-la-pregunta-se-recorre-adentro-y-seguir-aqui-regresa-a-la-casilla", async ({ p, s }) => {
+  const n = "ses-766-con-el-teclado-la-pregunta-se-recorre-adentro-y-seguir-aqui-regresa-a-la-casilla";
+  const { v } = await abrirNoEs(p, s, "P-1766"); if (sinLaVentana(n, v)) return;
+  const casilla = v.getByLabel(/Por qué/);
+  await casilla.fill(POR_QUE_NO_ES); await escDesdeCancelar(p);   // (el foco, en «Cancelar»)
+  const vuelta = [];
+  for (let i = 0; i < 5; i++) { await p.keyboard.press("Tab"); await p.waitForTimeout(100); vuelta.push(await dondeEstaElFoco(p)); }
+  // desde la casilla, Tab llega a «Seguir aquí»; Enter ahí regresa a escribir
+  await casilla.focus(); await p.keyboard.press("Tab"); await p.waitForTimeout(100); const enSeguir = await dondeEstaElFoco(p);
+  await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+  const preguntas = await preguntaDeSalir(v).count(); await p.keyboard.type(" de Cuadra"); await p.waitForTimeout(150);
+  const escrito = await casilla.inputValue({ timeout: 1500 }).catch(() => "");
+  const esperada = "Marcar «No es de esta orden» → no-es-porque → Seguir aquí → Salir sin marcar → Cancelar";
+  ok(n, vuelta.join(" → ") === esperada && enSeguir === "Seguir aquí" && preguntas === 0 && escrito === POR_QUE_NO_ES + " de Cuadra",
+    `Tab desde «Cancelar»: ${vuelta.join(" → ")} · de la casilla, Tab: ${enSeguir} · Enter: ${preguntas ? "LA PREGUNTA SIGUE" : "se quita"} y lo que se escribe va a la casilla: «${escrito}»`);
+});
+await caso("ses-767-si-la-base-no-la-marco-esc-pregunta-y-salir-sin-marcar-cierra", async ({ p, s }) => {
+  const n = "ses-767-si-la-base-no-la-marco-esc-pregunta-y-salir-sin-marcar-cierra";
+  const { dlg, v } = await abrirNoEs(p, s, "P-1767"); if (sinLaVentana(n, v)) return;
+  s.rpcFalla = "evidencia_no_es_de_esta_orden"; s.rpcFallaMensaje = "Ya estaba marcada «No es de esta orden».";
+  await v.getByLabel(/Por qué/).fill(POR_QUE_NO_ES);
+  await v.getByRole("button", { name: /^Marcar/ }).click();
+  await v.getByRole("alert").filter({ hasText: "No se marcó" }).waitFor({ timeout: 8000 }).catch(() => {});
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);   // (el foco quedó en «Marcar»)
+  const alertas = (await v.getByRole("alert").allInnerTexts().catch(() => [])).map(x => x.replace(/\s+/g, " ").trim());
+  await v.getByRole("button", { name: "Salir sin marcar" }).click({ timeout: 3000 }).catch(() => {});
+  const cerro = await v.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false), detalle = await dlg.isVisible().catch(() => false);
+  ok(n, alertas.some(x => x.startsWith("No se marcó: Ya estaba marcada")) && alertas.some(x => x.startsWith("¿Salir sin marcarla?")) && cerro && detalle,
+    `con el error a la vista, Esc: ${alertas.map(x => "«" + x.slice(0, 60) + "»").join(" y ") || "NADA"} · «Salir sin marcar»: ${cerro ? "salió" : "NO SALIÓ"} · el detalle ${detalle ? "sigue" : "SE CERRÓ"}`);
 });
 
 
