@@ -12,6 +12,45 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.206 — La segunda pasada: «Ver en grande» de verdad en el celular, las decisiones como un grupo de opciones, y en la app el enlace que se manda y no se apaga sin preguntar — 14-dic-2026
+
+La segunda pasada de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36). A mano y sin agentes: **la calificación es propia**. Sólo pantalla: no cambian la base, la función pública, las 8 decisiones ni el texto de los avisos.
+
+**La crítica** (`.impeccable/critique/`, la pasada 2 de `/autoriza/` y la primera de las piezas de la app):
+- **`/autoriza/`, ya con la pasada 1: 31/40** (la 1 dio 28).
+  - **[P2]** «Ver en grande» con una prueba horizontal en el celular vertical abría de 390 × 293 px, del mismo tamaño que en la página.
+  - **[P3]** Las tres decisiones eran tres botones «presionados», no un grupo de opciones (con el teclado, tres paradas).
+  - **[P3]** «Palomea lo que revisaste» salía partido en dos renglones por «Ver la prueba» al lado.
+- **Las piezas de la app** («Mandar enlace al cliente», el enlace en el detalle y «Con el celular»): **28/40**.
+  - **[P2]** «Apagar el enlace» apagaba en un clic: el cliente que estaba por firmar recibía «Este enlace ya no vale».
+  - **[P2]** Con el enlace listo, el botón lleno era «Listo», que cierra, y mandarlo iba en blanco.
+  - **[P2]** El reloj del código iba en `aria-live`: cambia cada 3 s y el lector de pantalla lo repetía sin parar.
+
+**Qué se cambió.**
+- `/autoriza/`:
+  - Una prueba horizontal en un celular vertical abre llenando lo alto, centrada, y se recorre de lado. «Acercar» llega hasta 3 y luego «Ajustar». Una vertical abre al ancho.
+  - Las decisiones son un grupo de radio: una parada de Tab, y flechas que dan la vuelta sin desplazar la página.
+  - «Ver la prueba» va en el renglón de la ayuda de la lista.
+- La app:
+  - Con el enlace listo, lo lleno es «WhatsApp al cliente» (o «Copiar», si la orden no tiene teléfono); «Listo» va en gris.
+  - En «Con el celular», sólo «N de 5 fotos» va en `aria-live`.
+  - «Apagar el enlace» pregunta ahí mismo: «¿Apagar el enlace? El cliente ya no podrá decidir con él; si hace falta, manda otro.», con «No» enfocado y «Sí, apagarlo». Al decir «No», el foco regresa a «Apagar».
+
+**Cómo se probó.**
+- **Vuelta 1, escrita antes del arreglo:** pub-102 a pub-104 y ses-740 a ses-742. Contra la 205 cayeron las 6, cada una por lo que mide.
+  - ses-740 primero dijo «lo lleno: []»: medía a media transición de los botones. Se corrigió la prueba (espera 600 ms) y entonces cayó por lo que mide: «lo lleno: ["Listo"]».
+- **Vuelta 2, por donde no se diseñó:** pub-105 (la flecha da la vuelta y Tab sale del grupo), pub-106 (la vertical al ancho), pub-107 («Acercar» a 3 y «Ajustar»), ses-744 (sin teléfono, «Copiar») y ses-743 (el foco tras «No»).
+  - ses-743 cayó contra el arreglo de la pasada 2: era un hueco del propio arreglo. Se arregló.
+  - Los 4 sabotajes de las que se escribieron después caen todos.
+- **Las tandas:** publico completa, 91 de 91 antes de la vuelta 2; sesion-8 completa, 38 de 38; detalle (su banco copia `EnlaceDelCliente`), con su banco aparte.
+- **Pruebas que cambiaron a propósito:** pub-68 lee `aria-checked`; ses-706 confirma «Sí, apagarlo».
+
+**Las inestables del candado de la 205** (revisadas antes de esta subida):
+- `sesion-2/ses-123` y `sesion-4/ses-312`: «al abrir no salió la pantalla de entrar (cargando)» en el arranque del candado, cuando compilan juntas las tandas de sesión. Solas, 4 de 4 cada una. Era la carga.
+- `planta/pla-19`: «el foco queda en BODY». Sola, 6 de 6, con el foco en «Asignar folio»: el foco no se pierde. Bajo carga, pasar a Salidas tarda más que los 900 ms fijos que esperaba la prueba, y medía antes de que el foco llegara. Era la prueba. Ahora espera a que se haga la acción y a que llegue el foco, hasta 6 s; si el foco de verdad se pierde, sigue cayendo.
+
+**Qué NO se tocó.** La base, la función pública, las 8 decisiones, el texto de los avisos de privacidad.
+
 ## v10.84.205 — Las páginas públicas, más claras: la prueba a un toque mientras se palomea, el botón que se lee, la constancia con la marca y sin el bloque rojo, y el «listo» de las fotos — 14-dic-2026
 
 La primera pasada de `/impeccable critique` sobre lo nuevo de la 204. Marcelo, 14-dic ~01:36, al irse a dormir: «sigue trabajando con impeccable critique en todo lo nuevo implementado para que quede muy bien hecho y fácil de usar… toda la noche dando varias pasadas». A mano y sin agentes (su regla de agentes): **la calificación es propia, no de un revisor aparte**. Sólo pantalla: no cambian la base, la función pública, las 8 decisiones ni el texto de los avisos de privacidad.
@@ -55,6 +94,11 @@ La primera pasada de `/impeccable critique` sobre lo nuevo de la 204. Marcelo, 1
 - **Una prueba que cambió a propósito**, porque el texto cambió: la de «No autorizo» afirmaba el botón «Mandar: no autorizo». Ahora pide «No autorizar y pedir otra versión».
 
 **Qué NO se tocó.** La base, la función pública `evidencia-publica`, las 8 decisiones de Marcelo, el texto de los dos avisos de privacidad (ni el simplificado ni el integral) y la app.
+
+**En producción.** 14-dic, READY a las 03:16:11, `dpl_6GWZPEGeK7fNEUDkesATc95LymQ4` (e28a35c). Los dos dominios sirven `index-DUa0zGem.js`, el de la compilación del candado, y las páginas públicas servidas traen lo de esta pasada.
+- **El candado:** 3997 de 3997, 22 nuevas, de a 2 con Parsec, en 2459 s, sin eventos 4231/4266. Tres pasaron a la segunda (ses-123, ses-312 y pla-19); se revisaron en la 206.
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152.
+- **Vuelta atrás:** promover `dpl_52Lz3WmnJJ1yHq95WiRDGe4PdWvG` (la 204b), o `git revert --no-edit 4113034` y subir.
 
 **Para Marcelo.**
 - El aviso integral (`privacidad.html`) sigue con su letra de sistema y unos grises fuera de DESIGN.md (lo marcó el detector). Su texto no cambia; si quieres que se vea como lo demás, es sólo estilo.
