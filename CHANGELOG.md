@@ -51,6 +51,11 @@ La segunda pasada de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36)
 
 **Qué NO se tocó.** La base, la función pública, las 8 decisiones, el texto de los avisos de privacidad.
 
+**En producción.** 14-dic, READY a las 04:31:28, `dpl_DQ1KhxHVuAqW6aur1MsrS2puVegv` (db3a5cd). Los dos dominios sirven `index-D5xYHruL.js`, el de la compilación del candado.
+- **El candado:** 4008 de 4008, 11 nuevas, a la primera y sin inestables, de a 2 con Parsec, en 2449 s; ningún Tcpip 4231/4266.
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152.
+- **Vuelta atrás:** promover `dpl_6GWZPEGeK7fNEUDkesATc95LymQ4` (la 205), o `git revert --no-edit 9ffaeb1 134135f` y subir.
+
 ## v10.84.205 — Las páginas públicas, más claras: la prueba a un toque mientras se palomea, el botón que se lee, la constancia con la marca y sin el bloque rojo, y el «listo» de las fotos — 14-dic-2026
 
 La primera pasada de `/impeccable critique` sobre lo nuevo de la 204. Marcelo, 14-dic ~01:36, al irse a dormir: «sigue trabajando con impeccable critique en todo lo nuevo implementado para que quede muy bien hecho y fácil de usar… toda la noche dando varias pasadas». A mano y sin agentes (su regla de agentes): **la calificación es propia, no de un revisor aparte**. Sólo pantalla: no cambian la base, la función pública, las 8 decisiones ni el texto de los avisos de privacidad.
