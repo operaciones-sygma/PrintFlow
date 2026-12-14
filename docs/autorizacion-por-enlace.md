@@ -82,13 +82,15 @@ Una sola columna para el celular. Orden de arriba abajo:
    - Si es PDF: «Abrir el PDF», que abre el visor del celular, y luego la casilla «Ya revisé el PDF completo», que se pide para autorizar.
    - Debajo, el aviso del color.
 3. **¿Qué decides?**: tres tarjetas, «Autorizo», «Autorizo con estos cambios» y «No autorizo». Al escoger aparece lo que esa decisión pide.
-   - **Palomea lo que revisaste**: textos, datos, medidas, colores, logos, cortes y acabados, frente y vuelta, cantidad.
+   - **Palomea lo que revisaste**: textos, datos, medidas, colores, logos, cortes y acabados, frente y vuelta, cantidad. Es una sola lista con sus
+     renglones y dice cuántos faltan; a su lado, «Ver la prueba» (o «Abrir el PDF») la abre en grande sin subir a buscarla (v10.84.205).
      «Autorizo» pide los 8. Con cambios se palomea lo que se revisó. «No autorizo» no lo enseña.
    - **¿Qué cambios? / ¿Qué hay que corregir?**: obligatorio con cambios y en «No autorizo»; de 3 a 2000 letras.
    - **Quién decide**: nombre (de 3 a 120) y puesto (de 2 a 80), siempre; la firma, para autorizar.
-4. **El aviso de privacidad simplificado** y el botón: «Autorizar la prueba», «Autorizar con estos cambios» o «Mandar: no autorizo».
+4. **El aviso de privacidad simplificado** y el botón: «Autorizar la prueba», «Autorizar con estos cambios» o «No autorizar y pedir otra versión» (v10.84.205; era «Mandar: no autorizo»).
+   Con algo pendiente, el botón va en su gris y se lee; al completar, toma su color.
    Debajo, «Falta: …». Tocar el botón con algo pendiente lleva a lo que falta.
-5. **La constancia**: qué decidió, quién, cuándo (la hora de la base), qué revisó, los cambios y la firma. El enlace ya no deja cambiar
+5. **La constancia**: arriba la marca de SYGMA y el folio (v10.84.205: se invita a guardarla como captura), y un sello teñido con su ícono; qué decidió, quién, cuándo (la hora de la base), qué revisó, los cambios y la firma. El enlace ya no deja cambiar
    nada. Abrirlo después enseña la misma constancia.
 
 **Lo que dice cuando no se puede:**

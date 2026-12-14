@@ -12,6 +12,54 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.205 — Las páginas públicas, más claras: la prueba a un toque mientras se palomea, el botón que se lee, la constancia con la marca y sin el bloque rojo, y el «listo» de las fotos — 14-dic-2026
+
+La primera pasada de `/impeccable critique` sobre lo nuevo de la 204. Marcelo, 14-dic ~01:36, al irse a dormir: «sigue trabajando con impeccable critique en todo lo nuevo implementado para que quede muy bien hecho y fácil de usar… toda la noche dando varias pasadas». A mano y sin agentes (su regla de agentes): **la calificación es propia, no de un revisor aparte**. Sólo pantalla: no cambian la base, la función pública, las 8 decisiones ni el texto de los avisos de privacidad.
+
+**La crítica** (`.impeccable/critique/2026-12-14T08-16-59Z__public-autoriza-index-html.md` y `…08-17-15Z__public-foto-index-html.md`; capturas a 390, 360 y 1366, con la función simulada; el detector de impeccable en la página y en los archivos):
+- `/autoriza/`: **28/40**, sin P0 ni P1, con cuatro P2.
+  - Al palomear, la prueba ya no se ve: quedó ~700 px arriba.
+  - El botón con lo que falta iba deslavado: opacidad .55, 2.6:1, parecía roto.
+  - La constancia era un bloque de color pleno (el rojo de «No autorizaste» le hablaba en color de error a quien sólo pidió cambios) y sin la marca, aunque se le pide guardarla como captura.
+  - «No se puede» salía sin la marca ni el folio.
+  - Y P3: la versión dicha dos veces y con «1:02 a.m..»; «Mandar: no autorizo»; los íconos eran letras (✓ ✎ ✕ ◐; el lápiz salía como emoji); «Abrir el PDF» iba subrayado; el visor al 95 % dejaba ver la página; la lista no decía cuántas faltan; las 8 cajas con borde dentro de la tarjeta.
+  - El detector: palabras solas en su último renglón y el salto del título a 1.24, cuando pide 1.25. «Geist en el 100 %» no se cuenta: lo manda DESIGN.md.
+- `/foto/`: **30/40**. El final bueno («ya van las 5») salía en la caja roja de error, sin decir que ya se puede cerrar, y «Tomar foto» no enseñaba el foco del teclado.
+
+**Qué se cambió.**
+- «Ver la prueba» junto a «Palomea lo que revisaste», y en «¿Qué hay que corregir?» cuando no se autoriza: abre la prueba en grande. Con PDF, «Abrir el PDF». Sale uno solo a la vez.
+- La lista dice cuántos faltan («Para autorizar, palomea los 8. Faltan 3.», «Ya están los 8.»). Es UNA lista con sus renglones, no ocho cajas.
+- El botón con algo pendiente va en su gris y se lee (5.7:1); al completar, toma su color. El color de la letra cambia junto con el fondo, sin parpadear.
+- La constancia lleva arriba la marca y el folio («Constancia de tu decisión · P-1288»), y el sello va teñido, con su ícono y el título en su tinta.
+- La marca y el folio salen también en «venció», «no es válido», «otra versión», etc., y en las fotos.
+- La versión se dice una vez, en el encabezado; abajo dice «Enviada el … · El enlace vale hasta el …», sin el doble punto.
+- «No autorizar y pedir otra versión» (antes «Mandar: no autorizo»).
+- Los íconos, dibujados en SVG con un solo trazo.
+- «Abrir el PDF» sin subrayado. El visor con fondo lleno.
+- `text-wrap: pretty` en los párrafos, y el título a 22 px.
+- Las fotos: al llegar a las 5, «…ya están en la computadora. Puedes cerrar esta página.» como aviso de listo (`role=status`), no como error. «Tomar foto» y «Elegir de la galería» enseñan el anillo del teclado.
+
+**Cómo se probó** (`tests/romper/publico.mjs`, de 66 a 88 casos):
+- **Vuelta 1, escrita antes del arreglo** (pub-80 a pub-92): **13 de 13 cayeron contra la 204**, cada una por lo que mide (el botón 2.6:1, «versión 2» dos veces y «a.m..», sin «Ver la prueba», sin la marca, el sello con luminosidad 0.16, 4 de 4 íconos de letras, el subrayado, el texto del botón, la caja roja de las fotos, el visor al 95 %, la lista sin «faltan», 8 cajas, sin anillo).
+- **Vuelta 2, por donde no se diseñó** (pub-93 a pub-101, escritas después y cada una con su sabotaje; los 9 caen):
+  - el PDF en la lista;
+  - «Ver la prueba» una sola vez por decisión;
+  - el visor que se cierra con Esc y regresa el foco;
+  - la constancia con datos larguísimos a 360;
+  - un folio con HTML;
+  - sin token, sin «null»;
+  - el botón que toma su color al completar;
+  - la marca de las fotos con el folio;
+  - con cambios, sin cuenta.
+- **La tanda completa:** 87 de 88 a la primera. La que cayó (pub-99) era de la prueba: medía a media transición. Se corrigió la prueba (espera 400 ms) y la página lleva el color en la transición.
+- **Una prueba que cambió a propósito**, porque el texto cambió: la de «No autorizo» afirmaba el botón «Mandar: no autorizo». Ahora pide «No autorizar y pedir otra versión».
+
+**Qué NO se tocó.** La base, la función pública `evidencia-publica`, las 8 decisiones de Marcelo, el texto de los dos avisos de privacidad (ni el simplificado ni el integral) y la app.
+
+**Para Marcelo.**
+- El aviso integral (`privacidad.html`) sigue con su letra de sistema y unos grises fuera de DESIGN.md (lo marcó el detector). Su texto no cambia; si quieres que se vea como lo demás, es sólo estilo.
+- La constancia de «No autorizo» quedó en el rojo teñido de su tarjeta. La otra opción es el ámbar de «pendiente de otra versión».
+
 ## v10.84.204b — La pastilla «desde ayer» de una máquina en mantenimiento ya se lee (AA) — 14-dic-2026
 
 **Qué pasaba.**
