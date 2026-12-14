@@ -14,11 +14,16 @@ const res = [];
 const ok = (n, c, x = "") => { if (process.env.SOLO && !new RegExp(process.env.SOLO).test(n)) return; res.push((c ? "PASA  " : "FALLA ") + n + (x ? "  · " + x : "")); };
 
 let middleware = null, config = null, alCargar = "";
-const ARCHIVO = path.join(RAIZ, "middleware.js");
+// v10.84.204 — MW_RAIZ: de dónde leer middleware.js, vercel.json, el candado y las páginas públicas (la vuelta 1 de mw-14 a mw-18 corrió contra los de la 203,
+//   sacados con git show a una carpeta aparte, sin tocar la carpeta de trabajo; Central, 13-dic). Sin ella, la carpeta del repo.
+const RAIZ_MW = process.env.MW_RAIZ ? path.resolve(process.env.MW_RAIZ) : RAIZ;
+const ARCHIVO = path.join(RAIZ_MW, "middleware.js");
 if (fs.existsSync(ARCHIVO)) {
   try { ({ default: middleware, config } = await import(pathToFileURL(ARCHIVO).href)); } catch (e) { alCargar = "middleware.js no se pudo cargar: " + String(e?.message || e).split("\n")[0]; }
 } else alCargar = "no hay middleware.js: produccion.sygma.mx abre sin la contraseña de sitio";
 const NO_HAY = alCargar;
+let esRutaPublicaDe = () => false;   // v10.84.204 — la regla del middleware para las páginas públicas (mw-17)
+if (!NO_HAY) { try { ({ esRutaPublica: esRutaPublicaDe = () => false } = await import(pathToFileURL(ARCHIVO).href)); } catch { /* sin ella */ } }
 
 const pedir = (ruta, autorizacion) => new Request(`https://produccion.sygma.mx${ruta}`, { headers: autorizacion ? { authorization: autorizacion } : {} });
 const basic = (u, c) => "Basic " + btoa(`${u}:${c}`);
@@ -208,7 +213,7 @@ const estado = (r) => (r === undefined ? "nada (dejó pasar)" : r?.status);
 //   escribir). Vuelta 1, escrita ANTES del cambio y corrida contra la v10.84.199, que no tenía vercel.json. Vercel los pone, desde vercel.json, en todo lo que
 //   contesta: también en el 401 de middleware.js (así sale en Central) y en lo que abre sin la contraseña (el logo de las hojas, el CSS). Lo que contesta
 //   de verdad lo revisa scripts/revisar-produccion.mjs después de subir; aquí, lo que se le pide a Vercel.
-const VERCEL = path.join(RAIZ, "vercel.json");
+const VERCEL = path.join(RAIZ_MW, "vercel.json");
 let vercel = null, alLeerVercel = "";
 if (!fs.existsSync(VERCEL)) alLeerVercel = "no hay vercel.json: PrintFlow sólo manda el encabezado de HTTPS que pone Vercel";
 else { try { vercel = JSON.parse(fs.readFileSync(VERCEL, "utf8")); } catch (e) { alLeerVercel = "vercel.json no es JSON: " + String(e?.message || e).split("\n")[0]; } }
@@ -224,9 +229,11 @@ else { try { vercel = JSON.parse(fs.readFileSync(VERCEL, "utf8")); } catch (e) {
     for (const r of todas) for (const x of r.headers || []) if (x && typeof x.key === "string") h[x.key.toLowerCase()] = x.value;
     fallas.push(...faltan(k => h[k]));
     // y ninguna otra regla los cambia en algunas rutas (la que va después gana: un DENY de todas las rutas no sirve si /assets/(.*) lo quita)
+    // (v10.84.204: la regla de las páginas públicas sólo puede endurecer uno: Referrer-Policy a «no-referrer», que no manda ni el dominio)
+    const MAS_ESTRICTO = { "referrer-policy": ["no-referrer"] };
     for (const r of reglas.filter(x => x && !todas.includes(x))) for (const x of r.headers || []) {
       const k = String(x && x.key || "").toLowerCase();
-      if (k in h && x.value !== h[k]) fallas.push(`la regla "${r.source}" cambia ${k} a «${x.value}»`);
+      if (k in h && x.value !== h[k] && !(r.source === "/(autoriza|foto|publico)/(.*)" && (MAS_ESTRICTO[k] || []).includes(x.value))) fallas.push(`la regla "${r.source}" cambia ${k} a «${x.value}»`);
     }
   }
   ok("mw-11-vercel-json-manda-los-cinco-encabezados-en-todas-las-rutas", fallas.length === 0, fallas.join("; "));
@@ -259,6 +266,76 @@ else { try { vercel = JSON.parse(fs.readFileSync(VERCEL, "utf8")); } catch (e) {
   }
   ok("mw-13-los-marcos-de-la-app-son-en-blanco-y-con-deny-siguen-saliendo", marcos >= 2 && conDireccion.length === 0,
     marcos < 2 ? `sólo ${marcos} marcos: ¿cambió cómo se imprime? (eran el vale de caja y la hoja del plano)` : conDireccion.join(" · "));
+}
+
+// ── v10.84.204 — las páginas públicas (el cliente autoriza su prueba desde el celular; el celular de Pre-prensa manda fotos). Vuelta 1, escrita ANTES del
+//   cambio y corrida contra el middleware de la 203 (todas pedían la contraseña: el cliente no la tiene). Sólo /autoriza/, /foto/ y lo suyo en /publico/
+//   pasan sin ella; su token va en el fragmento (#t=…) y lo valida la función pública, así que aquí no se mira. Todo lo demás la sigue pidiendo.
+const PUBLICAS = ["/autoriza/", "/autoriza/index.html", "/autoriza", "/foto/", "/foto/index.html", "/publico/comun.js", "/publico/autoriza.js", "/publico/foto.js",
+  "/publico/config.js", "/publico/publico.css", "/publico/privacidad.html", "/publico/OFL.txt", "/publico/geist-latin.woff2"];
+{
+  const fallas = [];
+  if (NO_HAY) fallas.push(NO_HAY);
+  else {
+    conVariables(() => { for (const ruta of PUBLICAS) { const r = middleware(pedir(ruta)); if (r !== undefined) fallas.push(`${ruta} contestó ${estado(r)}`); } });
+    delete process.env.BASIC_AUTH_USER; delete process.env.BASIC_AUTH_PASSWORD;
+    for (const ruta of ["/autoriza/", "/foto/", "/publico/autoriza.js"]) { const r = middleware(pedir(ruta)); if (r !== undefined) fallas.push(`sin las variables, ${ruta} contestó ${estado(r)}`); }
+  }
+  ok("mw-14-las-paginas-publicas-pasan-sin-la-contrasena", fallas.length === 0, fallas.join("; "));
+}
+{
+  // por donde no se diseñó: lo que se parece y no es, y los caminos que intentan salirse de /publico/
+  const fallas = [];
+  if (NO_HAY) fallas.push(NO_HAY);
+  else conVariables(() => {
+    for (const ruta of ["/", "/index.html", "/assets/index-BPWuIAfw.js", "/autoriza/../index.html", "/publico/../assets/index-x.js", "/publico/%2e%2e/index.html", "/publico/sub/x.js",
+      "/publico/x.json", "/publico/.js", "/publico/x.js.map", "/autorizacion", "/autoriza/x.js", "/autoriza/otra/", "/fotos/", "/AUTORIZA/", "//autoriza/", "/publico/", "/publico"]) {
+      const r = middleware(pedir(ruta));
+      if (r?.status !== 401) fallas.push(`${ruta} contestó ${estado(r)}`);
+    }
+  });
+  ok("mw-15-lo-demas-sigue-pidiendo-la-contrasena", fallas.length === 0, fallas.join("; "));
+}
+{
+  // vercel.json: las rutas públicas no se guardan en caché y no mandan ni el dominio como Referer (Central, 13-dic); los otros cuatro, iguales
+  const fallas = [];
+  if (alLeerVercel) fallas.push(alLeerVercel);
+  else {
+    const regla = (vercel.headers || []).find(r => r && r.source === "/(autoriza|foto|publico)/(.*)" && !r.has && !r.missing);
+    const h = {}; for (const x of regla?.headers || []) h[String(x.key).toLowerCase()] = x.value;
+    if (!regla) fallas.push("no hay regla para /(autoriza|foto|publico)/(.*)");
+    else {
+      if (h["cache-control"] !== "no-store") fallas.push(`cache-control «${h["cache-control"] || "(nada)"}»`);
+      if (h["referrer-policy"] !== "no-referrer") fallas.push(`referrer-policy «${h["referrer-policy"] || "(nada)"}»`);
+      const otras = Object.keys(h).filter(k => !["cache-control", "referrer-policy"].includes(k));
+      if (otras.length) fallas.push(`además cambia: ${otras.join(", ")}`);
+      const re = new RegExp("^" + regla.source.replace(/\(\.\*\)/g, ".*") + "$");
+      for (const r of ["/autoriza/", "/foto/", "/publico/autoriza.js"]) if (!re.test(r)) fallas.push(`${r} no la recibe`);
+      for (const r of ["/", "/assets/x.js", "/autorizacion"]) if (re.test(r)) fallas.push(`${r} también la recibe`);
+    }
+  }
+  ok("mw-16-las-rutas-publicas-sin-cache-y-sin-referer", fallas.length === 0, fallas.join("; "));
+}
+{
+  // las páginas, desde el código: sólo piden lo suyo y el logo, y todo eso pasa sin la contraseña (lo compilado lo revisa la tanda publico)
+  const fallas = [];
+  for (const f of ["public/autoriza/index.html", "public/foto/index.html"]) {
+    const ruta = path.join(RAIZ_MW, f);
+    if (!fs.existsSync(ruta)) { fallas.push(`no existe ${f}`); continue; }
+    const t = fs.readFileSync(ruta, "utf8");
+    for (const m of t.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      if (!/^\/(publico\/[A-Za-z0-9_.-]+|sygma-logo\.png)$/.test(m[1])) fallas.push(`${f} pide ${m[1]}`);
+      else if (m[1].startsWith("/publico/") && m[1] !== "/publico/config.js" && !fs.existsSync(path.join(RAIZ_MW, "public", m[1]))) fallas.push(`${f} pide ${m[1]}, que no existe`);
+      else if (m[1] !== "/sygma-logo.png" && !esRutaPublicaDe(m[1])) fallas.push(`${f} pide ${m[1]}, que el middleware no deja pasar`);
+    }
+  }
+  ok("mw-17-las-paginas-publicas-solo-piden-lo-que-pasa-sin-contrasena", fallas.length === 0, fallas.join("; "));
+}
+{
+  // la función pública vive en supabase/: un cambio sólo ahí también es código (el candado lo prueba y no lo deja sin commit)
+  const g = fs.readFileSync(path.join(RAIZ_MW, ".githooks", "pre-push"), "utf8");
+  const enLaLista = /\*supabase\/\*/.test(g), enCarpetas = /CARPETAS="[^"]*\bsupabase\b/.test(g);
+  ok("mw-18-el-candado-prueba-un-cambio-en-la-funcion-publica", enLaLista && enCarpetas, `en la lista de código ${enLaLista} · en las carpetas sin commit ${enCarpetas}`);
 }
 
 for (const r of res) console.log(r);
