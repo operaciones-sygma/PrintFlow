@@ -61,7 +61,12 @@ const ESCRITURA_CONOCIDA = (rol, c) => c === "POST rpc/log_wakeup_ack" || c === 
 //  · «Archivos»: la base ve a la cuenta de pruebas como visor y pf_archivos_del_bucket sólo es de admin, preprensa y german
 //    (v10.84.41): contesta 403 y la pantalla dice «Error», que es lo correcto. La lista de verdad la prueban
 //    tests/romper/archivos.mjs (en la base, como german/noemi/admin) y archivos-pantalla.mjs (la pantalla, en su banco).
+//  · v10.84.204 — «Indicadores del mes»: indicadores_del_mes_en_curso sólo se lo calcula a Dirección (v10.84.195) y la cuenta de pruebas es visor: contesta
+//    403 y la pantalla lo dice en palabras sin cifras (falloEnCurso, regla 12), que es lo correcto. Salió el 13-dic al pasarla a LECTURAS (antes el recorrido
+//    la cortaba como escritura). Lo que ve Dirección y lo que dice sin lectura lo prueba sesion-5 (ses-460 a ses-479).
 const CONOCIDOS = [
+  { vista: "Indicadores del mes", rx: /^HTTP 403 POST \/rest\/v1\/rpc\/indicadores_del_mes_en_curso$/ },
+  { vista: "Indicadores del mes", rx: /^consola: Failed to load resource: the server responded with a status of 403/ },
   { vista: "entrar", rx: /^HTTP 401 POST \/rest\/v1\/rpc\/get_folio_emitter_enabled$/ },
   { vista: "entrar", rx: /^consola: Failed to load resource: the server responded with a status of 401/ },
   { vista: "Archivos", rx: /^HTTP 403 POST \/rest\/v1\/rpc\/pf_archivos_del_bucket$/ },
