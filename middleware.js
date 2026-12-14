@@ -11,6 +11,14 @@
 //
 // Capas de protección:  1) Basic Auth de sitio  2) login Supabase (el usuario del área)  3) RLS por rol.
 // Runtime: edge (no Node): se usa atob, NO Buffer. Lo vigila tests/romper/middleware.mjs.
+//
+// v10.84.204 — LAS PÁGINAS PÚBLICAS pasan SIN la contraseña de sitio: /autoriza/ (el cliente autoriza su prueba desde el celular), /foto/ (el celular de
+// Pre-prensa manda las fotos de la evidencia) y lo suyo en /publico/ (su JS, su CSS, su letra, el aviso de privacidad). Son HTML y JS sueltos (public/) que no
+// traen nada de la app (ni un archivo de /assets/: lo revisa tests/romper/publico.mjs) y no sirven sin su token, que va en el FRAGMENTO de la dirección (#t=…,
+// #c=…): el navegador no lo manda, así que aquí ni se ve, y lo valida la función pública de Supabase (evidencia-publica). Por eso aquí no se mira el token:
+// sólo esas rutas, con nombres de archivo simples. Todo lo demás sigue pidiendo la contraseña. Pasan aunque falten las variables (no las usan).
+const RUTA_PUBLICA = /^\/(?:autoriza|foto)(?:\/(?:index\.html)?)?$|^\/publico\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|css|html|woff2|txt)$/
+export const esRutaPublica = (ruta) => typeof ruta === 'string' && RUTA_PUBLICA.test(ruta)
 
 export const config = {
   matcher: [
@@ -42,6 +50,11 @@ function misconfigured() {
 }
 
 export default function middleware(request) {
+  // v10.84.204 — las páginas públicas, antes que nada (ver arriba)
+  let ruta = ''
+  try { ruta = new URL(request.url).pathname } catch { ruta = '' }
+  if (esRutaPublica(ruta)) return
+
   // Credenciales desde env. Si faltan, FAIL CLOSED (503).
   const expectedUser = process.env.BASIC_AUTH_USER
   const expectedPass = process.env.BASIC_AUTH_PASSWORD
