@@ -31,9 +31,15 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 **Las inestables del segundo candado.**
 - `plan/pl-21`: ERR_NO_BUFFER_SPACE al abrir el banco (127.0.0.1:5190) y el caso ni empezó (NO_EMPEZO). No hubo eventos 4231/4266 en toda la corrida. Era la PC; revisada.
-- `sesion/ses-14-contrasena-equivocada`: el fill se pasó de 10 s. No trae `ERR_*`, así que se mide (en «En producción»).
+- `sesion/ses-14-contrasena-equivocada`: el fill se pasó de 10 s. No trae `ERR_*`, así que se midió: corrió de 00:08:28 a 00:09:08, y en 30 s nunca salió la pantalla de entrar (en el arranque del candado, cuando compilan juntas las tandas de la sesión). Sola, 6 de 6, de 6 a 7 s cada una. Era la carga, no la prueba ni la app; revisada. Desde la 204b, si al abrir no sale la pantalla de entrar, ses-14 lo dice con el estado de la página (fd5a5d2).
 
 **Qué NO se tocó.** La base, la función pública y las páginas públicas.
+
+**En producción.** 14-dic, READY a las 02:00:31, `dpl_52Lz3WmnJJ1yHq95WiRDGe4PdWvG` (fd5a5d2), con bfabf68, acd2bfa, 8a540e2 y 6823928. Los dos dominios sirven `index-DXkwt_Jc.js`, el de la compilación del candado.
+- **El candado:** 3975 de 3975, 1 nueva (tab-161), de a 2 con Parsec, en 2449 s, a la primera, sin inestables. Ningún Tcpip 4231/4266 (el ciclo de la red atado al candado).
+- **La revisión en producción, sin escribir:** `npm run revisar-produccion`, 152 de 152 en los dos dominios.
+
+**Vuelta atrás.** Promover `dpl_Gn1j9t6qAsQMqpniS6Yy5U8eU3Tg` (9246fd7, la app de la 204). O `git revert --no-edit fd5a5d2 8a540e2` y subir: ensayada en una copia aparte, sin conflictos, y deja lo que prueba el candado como 9246fd7 salvo el ajuste del recorrido (bfabf68), que se queda.
 
 ## v10.84.204 — El cliente autoriza su prueba desde el celular (un enlace, sin contraseña) y Pre-prensa manda las fotos de la evidencia con el suyo (un código de 10 minutos) — 13-dic-2026
 
