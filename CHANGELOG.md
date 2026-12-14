@@ -12,6 +12,77 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.203 — La evidencia de cada autorización del cliente: la foto de la prueba firmada, el PDF o la captura del correo o del WhatsApp, en su propio depósito; «Firmó la prueba en papel», «Cliente Aprobó» y «Enviar Prueba al Cliente» preguntan — 13-dic-2026
+
+Marcelo, 13-dic, en Central: «Me gusta la idea»; y «por lo general la prueba en papel la lleva un vendedor u otra persona, el cliente la firma y Preprensa la recibe de regreso… si se puede hacer digital, también ayudaría, que sea flexible». En la etapa 1 de la certificación (10-dic) el auditor pidió la evidencia de las aprobaciones de las pruebas de color; la etapa 2 es a más tardar el 8-feb-2027. La 202 sigue apartada para lo de tercero (la factura que paga otro, ligada como parte).
+
+**Qué pasaba.**
+- Lo medido del 30-nov al 11-dic (sólo leyendo `order_timeline`): 38 autorizaciones (11 «aprobó la prueba», 18 «sin ver prueba», 7 reimpresiones y 2 «Cliente Aprobó» después de la prueba de color). De las 29 con canal: 17 por correo, 7 por WhatsApp, 5 en persona y ninguna por teléfono.
+- La bitácora decía quién del cliente y por dónde, pero no había dónde guardar la prueba firmada, el correo o la captura del WhatsApp: lo que el auditor pide ver.
+- «Cliente Aprobó» movía la orden en un clic, sin decir quién del cliente ni por dónde (la nota de la 193), y sin la condición de la etapa (`approveProof` hacía su propio UPDATE).
+- «Enviar Prueba al Cliente» sólo lo tenían Germán y Dirección, y no decía con quién iba la prueba.
+- «Teléfono» se ofrecía, con 0 usos y fuera de los Términos (VEN-D-03, 5.2: firmada, correo o WhatsApp).
+
+**Qué se cambió.**
+- **La evidencia, al registrar la autorización** («Directo a CTP», «Sin CTP, Lista» y «Cliente Aprobó»): «Tomar foto» (la cámara del celular), «Subir archivo» (imagen o PDF, varios) o pegar una captura con Ctrl+V; hasta 6 archivos, y se quitan antes de guardar. O «La subo después»: la orden queda «Falta la evidencia». Sin decidir, «Registrar y pasar» no se prende («Falta: la evidencia (o «La subo después»)»). La reimpresión no la pide: su autorización es la de la orden de antes.
+  - La foto se achica en el navegador a 2000 px por lado (JPEG 0.85: se lee la firma; una chica no se agranda); el PDF va tal cual, hasta 10 MB. Lo que no sirve se dice al ponerlo, con su nombre: el archivo vacío, la foto HEIC que esta computadora no abre, el PDF de más de 10 MB, lo que no es foto ni PDF, el mismo archivo dos veces.
+  - La ventana se queda abierta mientras registra y sube. Si un archivo no sube (la red, la base), lo dice ahí: «Ya quedó la autorización. No se subió: «IMG_1.png» (sin conexión)», con «Reintentar» y «La subo después». La autorización no se repite.
+- **Su propio depósito, `evidencias-autorizacion`**: privado, nunca order-files (ahí las imágenes se achican a 640 px a los 30 días de entregada y el archivo se va si se borra la orden). El nombre de cada archivo es su huella (SHA-256): el mismo archivo dos veces es uno. Sólo se agrega: no hay política para cambiar ni para borrar.
+- **La base lo registra** (`evidencia_agregar`): la orden, el renglón «✅ …» de la bitácora que respalda (la autorización vigente la busca la base, no la pantalla), el archivo, su huella, quién (la sesión) y cuándo (el reloj de la base). Un archivo equivocado no se borra: «No es de esta orden», con su porqué (5 letras o más; `evidencia_no_es_de_esta_orden`), a nombre de quien lo marca; sigue en el historial y no cuenta.
+- **«Firmó la prueba en papel»** (una respuesta nueva): quién del cliente firmó y quién la llevó (un vendedor de la lista o «Otra persona» con su nombre). El renglón: «✅ Cliente firmó la prueba · Ana Pérez · la llevó Pepe Chuy · 🎨 Diseño → 💿 CTP».
+- **«Cliente Aprobó» pregunta** como la salida de Diseño: «Firmó la prueba en papel» o «La aprobó por correo, WhatsApp o en persona», con la evidencia. Pasa por `doAdv` (con la condición de la etapa) y su renglón dice quién: «✅ Prueba aprobada · firmó Ana Pérez · la llevó Pepe Chuy · 👤 Aprobación → 💿 CTP». Le sigue avisando a Germán. Se fue `approveProof`.
+- **«Enviar Prueba al Cliente» pregunta con quién va** (una persona, por correo o por WhatsApp), y también lo tiene Pre-prensa. El renglón: «📤 Prueba al cliente: la lleva Pepe Chuy · 🖨️ Prueba → 👤 Aprobación»; la ficha dice «La lleva Pepe Chuy» y el detalle «Esperando al cliente · la lleva Pepe Chuy · desde …»; «Cliente Aprobó» ya trae quién la llevó.
+- **«Teléfono» ya no se ofrece**; lo ya registrado por teléfono se sigue leyendo.
+- **El detalle de la orden** enseña la evidencia (la foto se ve; el PDF se abre; quién la subió y cuándo; «de una autorización anterior»), «Falta la evidencia» y «Agregar evidencia» (Pre-prensa, Secretaría, el vendedor en lo suyo y Dirección). Sin lectura dice «No se pudo leer la evidencia · Reintentar» (regla 12), nunca «sin evidencia».
+- **«Evidencias»** (menú, con cuántas faltan): las autorizaciones desde el 14-dic que todavía no tienen su evidencia, con «Agregar evidencia» y «Ver orden». Sin lectura, no dice «no falta ninguna».
+- **«Indicadores del mes»**, en los datos del mes: «Autorizaciones con su evidencia: X de Y que la piden (desde el 14-dic; sin reimpresiones)» (la última autorización de cada orden en el mes).
+
+**La base** — aplicada el 13-dic a las 18:27:28 por la API de administración, con el OK de Marcelo de las 18:25:36 («Sí, aplica la v10.84.203»), versión `20261214002728`: `docs/migrations/v10.84.203_evidencia_de_autorizacion.sql`. Noviembre y diciembre de `indicadores_calcular` dan lo mismo que antes en todas las llaves; lo nuevo es «autorizaciones» (noviembre 4, diciembre 28 hasta hoy; piden 0: se pide desde el 14-dic).
+- El depósito `evidencias-autorizacion` (privado, 15 MB, JPG/PNG/WEBP/PDF); suben Pre-prensa, Secretaría, el vendedor (sus órdenes) y Dirección; ven los de PrintFlow (el vendedor, lo suyo). Las políticas de storage.objects van al final de la transacción (Central: CREATE POLICY bloquea storage.objects hasta el commit).
+- La tabla `public.evidencias_autorizacion` (sin llave a orders: la evidencia se queda aunque se borre la orden). Un disparador la cuida también por fuera de las funciones: nada se borra (ni con truncate) y lo único que cambia, una vez, es la marca.
+- `evidencia_agregar`, `evidencia_no_es_de_esta_orden`, `evidencias_que_faltan` (desde `evidencia_desde()`, el 14-dic a las 00:00 de México) y «autorizaciones» en `indicadores_calcular` (lo demás, letra por letra).
+- La tabla, en `supabase_realtime`.
+
+**Cómo se probó.**
+- **Vuelta 1, escrita antes del código** (`9ca1f01`): la tanda nueva **`sesion-7`** (la app real, ses-600 a ses-625, puerto 5476). Contra la 201 fallaban **25 de 26** (pasaba la reimpresión, que nunca pidió evidencia). Con el código, 22 de 26 a la primera; las 4 que fallaban eran de la prueba: supabase-js sube un Blob en multipart/form-data, como lo recibe Supabase de verdad, y la simulada no lo desarmaba (`parteDelArchivo`). Arreglada la simulada, 26 de 26.
+- La simulada de `sesion.mjs` contesta ahora Storage: subir, firmar y bajar, y el mismo archivo otra vez con 400 y statusCode «409», como Supabase. Las imágenes de prueba son PNG de verdad (`pngDe`) y el JPEG que sube la app se mide por su marca SOF.
+- Las pruebas de la 189 y la 193 que pasan por la ventana marcan «La subo después» si se ofrece (`responder()`), y siguen cuidando lo mismo. Cambiaron con la regla nueva:
+  - ses-402 («Teléfono») se fue: ahora es ses-605;
+  - ses-419 pasa por correo;
+  - ses-224 (el teclado) también decide la evidencia;
+  - ses-411 (la respuesta completa) cuenta la evidencia;
+  - det-161 ahora es `det-161-cliente-aprobo-pregunta-en-app-y-el-detalle-se-queda`: la pregunta es la ventana de App, como «Directo a CTP» en det-255.
+- ses-225 encontró que el aviso de «La subo después» ya no decía «Quedó la autorización del cliente». Ahora lo dice, con lo de la evidencia.
+- **Vuelta 2, por donde no se diseñó** (ses-640 a ses-659, escritas después del código, cada una con su sabotaje). Cubren:
+  - el doble clic;
+  - Esc con la foto puesta;
+  - el archivo vacío, la HEIC, el PDF de 11 MB, el .docx, el mismo archivo dos veces y siete archivos;
+  - la red que se cae una vez (Reintentar) y la que no vuelve («La subo después»);
+  - la base que no registra, y el depósito que ya tenía el archivo (409);
+  - la orden que otra sesión movió;
+  - un nombre con raya, acentos, emoji, árabe y 60 letras seguidas;
+  - 1366 y 1920 con seis archivos y el celular (390 px);
+  - Esc y doble clic en el envío, y Esc en «Agregar evidencia».
+  Con el código pasan 20 de 20. **Sabotajes: caen 19 de 19**, con tres aclaraciones:
+  - ses-643 no caía con el suyo: buscaba «HEIC» y el nombre del archivo ya lo traía. Ahora pide la explicación.
+  - El doble clic al registrar (ses-640) tiene **cuatro candados**: el de la ventana, el escudo de App al confirmar (`escudoDeClics`), el botón que se apaga y la etapa que App vuelve a mirar (la orden ya se ve movida). Quitando uno, dos o tres no se registra dos veces; quitando los cuatro, ses-640 cae (dos de cada cosa).
+  - ses-658 (el doble clic al enviar la prueba) no caía ni con los cuatro quitados. Era la prueba: con `.dblclick()` el segundo clic caía fuera, porque el botón cambia a «Registrando…» y se mueve. Ahora da los dos clics sobre el mismo botón, y con los cuatro quitados cae.
+- **La base:** el ensayo contra producción, deshecho (`docs/migrations/v10.84.203_ensayar.mjs`), dio 36 de 36, y sus 9 sabotajes caen. La tanda `permisos` trae 8 casos nuevos (`perm-ev-*`): quién registra y marca; que anon no ejecuta; que la tabla sólo se escribe por las funciones; que el depósito es privado y sin políticas para cambiar ni borrar.
+- `detalle`, `tablero`, `chips`, `todas` y `dashboard`: 548 de 548 (con det-161 nueva). El banco del detalle copia lo nuevo: los textos, `comoVaLaPrueba`, la sección de la evidencia y su lectura simulada.
+- 🔑 **El recorrido** (`npm run recorrido`) ya pasa por «No conformidades», «Indicadores del mes» y «Evidencias» (las dos de la ISO estaban fuera desde la 194 y la 195).
+
+**Qué NO se tocó.** order-files ni lo que ya está ahí; lo ya autorizado (no se pide evidencia de antes del 14-dic, aunque se le puede agregar desde su detalle); la reimpresión; el resto de `indicadores_calcular`.
+
+**Para Marcelo.**
+- La parte 2 (el enlace para que el cliente autorice desde su celular y el código para la foto desde el celular de Pre-prensa) espera tus respuestas a las 7 preguntas que pasó Central.
+- «En persona» sin firma tampoco está en los Términos (5.2): se quedó porque nadie pidió quitarlo. Si se va, es cambiar una línea.
+- Si quieres que también pida la evidencia de lo de antes (del 30-nov al 13-dic), es cambiar una fecha en la base (`evidencia_desde`).
+- Hablarlo con Noemí y Lupita: cada autorización pide ahora su evidencia (o «La subo después»).
+
+**Sin probar.** Con el celular de verdad (la cámara: el teléfono abre la cámara con «Tomar foto»; aquí se probó con el archivo que entrega). Con Noemí de verdad. En un lector de pantalla de verdad.
+
+---
+
 ## v10.84.201 — La Foil Vektor de alta, la Horizon inactiva con su nombre (BQ-460) y las 15 no conformidades revisadas (y la NC-0018, cerrada); y el candado cuenta las migraciones y a sí mismo — 4 al 9-dic-2026
 
 Marcelo, 4-dic, en la conversación «Pendientes interactivos del módulo ISO» (Central lo pasó a las 12:45 y a las 12:50):

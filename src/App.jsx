@@ -5804,6 +5804,7 @@ function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=nu
       ev.preparando?"que termine de preparar la evidencia":!ev.listos.length&&!despues&&"la evidencia (o «La subo después»)"].filter(Boolean).join(" y ")||null);
   const respuesta=()=>como==="reimpresion"?{como,de:deCual,modo}:como==="firmo"?{como,quien:q,laLlevo:quienLlevo,modo}:{como,quien:q,canal,modo};
   const subirYTerminar=lista=>sub.subir(lista,t=>onTerminado?.(t));
+  // el doble clic tiene CUATRO candados y ninguno sobra: éste (`enviando`), el escudo de App al confirmar (escudoDeClics), el botón que se apaga mientras registra y la etapa que registrarAutorizacion vuelve a mirar (ya ve la orden movida). Sin tres de ellos ses-640 todavía pasa; sin los cuatro, cae (registra y sube dos veces)
   const enviar=async()=>{if(falta||enviando.current||ocupado||fallo)return;enviando.current=true;setFase("registrando");
     try{
       const res=await onConfirm(respuesta());
@@ -5893,6 +5894,7 @@ function EnviarPruebaVentana({order,onConfirm,onClose}){
   const num=order.production_number||"la orden";
   const quienLleva=lleva===OTRA_PERSONA?limpiarQuien(llevaOtra):lleva;
   const falta=!como?"cómo le llega la prueba":como==="persona"?(!lleva?"quién la lleva":quienLleva.length<2?"quién la lleva (su nombre)":null):null;
+  // como en ComoAutorizoVentana, cuatro candados contra el doble clic (éste, el escudo de App, el botón apagado y la etapa que registrarEnvio vuelve a mirar): ninguno sobra (ses-658)
   const enviar=async()=>{if(falta||enviando.current)return;enviando.current=true;setSaving(true);try{await onConfirm(como==="persona"?{como,quien:quienLleva}:{como})}finally{enviando.current=false;setSaving(false)}};
   const elegir=(fijar,v)=>{fijar(v);setPreguntaSalir(false)};
   const tarjeta=sel=>({display:"flex",alignItems:"flex-start",gap:8,padding:"8px 11px",borderRadius:9,border:"1.5px solid "+(sel?C.ac:C.bd),background:sel?C.ac+"0e":C.bg,cursor:"pointer",fontSize:12,color:C.tx,minWidth:0,overflowWrap:"anywhere"});
