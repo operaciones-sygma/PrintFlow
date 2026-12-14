@@ -105,11 +105,15 @@ const TANDAS = [
   { nombre: "sesion-6", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "6" } },
   // v10.84.203 — y en siete: la evidencia de cada autorización del cliente (ISO 9001), desde ses-600, en su carpeta y su puerto (el 5476)
   { nombre: "sesion-7", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "7" } },
+  // v10.84.204 — y en ocho: el enlace del cliente y las fotos con el celular, desde ses-700, en su carpeta y su puerto (el 5477)
+  { nombre: "sesion-8", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "8" } },
   // v10.84.204 — las páginas públicas (el cliente autoriza su prueba desde el celular; el celular de Pre-prensa manda fotos): compiladas como en Vercel contra
   //   una Supabase de mentira, servidas en su puerto (el 5480) y con la función pública simulada, a 360, 390, 1366 y 1920
   { nombre: "publico", romper: "tests/romper/publico.mjs" },
   // sin banco ni navegador (v10.84.204): la lógica de la función pública evidencia-publica (supabase/functions/evidencia-publica/logica.js)
   { nombre: "funcion-publica", romper: "scripts/probar-funcion-publica.mjs" },
+  // sin banco ni navegador (v10.84.204): el código QR sin librerías de «Con el celular» (src/lib/qr.js), con un lector aparte que lo vuelve a leer
+  { nombre: "qr", romper: "scripts/probar-qr.mjs" },
   // las puertas de cancelar: la orden, la orden con folio, una parte y el plan matriz (v10.84.73, la critique de la noche del 12-oct);
   // el banco extrae las cuatro ventanas con extraer.mjs y simula lo que hace App al confirmar
   { nombre: "cancelar", gen: "tests/banco/gen-cancelar.mjs", romper: "tests/romper/cancelar.mjs", puerto: 5187 },

@@ -60,7 +60,7 @@ const partes = [
   //   antes no (la corrida doble). Sin esto el banco se quedaba en blanco y cada caso esperaba su tope (el candado de la 140 frenó por eso: «detalle» pasó de 12 min)
   //   v10.84.149 — y `vencidaAhora` pregunta `listaATiempo` (con `listaEn` y `finDeLaEntrega`): si el App.jsx las trae
   // v10.84.189; v10.84.193 — y lo que el detalle usa para decir cómo autorizó el cliente (las tres respuestas de la pregunta al salir de Diseño)
-  ...["TEXTO_SIN_PRUEBA", "TEXTO_APROBO_PRUEBA", "TEXTO_SIN_VER_PRUEBA", "TEXTO_REIMPRESION", "TEXTO_PRUEBA_APROBADA", "TEXTO_FIRMO_PRUEBA", "RE_QUIEN_Y_POR_DONDE", "RE_REIMPRESION", "RE_FIRMO", "RE_PRUEBA_APROBADA", "TEXTO_ENVIO_PRUEBA", "RE_ENVIO", "comoVaLaPrueba", "autorizacionDelCliente", "comoAutorizo"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
+  ...["TEXTO_SIN_PRUEBA", "TEXTO_APROBO_PRUEBA", "TEXTO_SIN_VER_PRUEBA", "TEXTO_REIMPRESION", "TEXTO_PRUEBA_APROBADA", "TEXTO_FIRMO_PRUEBA", "RE_QUIEN_Y_POR_DONDE", "RE_REIMPRESION", "RE_FIRMO", "RE_PRUEBA_APROBADA", "TEXTO_ENVIO_PRUEBA", "RE_ENVIO", "TEXTO_POR_EL_ENLACE", "RE_POR_EL_ENLACE", "comoVaLaPrueba", "autorizacionDelCliente", "comoAutorizo"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
   ...opcional(L.some(l => l.startsWith("const vencidaAhora=")), () => [line(/^const ETAPAS_LISTA=/, "ETAPAS_LISTA"), line(/^const esperaAlCliente=/, "esperaAlCliente"),
     //   v10.84.199 — y `listaEn` y `listaATiempo` cuentan con `ETAPAS_A_TIEMPO` (Empaque, Salidas y Recibida): si el App.jsx la trae. Sin ella el banco truena
     //   y «detalle» pasó de 12 minutos en el candado de la 199 (18:29-18:46), como en la 140
@@ -101,6 +101,9 @@ const partes = [
   line(/^const bizHoursAgo=/, "bizHoursAgo"), line(/^function bizDaysUntil\(/, "bizDaysUntil"), hasta(/^const getStale=/, /return null\};\s*$/, "getStale"),
   multi(/^const STAGE_RESPONSIBLE = \{/, "STAGE_RESPONSIBLE"), line(/^const VENDEDORES_CON_USUARIO = /, "VENDEDORES_CON_USUARIO"),
   fnBlock("vendorDisplayName"), fnBlock("orderResponsible"), line(/^const fmtM=/, "fmtM"), fnBlock("LiveTimer"),
+  // v10.84.204 — la marca «El cliente autorizó · por registrar» (alertasDeLaOrden la pide; el App.jsx de antes no la tiene): en el banco, ninguna decisión
+  ...opcional(L.some(l => l.startsWith("function decisionDelClientePorRegistrar(")), () => [line(/^let CLIENTE_DECIDIO=/, "CLIENTE_DECIDIO"), line(/^const ETAPAS_DEL_ENLACE=/, "ETAPAS_DEL_ENLACE"),
+    line(/^function decisionDelClientePorRegistrar\(/, "decisionDelClientePorRegistrar")].join("\n")),
   ...["alertasDeLaOrden", "banderasDeLaOrden", "accionesDelDetalle", "accionesDeLaFicha", "AgregarNota"].flatMap(n => opcional(L.some(l => l.startsWith("function " + n + "(")), () => fnBlock(n))),
   `const Q = new URLSearchParams(location.search);
 const CASO = Q.get("caso") || "factura", ROL = Q.get("rol") || "karla", FALLA = Q.get("falla") || "";
@@ -147,6 +150,9 @@ function SignedImg({ src, alt, style, onClick, title, fallback }) { return <img 
   ...["EV_DEPOSITO", "pesoEnPalabras", "errorEnPalabras", "porQueNoSeSubio"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
   ...opcional(L.some(l => l.startsWith("function EvidenciaDeLaOrden(")), () => "let AUTH_UID = null;"),
   ...["userDisplayName", "MarcarNoEsDeEstaOrden", "EvidenciaDeLaOrden"].flatMap(n => opcional(L.some(l => l.startsWith("function " + n + "(")) && L.some(l => l.startsWith("function EvidenciaDeLaOrden(")), () => fnBlock(n))),
+  // v10.84.204 — el enlace al cliente en el detalle (opcional: el App.jsx de antes no lo tiene). En el banco la base no tiene enlaces: no dice nada, o «Sin enlace»
+  ...["PRUEBAS_DEPOSITO", "motivoDelApagado"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
+  ...opcional(L.some(l => l.startsWith("function EnlaceDelCliente(")), () => fnBlock("EnlaceDelCliente")),
   fnBlock("DetailModal"),
   ...["MasDelDetalle", "MenuMasDelDetalle"].flatMap(n => opcional(L.some(l => l.startsWith("function " + n + "(")), () => fnBlock(n))),
   `const BASE = { id: "OP-MUH77BVYVQW", client: "SILVIA MARGARITA MARTINEZ HERNANDEZ", client_id: "c1", client_agent: "ALEJANDRA DELGADO",

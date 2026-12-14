@@ -15,6 +15,7 @@
 //   4 desde ses-300 (v10.84.190, la cuenta: una sola cuenta nombre@sygma.mx), 5 desde ses-400 (v10.84.193, salir de Diseño pregunta cómo autorizó el cliente),
 //   6 desde ses-500 (v10.84.197, «Pon tu contraseña nueva»: los casos de las cinco apps, tests/romper/contrasena-casos.mjs);
 //   7 desde ses-600 (v10.84.203, la evidencia de cada autorización del cliente: su depósito, «Firmó la prueba en papel», «Enviar Prueba al Cliente»);
+//   8 desde ses-700 (v10.84.204, el enlace del cliente y las fotos con el celular: «Mandar enlace al cliente», la ventana que viene llena, «Con el celular»);
 //   sin SESION_PARTE, todos
 import fs from "node:fs";
 import path from "node:path";
@@ -27,7 +28,7 @@ import { encabezadosDeVercel } from "../../scripts/encabezados-vercel.mjs";   //
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = process.argv[2] || path.join(RAIZ, "tests", "salida", "sesion");
 const PARTE = process.env.SESION_PARTE || "";
-const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" || PARTE === "7" ? "-" + PARTE : ""));
+const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" || PARTE === "7" || PARTE === "8" ? "-" + PARTE : ""));
 fs.mkdirSync(OUT, { recursive: true });
 const SIMULADA = "https://simulada.supabase.co";
 const ANON = "llave-anon-simulada";
@@ -70,7 +71,7 @@ try {
 }
 // (16-oct, la auditoría del candado: era el 5190, el del banco de «plan»; de a 6 tandas corrieron juntas y «plan» no pudo servir su banco. Ahora un
 //   puerto fuera de los de los bancos, 5183-5199; can-g10 lo vigila)
-const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "7" ? { port: 5476 } : PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
+const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "8" ? { port: 5477 } : PARTE === "7" ? { port: 5476 } : PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
 const BASE = String(servidor.resolvedUrls?.local?.[0] || "http://127.0.0.1:5470/").replace(/\/$/, "");
 const ORIGEN = new URL(BASE).origin;
 
@@ -229,7 +230,13 @@ async function rutear(ctx, s) {
         // v10.84.179 — lo relacionado de UNA orden, como PostgREST: sólo lo suyo
         const deUna = (RELACIONADAS.has(tabla) || tabla === "evidencias_autorizacion") && /^eq\./.test(pedida || "");   // v10.84.203 — y la evidencia de una orden
         if (deUna && s.relacionFalla && RELACIONADAS.has(tabla)) return J(500, { message: "falla de prueba al leer lo de una orden" });
-        const filas = deUna && Array.isArray(s.filas[tabla]) ? s.filas[tabla].filter(f => f.order_id === pedida.slice(3)) : s.filas[tabla];
+        let filas = deUna && Array.isArray(s.filas[tabla]) ? s.filas[tabla].filter(f => f.order_id === pedida.slice(3)) : s.filas[tabla];
+        if (NUEVAS_204.has(tabla) && Array.isArray(filas)) {   // v10.84.204
+          for (const [k, v] of url.searchParams) { if (["select", "order", "offset", "limit"].includes(k)) continue;
+            if (v.startsWith("eq.")) filas = filas.filter(f => String(f[k]) === v.slice(3)); else if (v.startsWith("gte.")) filas = filas.filter(f => String(f[k] ?? "") >= v.slice(4)); }
+          const ord = url.searchParams.get("order");
+          if (ord) { const [col, dir] = ord.split(",")[0].split("."); filas = filas.slice().sort((a, b) => (String(a[col] ?? "") < String(b[col] ?? "") ? -1 : String(a[col] ?? "") > String(b[col] ?? "") ? 1 : 0) * (dir === "desc" ? -1 : 1)); }
+        }
         if (s.retraso[tabla]) await new Promise(r => setTimeout(r, s.retraso[tabla]));
         if (filas === "falla") return J(503, { message: "upstream connect error (prueba)" });
         if (!filas) return J(200, [], { "content-range": "*/0" });
@@ -263,6 +270,8 @@ async function rutear(ctx, s) {
       const parte = parteDelArchivo(bytes, String(h["content-type"] || ""));
       s.almacen.push({ t: Date.now(), m, ruta, quien, tipo: parte.tipo, upsert: String(h["x-upsert"] || ""), bytes: parte.bytes ? parte.bytes.length : 0, cuerpo: parte.bytes });
       const firmarVarias = /^\/storage\/v1\/object\/sign\/([^/]+)$/.exec(ruta), firmarUna = /^\/storage\/v1\/object\/sign\/([^/]+)\/(.+)$/.exec(ruta);
+      // v10.84.204 — lo que se bajó de verdad (la foto que mandó el celular, con sus bytes): `s.bytesFirmados["<depósito>/<ruta>"]`
+      if (m === "GET" && firmarUna && s.bytesFirmados && s.bytesFirmados[firmarUna[1] + "/" + decodeURIComponent(firmarUna[2])]) return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/octet-stream" }, body: s.bytesFirmados[firmarUna[1] + "/" + decodeURIComponent(firmarUna[2])] });
       if (m === "GET" && firmarUna) return route.fulfill({ status: 200, headers: { ...cors, "content-type": /\.pdf$/.test(firmarUna[2]) ? "application/pdf" : "image/png" }, body: /\.pdf$/.test(firmarUna[2]) ? Buffer.from("%PDF-1.4\n%%EOF\n") : PNG_1x1 });
       if (quien !== "usuario") return J(400, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" });
       if (m === "POST" && firmarVarias) return J(200, (cuerpo.paths || []).map(pth => ({ path: pth, signedURL: "/object/sign/" + firmarVarias[1] + "/" + pth + "?token=t", error: null })));
@@ -324,6 +333,8 @@ async function entrar(p, s, usuario = "karla", pass = "buena") {
   return esperarEntrada(p);
 }
 const RELACIONADAS = new Set(["order_timeline", "order_comments", "order_waste", "order_machine_log", "order_notes"]);
+// v10.84.204 — lo del cliente (versiones, enlaces, decisiones, códigos y fotos del celular): como PostgREST, con los filtros eq. y gte. que se pidan y su orden
+const NUEVAS_204 = new Set(["pruebas_cliente", "enlaces_cliente", "decisiones_cliente", "codigos_foto", "fotos_celular"]);
 // v10.84.190 — las dos maneras de pedir el perfil: por la cuenta (la de hoy) y por el nombre (la de antes; la corrida doble y la vuelta atrás la siguen usando)
 function esPerfil(ruta) { return ruta === "/rest/v1/rpc/get_user_session" || ruta === "/rest/v1/rpc/get_my_session"; }
 async function abrirYEntrar(p, s, usuario = "karla") {
@@ -357,7 +368,7 @@ const cualesAnonimas = (s, t0) => s.peticiones.filter(x => x.t >= t0 && x.quien 
 
 async function caso(nombre, fn, { viewport = { width: 1366, height: 768 } } = {}) {
   const numeroDelCaso = Number((/^ses-(\d+)/.exec(nombre) || [])[1]);
-  if (PARTE && (numeroDelCaso >= 600 ? "7" : numeroDelCaso >= 500 ? "6" :numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
+  if (PARTE && (numeroDelCaso >= 700 ? "8" : numeroDelCaso >= 600 ? "7" : numeroDelCaso >= 500 ? "6" :numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
   if (process.env.SOLO && !new RegExp(process.env.SOLO).test(nombre)) return;
   const s = simulada();
   const ctx = await browser.newContext({ viewport });
@@ -5275,6 +5286,475 @@ await caso("ses-659-agregar-desde-el-detalle-esc-con-la-foto-pregunta", async ({
   await p.keyboard.press("Escape"); await p.waitForTimeout(400);
   const pregunta = await v.getByText(/¿Salir sin guardar\?/).count();
   ok("ses-659-agregar-desde-el-detalle-esc-con-la-foto-pregunta", pregunta === 1 && subidasA(s).length === 0, `${pregunta ? "pregunta" : "NO PREGUNTA"} · subidas ${subidasA(s).length}`);
+});
+
+// ═══ v10.84.204 — LA PARTE 2: EL ENLACE DEL CLIENTE Y LAS FOTOS CON EL CELULAR (Marcelo, 13-dic, por Central: «sí, van todas las recomendadas») ═══
+//   Lo que se decidió: docs/autorizacion-por-enlace.md. En la app:
+//   · «Mandar enlace al cliente» en el detalle de la orden que espera al cliente (Diseño o «Aprobación»): la versión que va a ver (la última, o una nueva,
+//     achicada a 3000 px) y el enlace, que se enseña UNA vez, con Copiar, WhatsApp y correo; el detalle dice cómo va (enviado, abierto, apagado) y lo que decidió;
+//   · lo que el cliente decide NO mueve la orden: la ficha dice «El cliente autorizó · por registrar» y la ventana de registrar viene llena, con su firma como
+//     evidencia (ya está en el depósito: sólo se registra, origen «enlace»);
+//   · «Con el celular»: un código con su QR; las fotos que manda el celular llegan solas a la lista y se guardan tal cual (origen «celular»); las que llegaron y
+//     no se registraron se ofrecen después; la firma del enlace que no se pudo agregar al registrar, también.
+//   Vuelta 1: escritas contra la primera versión (SESION_PARTE=8, desde ses-700).
+const BUCKET_PRUEBAS = "pruebas-cliente", BUCKET_FOTOS = "fotos-celular";
+const TOKEN_204 = "Tk3n_de-prueba-0123456789abcdefg", CODIGO_204 = "Cd1g_de-prueba-0123456789abcdefg";
+const HF_204 = "f".repeat(64);
+const OCHO_204 = ["textos", "datos", "medidas", "colores", "logos", "acabados", "frente_vuelta", "cantidad"];
+const CON_CONTACTO = { client_phone: "4771234567", client_lada: "+52", client_email: "compras@lacteosdelbajio.mx", product: "Etiquetas para queso fresco" };
+const PRUEBA204 = (pn, v = 1, x = {}) => ({ id: "pr-" + pn + "-" + v, order_id: "OP-" + pn, version: v, ruta: "OP-" + pn + "/" + String(v).repeat(64) + ".jpg", huella: String(v).repeat(64),
+  nombre: "prueba-v" + v + ".jpg", tipo: "image/jpeg", bytes: 204800, subida_en: haceH(5), subida_por_usuario: "preprensa", ...x });
+const ENLACE204 = (pn, id, x = {}) => ({ id, order_id: "OP-" + pn, prueba_id: "pr-" + pn + "-1", creado_en: haceH(4), creado_por_nombre: "Noemí", creado_por_rol: "preprensa",
+  vence_en: new Date(Date.now() + 6 * 864e5).toISOString(), abierto_en: null, ultima_apertura: null, aperturas: 0, decidido_en: null, anulado_en: null, anulado_motivo: null, ...x });
+const DECISION204 = (pn, enlaceId, x = {}) => ({ id: "de-" + enlaceId, enlace_id: enlaceId, order_id: "OP-" + pn, decision: "autorizo", revisado: OCHO_204, cambios: null,
+  nombre: "José Pérez", puesto: "Compras", decidida_en: haceH(1), prueba_version: 1, prueba_tipo: "image/jpeg", firma_ruta: "OP-" + pn + "/" + HF_204 + ".png", firma_huella: HF_204, firma_bytes: 4321, ...x });
+// la base del cliente: lo que contestan sus funciones (como la migración v10.84.204; el ensayo la probó contra producción)
+const conLaBaseDelCliente = (s, { pruebas = [], enlaces = [], decisiones = [], fotos = [] } = {}) => {
+  conLaBaseDeEvidencias(s);
+  Object.assign(s.filas, { pruebas_cliente: pruebas.slice(), enlaces_cliente: enlaces.slice(), decisiones_cliente: decisiones.slice(), fotos_celular: fotos.slice(), codigos_foto: [] });
+  s.contesta["rpc/prueba_cliente_agregar"] = (m, c) => {
+    const ya = s.filas.pruebas_cliente.find(x => x.ruta === c.p_ruta); if (ya) return ya;
+    const v = s.filas.pruebas_cliente.filter(x => x.order_id === c.p_order_id).length + 1;
+    const f = { id: "pr-n" + v, order_id: c.p_order_id, version: v, ruta: c.p_ruta, huella: c.p_huella, nombre: c.p_nombre, tipo: c.p_tipo, bytes: c.p_bytes, subida_en: new Date().toISOString(), subida_por_usuario: "preprensa" };
+    s.filas.enlaces_cliente.forEach(x => { if (x.order_id === c.p_order_id && !x.decidido_en && !x.anulado_en) Object.assign(x, { anulado_en: new Date().toISOString(), anulado_motivo: "nueva_version" }); });
+    s.filas.pruebas_cliente.unshift(f); return f;
+  };
+  s.contesta["rpc/enlace_crear"] = (m, c) => {
+    const pr = s.filas.pruebas_cliente.find(x => x.id === c.p_prueba_id);
+    s.filas.enlaces_cliente.forEach(x => { if (x.order_id === c.p_order_id && !x.decidido_en && !x.anulado_en) Object.assign(x, { anulado_en: new Date().toISOString(), anulado_motivo: "nuevo_enlace" }); });
+    const e = ENLACE204(String(c.p_order_id).replace(/^OP-/, ""), "en-n" + (s.filas.enlaces_cliente.length + 1), { prueba_id: c.p_prueba_id, creado_en: new Date().toISOString(), vence_en: new Date(Date.now() + 7 * 864e5).toISOString() });
+    s.filas.enlaces_cliente.unshift(e);
+    return { enlace_id: e.id, token: TOKEN_204, vence_en: e.vence_en, version: pr ? pr.version : 1, creado_en: e.creado_en };
+  };
+  s.contesta["rpc/enlace_anular"] = (m, c) => { const e = s.filas.enlaces_cliente.find(x => x.id === c.p_enlace_id); if (e && !e.anulado_en) Object.assign(e, { anulado_en: new Date().toISOString(), anulado_motivo: "a_mano" }); return e || null; };
+  s.contesta["rpc/codigo_foto_crear"] = (m, c) => { const id = "cf-" + (s.filas.codigos_foto.length + 1); s.filas.codigos_foto.push({ id, order_id: c.p_order_id });
+    return { codigo_id: id, codigo: CODIGO_204, vence_en: new Date(Date.now() + 10 * 60e3).toISOString(), max_fotos: 5, ahora: new Date().toISOString() }; };
+  s.contesta["rpc/codigo_foto_cerrar"] = (m, c) => ({ id: c.p_codigo_id, cerrado_motivo: c.p_motivo });
+};
+// una foto que llegó del celular (de paso): su renglón y sus bytes (lo que contesta su liga firmada)
+const fotoDelCelular = (s, pn, codigoId, buf, tipo = "image/png") => {
+  const h = huellaDe(buf), ext = tipo === "image/png" ? "png" : "jpg", ruta = "OP-" + pn + "/" + h + "." + ext;
+  s.bytesFirmados = { ...(s.bytesFirmados || {}), [BUCKET_FOTOS + "/" + ruta]: buf };
+  const f = { id: "fc-" + h.slice(0, 8), codigo_id: codigoId, order_id: "OP-" + pn, ruta, huella: h, tipo, bytes: buf.length, subida_en: new Date().toISOString() };
+  s.filas.fotos_celular = [...(Array.isArray(s.filas.fotos_celular) ? s.filas.fotos_celular : []), f];
+  return f;
+};
+const grupoEnlace = d => d.getByRole("group", { name: "El enlace al cliente" });
+const ventanaEnlace = p => p.getByRole("dialog", { name: /Mandar enlace al cliente|El enlace de/ });
+const mandarEnlaceDesde = async (p, dlg) => { await grupoEnlace(dlg).getByRole("button", { name: /Mandar (otro )?enlace/ }).click(); const v = ventanaEnlace(p); await v.waitFor({ timeout: 6000 }); await p.waitForTimeout(400); return v; };
+const ligaDe = v => v.locator("#enlace-liga").inputValue().catch(() => "");
+const esperarLiga = async (v, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const x = await ligaDe(v); if (x) return x; await new Promise(r => setTimeout(r, 150)); } return ""; };
+const ventanaAgregar204 = p => p.getByRole("dialog", { name: /Agregar evidencia/ });
+
+await caso("ses-700-mandar-enlace-sube-la-version-achicada-y-ensena-el-enlace-una-vez", async ({ p, s }) => {
+  s.filas = enDiseno("P-1700", CON_CONTACTO); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1700");
+  const sinEnlace = await leerTexto(grupoEnlace(dlg)).catch(() => "");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.locator('input[type="file"]').setInputFiles({ name: "Etiqueta queso v1.png", mimeType: "image/png", buffer: pngDe(4000, 3000) });
+  await v.getByText(/Imagen · \d/).waitFor({ timeout: 15000 });
+  await v.getByRole("button", { name: "Crear el enlace" }).click();
+  const liga = await esperarLiga(v);
+  const sub = subidasA(s, BUCKET_PRUEBAS), m = sub[0] && medidasJpeg(sub[0].cuerpo), h = sub[0] ? huellaDe(sub[0].cuerpo) : "";
+  const ag = llamadasA(s, "prueba_cliente_agregar").map(x => x.cuerpo), cr = llamadasA(s, "enlace_crear").map(x => x.cuerpo);
+  const wa = await v.getByRole("link", { name: /WhatsApp/ }).getAttribute("href").catch(() => ""), correo = await v.getByRole("link", { name: /Correo/ }).getAttribute("href").catch(() => "");
+  const textoWa = (() => { try { return decodeURIComponent(new URL(wa).searchParams.get("text") || ""); } catch { return ""; } })();
+  ok("ses-700-mandar-enlace-sube-la-version-achicada-y-ensena-el-enlace-una-vez",
+    /Sin enlace/.test(sinEnlace) && sub.length === 1 && sub[0].tipo === "image/jpeg" && m && Math.max(m.ancho, m.alto) === 3000 && sub[0].ruta === "/storage/v1/object/" + BUCKET_PRUEBAS + "/OP-P-1700/" + h + ".jpg"
+    && ag.length === 1 && ag[0].p_ruta === "OP-P-1700/" + h + ".jpg" && ag[0].p_huella === h && ag[0].p_bytes === sub[0].bytes && cr.length === 1 && cr[0].p_prueba_id === "pr-n1"
+    && liga === "https://produccion.sygma.mx/autoriza/#t=" + TOKEN_204 && wa.startsWith("https://wa.me/524771234567?text=") && textoWa.includes(liga) && textoWa.includes("P-1700")
+    && correo.startsWith("mailto:compras%40lacteosdelbajio.mx?") && decodeURIComponent(correo).includes(liga) && aOrderFiles(s) === 0,
+    `antes «${sinEnlace.slice(0, 80)}» · subidas ${sub.map(x => x.ruta + " " + x.tipo + " " + x.bytes).join(", ") || "ninguna"} · medidas ${JSON.stringify(m)} · agregar ${JSON.stringify(ag).slice(0, 160)} · crear ${JSON.stringify(cr)} · liga «${liga}» · wa «${wa.slice(0, 60)}» · correo «${correo.slice(0, 60)}»`);
+});
+await caso("ses-701-con-una-version-ya-subida-se-manda-esa-sin-subir-nada", async ({ p, s }) => {
+  s.filas = enDiseno("P-1701", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1701", 1)] });
+  const dlg = await abrirOrden(p, s, "P-1701");
+  const v = await mandarEnlaceDesde(p, dlg);
+  const escogida = await v.getByRole("radio", { name: /La versión 1/ }).isChecked().catch(() => false);
+  await v.getByRole("button", { name: "Crear el enlace" }).click();
+  const liga = await esperarLiga(v);
+  const cr = llamadasA(s, "enlace_crear").map(x => x.cuerpo);
+  ok("ses-701-con-una-version-ya-subida-se-manda-esa-sin-subir-nada", escogida && !!liga && subidasA(s, BUCKET_PRUEBAS).length === 0 && llamadasA(s, "prueba_cliente_agregar").length === 0 && cr.length === 1 && cr[0].p_prueba_id === "pr-P-1701-1",
+    `la versión 1 escogida ${escogida} · liga «${liga}» · subidas ${subidasA(s, BUCKET_PRUEBAS).length} · crear ${JSON.stringify(cr)}`);
+});
+await caso("ses-702-cerrar-sin-mandarlo-pregunta-y-con-copiar-ya-no", async ({ p, s }) => {
+  s.filas = enDiseno("P-1702", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1702", 1)] });
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  const dlg = await abrirOrden(p, s, "P-1702");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.getByRole("button", { name: "Crear el enlace" }).click(); await esperarLiga(v);
+  await v.getByRole("button", { name: "Listo" }).click(); await p.waitForTimeout(300);
+  const pregunta = await v.getByText(/Cerrar sin mandarlo/).count(), sigue = await v.count();
+  await v.getByRole("button", { name: "Seguir aquí" }).click();
+  await v.getByRole("button", { name: /^Copiar/ }).click(); await p.waitForTimeout(300);
+  const copiado = await v.getByRole("button", { name: /Copiado/ }).count();
+  await v.getByRole("button", { name: "Listo" }).click(); await p.waitForTimeout(400);
+  ok("ses-702-cerrar-sin-mandarlo-pregunta-y-con-copiar-ya-no", pregunta === 1 && sigue === 1 && copiado === 1 && (await ventanaEnlace(p).count()) === 0,
+    `pregunta ${pregunta} · seguía ${sigue} · «Copiado» ${copiado} · al final abierta ${await ventanaEnlace(p).count()}`);
+});
+await caso("ses-703-si-la-base-no-crea-el-enlace-lo-dice-y-se-reintenta", async ({ p, s }) => {
+  s.filas = enDiseno("P-1703", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1703", 1)] });
+  s.rpcFalla = "enlace_crear";
+  const dlg = await abrirOrden(p, s, "P-1703");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.getByRole("button", { name: "Crear el enlace" }).click(); await p.waitForTimeout(1200);
+  const err = await leerTexto(v), sinLiga = !(await ligaDe(v));
+  s.rpcFalla = null;
+  await v.getByRole("button", { name: "Crear el enlace" }).click();
+  const liga = await esperarLiga(v);
+  ok("ses-703-si-la-base-no-crea-el-enlace-lo-dice-y-se-reintenta", /No se creó el enlace/.test(err) && sinLiga && !!liga, `«${dicho(err, /No se creó[^.]*\./)}» · sin liga ${sinLiga} · después «${liga}»`);
+});
+await caso("ses-704-produccion-y-visor-no-mandan-enlace", async ({ p, s }) => {
+  s.filas = enDiseno("P-1704", CON_CONTACTO); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1704", "gerardo");
+  const boton = await dlg.getByRole("button", { name: /Mandar (otro )?enlace/ }).count();
+  ok("ses-704-produccion-y-visor-no-mandan-enlace", boton === 0, `Gerardo ve «Mandar enlace» ${boton} veces`);
+});
+await caso("ses-705-la-orden-que-ya-no-espera-no-ofrece-mandar-pero-dice-lo-que-decidio", async ({ p, s }) => {
+  const f = autorizada("P-1705", 9705, "✅ Cliente aprobó la prueba por el enlace · José Pérez (Compras)" + A_CTP);
+  s.filas = f; conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1705", 1)], enlaces: [ENLACE204("P-1705", "en-1", { decidido_en: haceH(3) })], decisiones: [DECISION204("P-1705", "en-1", { decidida_en: haceH(3) })] });
+  const dlg = await abrirOrden(p, s, "P-1705");
+  const g = await leerTexto(grupoEnlace(dlg)).catch(() => ""), boton = await dlg.getByRole("button", { name: /Mandar (otro )?enlace/ }).count();
+  ok("ses-705-la-orden-que-ya-no-espera-no-ofrece-mandar-pero-dice-lo-que-decidio", boton === 0 && /El cliente autorizó por el enlace/.test(g) && /José Pérez \(Compras\)/.test(g) && !/Falta registrarla/.test(g),
+    `botón ${boton} · «${g.slice(0, 200)}»`);
+});
+await caso("ses-706-el-enlace-vivo-dice-como-va-y-se-apaga", async ({ p, s }) => {
+  s.filas = enDiseno("P-1706", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1706", 1)], enlaces: [ENLACE204("P-1706", "en-1", { aperturas: 2, abierto_en: haceH(3), ultima_apertura: haceH(2) })] });
+  const dlg = await abrirOrden(p, s, "P-1706");
+  const g = grupoEnlace(dlg), antes = await leerTexto(g);
+  await g.getByRole("button", { name: "Apagar el enlace" }).click(); await p.waitForTimeout(1200);
+  const an = llamadasA(s, "enlace_anular").map(x => x.cuerpo), despues = await leerTexto(g);
+  ok("ses-706-el-enlace-vivo-dice-como-va-y-se-apaga", /Enviado el .+ por Noemí · versión 1 · vale hasta el .+ · lo abrió 2 veces/.test(antes) && an.length === 1 && an[0].p_enlace_id === "en-1" && /se apagó a mano/.test(despues),
+    `antes «${antes.slice(0, 200)}» · anular ${JSON.stringify(an)} · después «${despues.slice(0, 160)}»`);
+});
+await caso("ses-707-autorizo-por-el-enlace-la-ficha-y-el-detalle-dicen-por-registrar", async ({ p, s }) => {
+  s.filas = enDiseno("P-1707", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1707", 1)], enlaces: [ENLACE204("P-1707", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1707", "en-1")] });
+  await aTodas(p, s, "noemi");
+  const ficha = await leerTexto(fichaDe(p, "P-1707")).catch(() => "");
+  const dlg = await abrirFicha(p, "P-1707");
+  const g = await leerTexto(grupoEnlace(dlg)).catch(() => ""), enElDetalle = await leerTexto(dlg);
+  ok("ses-707-autorizo-por-el-enlace-la-ficha-y-el-detalle-dicen-por-registrar", /El cliente autorizó · por registrar/.test(ficha) && /El cliente autorizó por el enlace/.test(g) && /José Pérez \(Compras\)/.test(g)
+    && /revisó los 8 puntos/.test(g) && /Falta registrarla/.test(g) && /El cliente autorizó · por registrar/.test(enElDetalle),
+    `ficha «${dicho(ficha, /El cliente[^·]*· por registrar/)}» · grupo «${g.slice(0, 220)}»`);
+});
+await caso("ses-708-registrar-viene-lleno-y-la-firma-entra-como-evidencia-sin-subirla", async ({ p, s }) => {
+  s.filas = enDiseno("P-1708", CON_CONTACTO); s.ordenesSeMueven = true;
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1708", 1)], enlaces: [ENLACE204("P-1708", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1708", "en-1")] });
+  const dlg = await abrirOrden(p, s, "P-1708");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p), t = await leerTexto(v);
+  const escogida = await v.getByRole("radio", { name: /^Autorizó por el enlace/ }).isChecked().catch(() => false), despues = await v.getByRole("checkbox", { name: /La subo después/ }).count();
+  const apagado = await pasarApagado(p);
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(400);
+  const u = escritoEn(s, "orders", "PATCH")[0]?.cuerpo, tl = escritoEn(s, "order_timeline")[0]?.cuerpo, rpc = llamadasA(s, "evidencia_agregar").map(x => x.cuerpo);
+  ok("ses-708-registrar-viene-lleno-y-la-firma-entra-como-evidencia-sin-subirla", escogida && /José Pérez · Compras/.test(t) && despues === 0 && !apagado && u?.stage === "ctp"
+    && tl?.action === "✅ Cliente aprobó la prueba por el enlace · José Pérez (Compras)" + A_CTP && rpc.length === 1 && rpc[0].p_origen === "enlace" && rpc[0].p_ruta === "OP-P-1708/" + HF_204 + ".png"
+    && rpc[0].p_huella === HF_204 && rpc[0].p_tipo === "image/png" && rpc[0].p_bytes === 4321 && /Firma de José Pérez/.test(rpc[0].p_nombre || "") && subidasA(s).length === 0,
+    `escogida ${escogida} · «La subo después» ${despues} · apagado ${apagado} · etapa ${u?.stage} · «${tl?.action}» · evidencia ${JSON.stringify(rpc).slice(0, 220)} · subidas ${subidasA(s).length}`);
+});
+await caso("ses-709-con-cambios-la-ventana-los-ensena-y-el-renglon-lo-dice", async ({ p, s }) => {
+  s.filas = enDiseno("P-1709", CON_CONTACTO); s.ordenesSeMueven = true;
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1709", 1)], enlaces: [ENLACE204("P-1709", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1709", "en-1", { decision: "con_cambios", cambios: "El teléfono es 477 123 4567", revisado: ["textos"] })] });
+  await aTodas(p, s, "noemi");
+  const ficha = await leerTexto(fichaDe(p, "P-1709")).catch(() => "");
+  const dlg = await abrirFicha(p, "P-1709");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p), t = await leerTexto(v);
+  await pasar(p);
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 15000);
+  const tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-709-con-cambios-la-ventana-los-ensena-y-el-renglon-lo-dice", /Autorizó con cambios · por registrar/.test(ficha) && /Pidió estos cambios: El teléfono es 477 123 4567/.test(t)
+    && tl?.action === "✅ Cliente aprobó la prueba por el enlace, con cambios · José Pérez (Compras)" + A_CTP, `ficha «${dicho(ficha, /Autorizó con cambios[^·]*· por registrar/)}» · ventana «${dicho(t, /Pidió[^.]*/)}» · «${tl?.action}»`);
+});
+await caso("ses-710-no-autorizo-la-ficha-lo-dice-y-registrar-no-ofrece-el-enlace", async ({ p, s }) => {
+  s.filas = enDiseno("P-1710", CON_CONTACTO);
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1710", 1)], enlaces: [ENLACE204("P-1710", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1710", "en-1", { decision: "no_autorizo", cambios: "El logo va más grande", revisado: [], firma_ruta: null, firma_huella: null, firma_bytes: null })] });
+  await aTodas(p, s, "noemi");
+  const ficha = await leerTexto(fichaDe(p, "P-1710")).catch(() => "");
+  const dlg = await abrirFicha(p, "P-1710");
+  const g = await leerTexto(grupoEnlace(dlg)).catch(() => "");
+  await autorizar(p, dlg);
+  const opcion = await ventanaAut(p).getByRole("radio", { name: /por el enlace/ }).count();
+  ok("ses-710-no-autorizo-la-ficha-lo-dice-y-registrar-no-ofrece-el-enlace", /El cliente no autorizó/.test(ficha) && /Qué corregir: El logo va más grande/.test(g) && /Mandar otro enlace/.test(g) && opcion === 0,
+    `ficha «${dicho(ficha, /El cliente no autorizó/)}» · grupo «${g.slice(0, 200)}» · opción del enlace ${opcion}`);
+});
+await caso("ses-711-la-decision-de-un-enlace-viejo-no-cuenta", async ({ p, s }) => {
+  s.filas = enDiseno("P-1711", CON_CONTACTO);
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1711", 2, { id: "pr-P-1711-2" }), PRUEBA204("P-1711", 1)],
+    enlaces: [ENLACE204("P-1711", "en-2", { prueba_id: "pr-P-1711-2", creado_en: haceH(1) }), ENLACE204("P-1711", "en-1", { creado_en: haceH(6), decidido_en: haceH(5) })],
+    decisiones: [DECISION204("P-1711", "en-1", { decidida_en: haceH(5) })] });
+  await aTodas(p, s, "noemi");
+  const ficha = await leerTexto(fichaDe(p, "P-1711")).catch(() => "");
+  const dlg = await abrirFicha(p, "P-1711");
+  await autorizar(p, dlg);
+  const opcion = await ventanaAut(p).getByRole("radio", { name: /por el enlace/ }).count();
+  ok("ses-711-la-decision-de-un-enlace-viejo-no-cuenta", !/por registrar/.test(ficha) && opcion === 0, `ficha «${dicho(ficha, /[^·]*por registrar/)}» · opción ${opcion}`);
+});
+await caso("ses-712-la-decision-ya-registrada-no-se-ofrece-otra-vez", async ({ p, s }) => {
+  s.filas = enDiseno("P-1712", { ...CON_CONTACTO, proof_approved: haceH(1) });
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1712", 1)], enlaces: [ENLACE204("P-1712", "en-1", { decidido_en: haceH(3) })], decisiones: [DECISION204("P-1712", "en-1", { decidida_en: haceH(3) })] });
+  await aTodas(p, s, "noemi");
+  const ficha = await leerTexto(fichaDe(p, "P-1712")).catch(() => "");
+  ok("ses-712-la-decision-ya-registrada-no-se-ofrece-otra-vez", !/por registrar/.test(ficha), `ficha «${dicho(ficha, /[^·]*por registrar/)}»`);
+});
+await caso("ses-713-cliente-aprobo-con-el-enlace-dice-prueba-aprobada-por-el-enlace", async ({ p, s }) => {
+  const f = enAprobacion("P-1713", "🖨️ Prueba → 👤 Aprobación", CON_CONTACTO);
+  s.filas = f; s.ordenesSeMueven = true;
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1713", 1)], enlaces: [ENLACE204("P-1713", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1713", "en-1")] });
+  const dlg = await abrirOrden(p, s, "P-1713");
+  await dlg.getByRole("button", { name: "Cliente Aprobó", exact: true }).click();
+  const v = ventanaAprob(p); await v.waitFor({ timeout: 6000 });
+  const escogida = await v.getByRole("radio", { name: /^La aprobó por el enlace/ }).isChecked().catch(() => false);
+  await v.getByRole("button", { name: PASAR }).click();
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 15000);
+  const tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-713-cliente-aprobo-con-el-enlace-dice-prueba-aprobada-por-el-enlace", escogida && String(tl?.action || "").startsWith("✅ Prueba aprobada por el enlace · José Pérez (Compras) · "), `escogida ${escogida} · «${tl?.action}»`);
+});
+await caso("ses-714-la-firma-del-enlace-se-ve-como-tal-en-la-evidencia", async ({ p, s }) => {
+  const f = autorizada("P-1714", 9714, "✅ Cliente aprobó la prueba por el enlace · José Pérez (Compras)" + A_CTP);
+  s.filas = f; conLaBaseDelCliente(s);
+  s.filas.evidencias_autorizacion = [EVID("P-1714", "ev-1", 9714, { ruta: "OP-P-1714/" + HF_204 + ".png", huella: HF_204, nombre: "Firma de José Pérez.png", tipo: "image/png", bytes: 4321, origen: "enlace" })];
+  const dlg = await abrirOrden(p, s, "P-1714");
+  const t = await leerTexto(seccionEvidencia(dlg)).catch(() => "");
+  ok("ses-714-la-firma-del-enlace-se-ve-como-tal-en-la-evidencia", /Firma del cliente, por el enlace/.test(t), `«${t.slice(0, 200)}»`);
+});
+await caso("ses-715-con-el-celular-la-foto-llega-sola-y-se-guarda-tal-cual", async ({ p, s }) => {
+  s.filas = enDiseno("P-1715", CON_CONTACTO); s.ordenesSeMueven = true; conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1715");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await seccionEvidencia(v).getByRole("button", { name: "Con el celular" }).click();
+  const panel = v.getByRole("group", { name: "Fotos con el celular" });
+  await panel.getByText("https://produccion.sygma.mx/foto/#c=" + CODIGO_204).waitFor({ timeout: 8000 });
+  const qr = await panel.getByRole("img", { name: /Código QR/ }).count(), creado = llamadasA(s, "codigo_foto_crear").map(x => x.cuerpo);
+  const foto = fotoDelCelular(s, "P-1715", "cf-1", pngDe(800, 600));
+  const llego = await listaEv(v).getByText(/Foto del celular 1/).waitFor({ timeout: 9000 }).then(() => true, () => false);
+  const cuenta = await leerTexto(panel);
+  await pasar(p);
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(400);
+  const sub = subidasA(s), rpc = llamadasA(s, "evidencia_agregar").map(x => x.cuerpo);
+  ok("ses-715-con-el-celular-la-foto-llega-sola-y-se-guarda-tal-cual", qr === 1 && creado.length === 1 && creado[0].p_order_id === "OP-P-1715" && llego && /1 de 5 fotos/.test(cuenta)
+    && sub.length === 1 && huellaDe(sub[0].cuerpo) === foto.huella && sub[0].ruta === "/storage/v1/object/" + BUCKET_EV + "/OP-P-1715/" + foto.huella + ".png"
+    && rpc.length === 1 && rpc[0].p_origen === "celular" && rpc[0].p_huella === foto.huella,
+    `QR ${qr} · creado ${JSON.stringify(creado)} · llegó ${llego} · «${dicho(cuenta, /\d+ de 5 fotos/)}» · subidas ${sub.map(x => x.ruta).join(", ")} · evidencia ${JSON.stringify(rpc).slice(0, 200)}`);
+});
+await caso("ses-716-al-cerrar-la-ventana-el-codigo-se-cierra", async ({ p, s }) => {
+  s.filas = enDiseno("P-1716", CON_CONTACTO); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1716");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await seccionEvidencia(v).getByRole("button", { name: "Con el celular" }).click();
+  await v.getByRole("group", { name: "Fotos con el celular" }).getByText(/produccion\.sygma\.mx\/foto/).waitFor({ timeout: 8000 });
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  const salir = v.getByRole("button", { name: "Salir sin registrar" }); if (await salir.count()) await salir.click();
+  await esperarQue(() => llamadasA(s, "codigo_foto_cerrar").length > 0, 5000);
+  const ce = llamadasA(s, "codigo_foto_cerrar").map(x => x.cuerpo);
+  ok("ses-716-al-cerrar-la-ventana-el-codigo-se-cierra", ce.length >= 1 && ce[0].p_codigo_id === "cf-1" && ce[0].p_motivo === "ventana", `cerrar ${JSON.stringify(ce)}`);
+});
+await caso("ses-717-la-foto-que-llega-a-medias-no-entra", async ({ p, s }) => {
+  s.filas = enDiseno("P-1717", CON_CONTACTO); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1717");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await seccionEvidencia(v).getByRole("button", { name: "Con el celular" }).click();
+  const panel = v.getByRole("group", { name: "Fotos con el celular" });
+  await panel.getByText(/produccion\.sygma\.mx\/foto/).waitFor({ timeout: 8000 });
+  const foto = fotoDelCelular(s, "P-1717", "cf-1", pngDe(600, 400));
+  s.bytesFirmados[BUCKET_FOTOS + "/" + foto.ruta] = pngDe(600, 400).subarray(0, 300);   // llegó cortada
+  const aviso = await panel.getByText(/llegó incompleta/).waitFor({ timeout: 9000 }).then(() => true, () => false);
+  const enLista = await listaEv(v).getByText(/Foto del celular/).count().catch(() => 0);
+  ok("ses-717-la-foto-que-llega-a-medias-no-entra", aviso && enLista === 0, `aviso ${aviso} · en la lista ${enLista}`);
+});
+await caso("ses-718-las-fotos-del-celular-que-no-se-registraron-se-ofrecen-despues", async ({ p, s }) => {
+  const f = autorizada("P-1718", 9718, LINEA_APROBO + " · Ana Pérez por WhatsApp" + A_CTP);
+  s.filas = f; conLaBaseDelCliente(s);
+  const foto = fotoDelCelular(s, "P-1718", "cf-viejo", pngDe(700, 500));
+  const dlg = await abrirOrden(p, s, "P-1718");
+  await seccionEvidencia(dlg).getByRole("button", { name: "Agregar evidencia" }).click();
+  const v = ventanaAgregar204(p); await v.waitFor({ timeout: 6000 });
+  // (vuelta 1: contaba antes de que la ventana terminara de leer las fotos; la nota llega después de su lectura)
+  const nota = await v.getByText(/Llegó 1 foto del celular para esta orden que no se registró/).waitFor({ timeout: 8000 }).then(() => 1, () => 0);
+  await v.getByRole("button", { name: "Agregarla" }).click();
+  await listaEv(v).getByText(/Foto del celular/).waitFor({ timeout: 8000 });
+  await v.getByRole("button", { name: /^Guardar la evidencia/ }).click();
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000);
+  const rpc = llamadasA(s, "evidencia_agregar").map(x => x.cuerpo);
+  ok("ses-718-las-fotos-del-celular-que-no-se-registraron-se-ofrecen-despues", nota === 1 && rpc.length === 1 && rpc[0].p_origen === "celular" && rpc[0].p_huella === foto.huella,
+    `nota ${nota} · evidencia ${JSON.stringify(rpc).slice(0, 200)}`);
+});
+await caso("ses-719-la-firma-del-enlace-que-falto-se-ofrece-al-agregar-evidencia", async ({ p, s }) => {
+  const f = autorizada("P-1719", 9719, "✅ Cliente aprobó la prueba por el enlace · José Pérez (Compras)" + A_CTP);
+  s.filas = f; conLaBaseDelCliente(s, { enlaces: [ENLACE204("P-1719", "en-1", { decidido_en: haceH(3) })], decisiones: [DECISION204("P-1719", "en-1", { decidida_en: haceH(3) })] });
+  const dlg = await abrirOrden(p, s, "P-1719");
+  await seccionEvidencia(dlg).getByRole("button", { name: "Agregar evidencia" }).click();
+  const v = ventanaAgregar204(p); await v.waitFor({ timeout: 6000 });
+  // (vuelta 1: contaba antes de que la ventana terminara de leer las decisiones del cliente)
+  const nota = await v.getByText(/La firma de José Pérez por el enlace/).waitFor({ timeout: 8000 }).then(() => 1, () => 0);
+  await v.getByRole("button", { name: "Agregarla" }).click(); await p.waitForTimeout(300);
+  await v.getByRole("button", { name: /^Guardar la evidencia/ }).click();
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000);
+  const rpc = llamadasA(s, "evidencia_agregar").map(x => x.cuerpo);
+  ok("ses-719-la-firma-del-enlace-que-falto-se-ofrece-al-agregar-evidencia", nota === 1 && rpc.length === 1 && rpc[0].p_origen === "enlace" && rpc[0].p_huella === HF_204 && subidasA(s).length === 0,
+    `nota ${nota} · evidencia ${JSON.stringify(rpc).slice(0, 200)} · subidas ${subidasA(s).length}`);
+});
+await caso("ses-720-sin-leer-el-enlace-no-dice-nada-falso", async ({ p, s }) => {
+  s.filas = enDiseno("P-1720", CON_CONTACTO); conLaBaseDelCliente(s);
+  s.filas.enlaces_cliente = "falla";
+  const dlg = await abrirOrden(p, s, "P-1720");
+  // (vuelta 1: leía en seguida y salía «Leyendo…», lo correcto: supabase-js reintenta tres veces un GET con 503, ~7 s, antes de que llegue el error)
+  await grupoEnlace(dlg).getByText(/No se pudo leer el enlace al cliente/).waitFor({ timeout: 12000 }).catch(() => {});
+  const g = await leerTexto(grupoEnlace(dlg)).catch(() => "");
+  ok("ses-720-sin-leer-el-enlace-no-dice-nada-falso", /No se pudo leer el enlace al cliente/.test(g) && /Reintentar/.test(g) && !/Sin enlace/.test(g), `«${g.slice(0, 160)}»`);
+});
+await caso("ses-721-el-doble-clic-en-crear-el-enlace-crea-uno", async ({ p, s }) => {
+  s.filas = enDiseno("P-1721", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1721", 1)] });
+  s.retrasoEscritura = { ...(s.retrasoEscritura || {}), "rpc/enlace_crear": 600 };
+  const dlg = await abrirOrden(p, s, "P-1721");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.getByRole("button", { name: "Crear el enlace" }).evaluate(b => { b.click(); b.click(); });
+  await esperarLiga(v);
+  ok("ses-721-el-doble-clic-en-crear-el-enlace-crea-uno", llamadasA(s, "enlace_crear").length === 1, `crear ${llamadasA(s, "enlace_crear").length}`);
+});
+await caso("ses-722-un-archivo-que-no-es-prueba-se-dice-y-no-deja-crear", async ({ p, s }) => {
+  s.filas = enDiseno("P-1722", CON_CONTACTO); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1722");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.locator('input[type="file"]').setInputFiles({ name: "notas.txt", mimeType: "text/plain", buffer: Buffer.from("no es una prueba") });
+  await p.waitForTimeout(500);
+  const t = await leerTexto(v), apagado = await v.getByRole("button", { name: "Crear el enlace" }).isDisabled();
+  ok("ses-722-un-archivo-que-no-es-prueba-se-dice-y-no-deja-crear", /no es imagen ni PDF/.test(t) && apagado, `«${dicho(t, /«notas\.txt»[^.]*\./)}» · apagado ${apagado}`);
+});
+
+// ── v10.84.204 — vuelta 2, por donde no se diseñó: lo que cambia mientras la ventana está abierta, el código que vence, los datos raros (catálogo de break-ui),
+//   el vendedor con lo suyo, las dos pantallas de Marcelo y lo que falla al registrar ──
+await caso("ses-730-la-orden-que-se-movio-mientras-mandaba-lo-dice-la-base", async ({ p, s }) => {
+  s.filas = enDiseno("P-1730", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1730", 1)] });
+  const dlg = await abrirOrden(p, s, "P-1730");
+  const v = await mandarEnlaceDesde(p, dlg);
+  // la base lo rechaza como lo rechaza la de verdad (P0001 con su mensaje)
+  await p.route(/\/rest\/v1\/rpc\/enlace_crear/, r => r.fulfill({ status: 400, headers: { "access-control-allow-origin": "*", "content-type": "application/json" },
+    body: JSON.stringify({ code: "P0001", message: "P-1730 no está esperando la autorización del cliente: ya está en otra etapa.", details: null, hint: null }) }));
+  await v.getByRole("button", { name: "Crear el enlace" }).click(); await p.waitForTimeout(1200);
+  const t = await leerTexto(v);
+  ok("ses-730-la-orden-que-se-movio-mientras-mandaba-lo-dice-la-base", /No se creó el enlace: P-1730 no está esperando la autorización del cliente/.test(t) && !(await ligaDe(v)), `«${dicho(t, /No se creó[^.]*\./)}»`);
+});
+await caso("ses-731-el-vendedor-manda-el-enlace-de-lo-suyo", async ({ p, s }) => {
+  s.filas = enDiseno("P-1731", { ...CON_CONTACTO, created_by: "genaro", agent: "Genaro" }); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1731", "genaro");
+  const boton = await dlg.getByRole("button", { name: "Mandar enlace al cliente" }).count();
+  ok("ses-731-el-vendedor-manda-el-enlace-de-lo-suyo", boton === 1, `Genaro ve «Mandar enlace al cliente» ${boton} veces en su orden`);
+});
+await caso("ses-732-el-codigo-que-vence-ofrece-otro-y-cierra-el-viejo", async ({ p, s }) => {
+  s.filas = enDiseno("P-1732", CON_CONTACTO); conLaBaseDelCliente(s);
+  let n = 0;
+  s.contesta["rpc/codigo_foto_crear"] = (m, c) => { n++; return { codigo_id: "cf-" + n, codigo: CODIGO_204, vence_en: new Date(Date.now() + (n === 1 ? 1500 : 600000)).toISOString(), max_fotos: 5, ahora: new Date().toISOString() }; };
+  const dlg = await abrirOrden(p, s, "P-1732");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await seccionEvidencia(v).getByRole("button", { name: "Con el celular" }).click();
+  const panel = v.getByRole("group", { name: "Fotos con el celular" });
+  await panel.getByText(/El código venció/).waitFor({ timeout: 9000 });
+  await panel.getByRole("button", { name: "Otro código" }).click();
+  await panel.getByText(/Vence en (9|10):\d\d/).waitFor({ timeout: 8000 });
+  const ce = llamadasA(s, "codigo_foto_cerrar").map(x => x.cuerpo);
+  ok("ses-732-el-codigo-que-vence-ofrece-otro-y-cierra-el-viejo", n === 2 && ce.some(x => x.p_codigo_id === "cf-1"), `códigos ${n} · cerrados ${JSON.stringify(ce)}`);
+});
+await caso("ses-733-si-no-se-crea-el-codigo-lo-dice-y-se-reintenta", async ({ p, s }) => {
+  s.filas = enDiseno("P-1733", CON_CONTACTO); conLaBaseDelCliente(s);
+  s.rpcFalla = "codigo_foto_crear";
+  const dlg = await abrirOrden(p, s, "P-1733");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await seccionEvidencia(v).getByRole("button", { name: "Con el celular" }).click();
+  const panel = v.getByRole("group", { name: "Fotos con el celular" });
+  const err = await panel.getByText(/No se pudo crear el código/).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  s.rpcFalla = null;
+  await panel.getByRole("button", { name: "Reintentar" }).click();
+  const listo = await panel.getByText(/produccion\.sygma\.mx\/foto/).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  ok("ses-733-si-no-se-crea-el-codigo-lo-dice-y-se-reintenta", err && listo, `error ${err} · después ${listo}`);
+});
+await caso("ses-734-con-seis-archivos-ya-la-foto-del-celular-no-entra-y-lo-dice", async ({ p, s }) => {
+  s.filas = enDiseno("P-1734", CON_CONTACTO); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1734");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await subirArchivo(v, [1, 2, 3, 4, 5, 6].map(i => ({ name: "f" + i + ".png", mimeType: "image/png", buffer: pngDe(200 + i, 150) })));
+  await archivosListos(v, 6);
+  await seccionEvidencia(v).getByRole("button", { name: "Con el celular" }).click();
+  const panel = v.getByRole("group", { name: "Fotos con el celular" });
+  await panel.getByText(/produccion\.sygma\.mx\/foto/).waitFor({ timeout: 8000 });
+  fotoDelCelular(s, "P-1734", "cf-1", pngDe(640, 480));
+  const aviso = await seccionEvidencia(v).getByText(/no entró/).waitFor({ timeout: 9000 }).then(() => true, () => false);
+  const cuantos = await listaEv(v).getByRole("listitem").count();
+  ok("ses-734-con-seis-archivos-ya-la-foto-del-celular-no-entra-y-lo-dice", aviso && cuantos === 6, `aviso ${aviso} · en la lista ${cuantos}`);
+});
+await caso("ses-735-datos-raros-del-cliente-se-leen-sin-romper-la-ficha-ni-el-detalle", async ({ p, s }) => {
+  const largo = "María José Ñúñez-O'Connor de la Santísima Trinidad Hernández-Villaseñor 🌮", cambios = "שלום — " + "y".repeat(1990);
+  s.filas = enDiseno("P-1735", CON_CONTACTO);
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1735", 1)], enlaces: [ENLACE204("P-1735", "en-1", { decidido_en: haceH(1) })],
+    decisiones: [DECISION204("P-1735", "en-1", { decision: "con_cambios", nombre: largo, puesto: "<img src=x onerror=alert(1)> Jefa de Compras y Abastecimiento", cambios, revisado: ["textos"] })] });
+  let alerta = false; p.on("dialog", d => { alerta = true; d.dismiss().catch(() => {}); });
+  await aTodas(p, s, "noemi");
+  const dlg = await abrirFicha(p, "P-1735");
+  const g = grupoEnlace(dlg), t = await leerTexto(g);
+  const desborda = await dlg.evaluate(el => el.scrollWidth > el.clientWidth + 1);
+  await autorizar(p, dlg);
+  const v = ventanaAut(p), desbordaV = await v.evaluate(el => { const c = el.firstElementChild || el; return c.scrollWidth > c.clientWidth + 1; });
+  ok("ses-735-datos-raros-del-cliente-se-leen-sin-romper-la-ficha-ni-el-detalle", t.includes("María José Ñúñez-O'Connor") && t.includes("<img src=x onerror=alert(1)>") && !alerta && !desborda && !desbordaV,
+    `en el detalle ${t.includes("María José")} · el puesto como texto ${t.includes("<img src=x")} · alerta ${alerta} · desborda el detalle ${desborda} · la ventana ${desbordaV}`);
+}, { viewport: { width: 1366, height: 768 } });
+await caso("ses-736-la-ventana-del-enlace-a-1920-y-a-1366-se-ve-completa", async ({ p, s }) => {
+  s.filas = enDiseno("P-1736", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1736", 1)] });
+  const dlg = await abrirOrden(p, s, "P-1736");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.getByRole("button", { name: "Crear el enlace" }).click(); await esperarLiga(v);
+  const r = await v.evaluate(el => { const b = el.getBoundingClientRect(); return { dentro: b.top >= 0 && b.bottom <= window.innerHeight && b.left >= 0 && b.right <= window.innerWidth, desborda: el.scrollWidth > el.clientWidth + 1 }; });
+  const botones = await v.getByRole("button", { name: /^Copiar/ }).isVisible() && await v.getByRole("link", { name: /WhatsApp/ }).isVisible() && await v.getByRole("link", { name: /Correo/ }).isVisible();
+  ok("ses-736-la-ventana-del-enlace-a-1920-y-a-1366-se-ve-completa", r.dentro && !r.desborda && botones, JSON.stringify({ ...r, botones }));
+}, { viewport: { width: 1920, height: 1080 } });
+await caso("ses-737-si-la-firma-no-se-registra-al-pasar-se-dice-y-la-orden-queda-falta-la-evidencia", async ({ p, s }) => {
+  s.filas = enDiseno("P-1737", CON_CONTACTO); s.ordenesSeMueven = true;
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1737", 1)], enlaces: [ENLACE204("P-1737", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1737", "en-1")] });
+  s.rpcFalla = "evidencia_agregar";
+  const dlg = await abrirOrden(p, s, "P-1737");
+  await autorizar(p, dlg);
+  await pasar(p);
+  const v = ventanaAut(p);
+  const falla = await v.getByText(/No se subió: «Firma de José Pérez\.png»/).waitFor({ timeout: 12000 }).then(() => true, () => false);
+  const u = escritoEn(s, "orders", "PATCH")[0]?.cuerpo;
+  ok("ses-737-si-la-firma-no-se-registra-al-pasar-se-dice-y-la-orden-queda-falta-la-evidencia", falla && u?.stage === "ctp" && (await v.getByRole("button", { name: "La subo después" }).count()) === 1,
+    `la falla ${falla} · etapa ${u?.stage}`);
+});
+await caso("ses-738-escoger-otra-respuesta-y-regresar-al-enlace-sigue-lleno", async ({ p, s }) => {
+  s.filas = enDiseno("P-1738", CON_CONTACTO); s.ordenesSeMueven = true;
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1738", 1)], enlaces: [ENLACE204("P-1738", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1738", "en-1")] });
+  const dlg = await abrirOrden(p, s, "P-1738");
+  await autorizar(p, dlg, "Sin CTP, Lista");
+  const v = ventanaAut(p);
+  await v.getByRole("radio", { name: COMO.aprobo }).check(); await p.waitForTimeout(200);
+  const pideCanal = await pasarApagado(p);
+  await v.getByRole("radio", { name: /^Autorizó por el enlace/ }).check(); await p.waitForTimeout(200);
+  await pasar(p);
+  await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 15000);
+  const tl = escritoEn(s, "order_timeline")[0]?.cuerpo;
+  ok("ses-738-escoger-otra-respuesta-y-regresar-al-enlace-sigue-lleno", pideCanal && tl?.action === "✅ Cliente aprobó la prueba por el enlace · José Pérez (Compras)" + A_LISTA, `con «Aprobó» pedía más ${pideCanal} · «${tl?.action}»`);
+});
+await caso("ses-739-el-doble-clic-al-registrar-por-el-enlace-registra-una-vez", async ({ p, s }) => {
+  s.filas = enDiseno("P-1739", CON_CONTACTO); s.ordenesSeMueven = true;
+  conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1739", 1)], enlaces: [ENLACE204("P-1739", "en-1", { decidido_en: haceH(1) })], decisiones: [DECISION204("P-1739", "en-1")] });
+  const dlg = await abrirOrden(p, s, "P-1739");
+  await autorizar(p, dlg);
+  await ventanaAut(p).getByRole("button", { name: PASAR }).evaluate(b => { b.click(); b.click(); });
+  await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(800);
+  ok("ses-739-el-doble-clic-al-registrar-por-el-enlace-registra-una-vez", escritoEn(s, "orders", "PATCH").length === 1 && llamadasA(s, "evidencia_agregar").length === 1,
+    `PATCH ${escritoEn(s, "orders", "PATCH").length} · evidencia ${llamadasA(s, "evidencia_agregar").length}`);
 });
 
 
