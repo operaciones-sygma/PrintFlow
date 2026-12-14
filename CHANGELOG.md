@@ -65,6 +65,12 @@ La ronda de cierre de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36
 
 **Qué NO se tocó.** La base, la función pública, las páginas públicas, las 8 decisiones, los avisos de privacidad, y lo que dice cada mensaje de la base (sólo cómo cierra la frase).
 
+**En producción.** 14-dic, READY a las 06:46:35, `dpl_JctfYvW1qZLqY6TduMgfvTanxG88` (527b06a). Los dos dominios sirven `index-Vhyj0LHq.js`, el de la compilación del candado.
+- **El primer candado (05:19) frenó** por partes/can-02: «pageerror: conPunto is not defined». El banco de «partes» copia a mano un rango de App.jsx (de «LAS PUERTAS DE CANCELAR» a `CancelOrderModal`) que trae `useEnvioDeCancelar`, que ya usa `conPunto`; la app real la tiene. Se revisó por nombre qué bancos copiaban lo que cambió, y un rango no sale por nombre. Arreglo: 527b06a. Antes del segundo candado se generaron los 34 bancos con el App.jsx de la 206 y con el de ahora: en ninguno falta ahora un nombre de App que antes no faltara (la misma revisión, con el gen-partes que frenó, sí lo marcaba); «partes» sola, 74 de 74.
+- **El segundo candado:** 4016 de 4016 (8 nuevas), de a 2 con Parsec, en 2460 s; dos pasaron a la segunda por la red de Windows y se revisaron (tab-130 y tab-93: un recurso del banco del tablero no cargó con net::ERR_NO_BUFFER_SPACE; solas, 3 de 3 cada una); ningún Tcpip 4231/4266.
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152.
+- **Vuelta atrás:** promover `dpl_DQ1KhxHVuAqW6aur1MsrS2puVegv` (la 206), o `git revert --no-edit 527b06a c9b5f9e 8706a77` y subir.
+
 ## v10.84.206 — La segunda pasada: «Ver en grande» de verdad en el celular, las decisiones como un grupo de opciones, y en la app el enlace que se manda y no se apaga sin preguntar — 14-dic-2026
 
 La segunda pasada de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36). A mano y sin agentes: **la calificación es propia**. Sólo pantalla: no cambian la base, la función pública, las 8 decisiones ni el texto de los avisos.
