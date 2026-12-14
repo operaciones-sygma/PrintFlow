@@ -58,9 +58,9 @@ button{touch-action:manipulation;cursor:pointer}
 .version{font-size:13px;color:var(--t3);margin:0}
 .zoom,.boton-chico{min-height:44px;padding:0 14px;border:0;border-radius:var(--r-s);background:var(--sup);color:var(--tinta);font-size:14px;font-weight:600;white-space:nowrap}
 a.boton-chico{display:inline-flex;align-items:center;text-decoration:none}
-/* v10.84.205 — el título de un bloque con su botón a la derecha («Ver la prueba» junto a la lista) */
-.titulo-con-boton{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
-.titulo-con-boton h2{margin:0}
+/* v10.84.206 — la ayuda de la lista con «Ver la prueba» a su derecha (junto al título lo partía en dos renglones) */
+.ayuda-con-boton{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 12px}
+.ayuda-con-boton .ayuda{margin:0}
 .ver-en-cambios{display:flex;justify-content:flex-end;margin:0 0 6px}
 .pdf{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:var(--r-s);background:var(--sup)}
 .pdf p{margin:0;font-size:14px;color:var(--t2)}
@@ -81,9 +81,9 @@ a.boton-chico{display:inline-flex;align-items:center;text-decoration:none}
 .tarjeta .ic{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
 .tarjeta.ok .ic{background:var(--ok-w);color:var(--ok)} .tarjeta.av .ic{background:var(--av-w);color:var(--av)} .tarjeta.no .ic{background:var(--no-w);color:var(--no)}
 .tarjeta b{display:block;font-size:16px} .tarjeta small{display:block;font-size:14px;color:var(--t2)}
-.tarjeta[aria-pressed="true"].ok{border-color:var(--ok);background:var(--ok-w)}
-.tarjeta[aria-pressed="true"].av{border-color:var(--av-borde);background:var(--av-w)}
-.tarjeta[aria-pressed="true"].no{border-color:var(--no);background:var(--no-w)}
+.tarjeta[aria-checked="true"].ok{border-color:var(--ok);background:var(--ok-w)}
+.tarjeta[aria-checked="true"].av{border-color:var(--av-borde);background:var(--av-w)}
+.tarjeta[aria-checked="true"].no{border-color:var(--no);background:var(--no-w)}
 
 /* la lista de revisión */
 .lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}

@@ -5831,7 +5831,8 @@ function CelularParaFotos({order,ev,disabled,onCerrar}){
       <div style={{flex:"1 1 200px",minWidth:0,fontSize:12,color:C.tx,overflowWrap:"anywhere"}}>
         <div style={{fontWeight:700}}>{svg?"Escanéalo con la cámara del celular":"Abre esta liga en el celular"}</div>
         <div style={{color:C.t2}}>Vale 10 minutos, sólo para {order.production_number||"esta orden"}, y hasta {cod.max} fotos. Llegan solas aquí.</div>
-        <div aria-live="polite" style={{marginTop:4,fontWeight:600}}>{(queda>0?"Vence en "+Math.floor(queda/60)+":"+String(queda%60).padStart(2,"0"):"El código venció")+" · "+llegaron+" de "+cod.max+(cod.max===1?" foto":" fotos")}</div>
+        {/* v10.84.206 — sólo las fotos que llegan se anuncian: el reloj cambia cada 3 s y el lector de pantalla lo repetía sin parar */}
+        <div style={{marginTop:4,fontWeight:600}}><span>{queda>0?"Vence en "+Math.floor(queda/60)+":"+String(queda%60).padStart(2,"0"):"El código venció"}</span>{" · "}<span aria-live="polite">{llegaron+" de "+cod.max+(cod.max===1?" foto":" fotos")}</span></div>
         <div style={{marginTop:4,fontSize:11,color:C.t2,userSelect:"all"}}>{cod.liga}</div>
         {aviso&&<div role="alert" style={{marginTop:4,color:C.dnInk,fontWeight:600}}>{aviso}</div>}
       </div>
@@ -6207,6 +6208,11 @@ function EnlaceDelCliente({o,role,userLogin,evidencia,onMandar}){
   const [ligas,setLigas]=useState({});
   const [apagando,setApagando]=useState(false);
   const [err,setErr]=useState("");
+  // v10.84.206 — «Apagar el enlace» pregunta antes, aquí mismo: apagado, el cliente ya no puede decidir con él (en un clic se apagaba)
+  const [confirmar,setConfirmar]=useState(false);
+  const noApagar=useRef(null),botonApagar=useRef(null),volverAApagar=useRef(false);
+  // (y al decir «No», el foco regresa a «Apagar el enlace»: el botón «No» se va con la pregunta y el foco caía al body)
+  useEffect(()=>{if(confirmar)noApagar.current?.focus({preventScroll:true});else if(volverAApagar.current){volverAApagar.current=false;botonApagar.current?.focus({preventScroll:true})}},[confirmar]);
   const version=(evidencia?.cliente||0)+"/"+(evidencia?.version||0);
   const espera=ETAPAS_DEL_ENLACE.includes(o.stage)&&!o.cancelled_at;
   useEffect(()=>{let vivo=true;(async()=>{
@@ -6251,7 +6257,12 @@ function EnlaceDelCliente({o,role,userLogin,evidencia,onMandar}){
       <span style={{flex:"1 1 220px"}}>{vivo?"Enviado el "+fDT(ultimo.creado_en)+" por "+quien+" · versión "+(prueba?.version||"?")+" · vale hasta el "+fDT(ultimo.vence_en)+" · "+(ultimo.aperturas?"lo abrió "+(ultimo.aperturas===1?"1 vez":ultimo.aperturas+" veces")+" (la última, "+fDT(ultimo.ultima_apertura)+")":"todavía no lo abre")
         :vencido?"El enlace de la versión "+(prueba?.version||"?")+" venció el "+fDT(ultimo.vence_en)+" sin respuesta."
         :"El enlace de la versión "+(prueba?.version||"?")+" se apagó "+motivoDelApagado(ultimo.anulado_motivo)+" el "+fDT(ultimo.anulado_en)+"."}</span>
-      {vivo&&canExecuteAction("mandar_enlace",o,role,userLogin)&&<button onClick={apagar} disabled={apagando} style={{...chico,color:C.dnInk}}>{apagando?"Apagando…":"Apagar el enlace"}</button>}
+      {vivo&&canExecuteAction("mandar_enlace",o,role,userLogin)&&!confirmar&&<button ref={botonApagar} onClick={()=>{setErr("");setConfirmar(true)}} style={{...chico,color:C.dnInk}}>Apagar el enlace</button>}
+    </div>}
+    {confirmar&&vivo&&<div role="alert" style={{marginTop:6,padding:"8px 10px",borderRadius:8,background:C.bg,border:"1px solid "+C.bd,fontSize:12,color:C.tx,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <span style={{flex:"1 1 200px"}}>¿Apagar el enlace? El cliente ya no podrá decidir con él; si hace falta, manda otro.</span>
+      <button ref={noApagar} onClick={()=>{volverAApagar.current=true;setConfirmar(false)}} disabled={apagando} style={chico}>No</button>
+      <button onClick={async()=>{await apagar();setConfirmar(false)}} disabled={apagando} style={{...chico,color:C.dnInk}}>{apagando?"Apagando…":"Sí, apagarlo"}</button>
     </div>}
     {lect.estado==="ok"&&dec&&<div style={{marginTop:6,fontSize:12,color:C.tx,overflowWrap:"anywhere"}}>
       <div style={{fontWeight:700,color:tinta}}>{dec.decision==="autorizo"?"El cliente autorizó por el enlace":dec.decision==="con_cambios"?"El cliente autorizó con cambios, por el enlace":"El cliente no autorizó"}</div>
@@ -6347,6 +6358,8 @@ function MandarEnlaceVentana({order,onHecho,onClose}){
   const tarjeta=sel=>({display:"flex",alignItems:"flex-start",gap:8,padding:"8px 11px",borderRadius:9,border:"1.5px solid "+(sel?C.ac:C.bd),background:sel?C.ac+"0e":C.bg,cursor:"pointer",fontSize:12,color:C.tx,minWidth:0,overflowWrap:"anywhere"});
   const etiqueta={display:"block",fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 6px"};
   const boton={...bt(C.bg,C.tx),fontSize:12,padding:"8px 12px",border:"1px solid "+C.bdSt,gap:6,textDecoration:"none"};
+  // v10.84.206 — con el enlace listo, lo LLENO es mandarlo (WhatsApp al cliente si la orden tiene teléfono; si no, Copiar): era «Listo», que sólo cierra
+  const lleno={...bt(tintaAA(C.ac,5)),fontSize:12,padding:"8px 12px",gap:6,textDecoration:"none"};
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1100,padding:16}} onClick={salir}>
     <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="enlace-titulo" aria-describedby="enlace-desc" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,maxWidth:520,width:"100%",maxHeight:"calc(100vh - 32px)",display:"flex",flexDirection:"column",boxSizing:"border-box",overflow:"hidden"}}>
       <div style={{padding:"22px 22px 8px",overflowY:"auto",overflowX:"hidden",minHeight:0}}>
@@ -6372,8 +6385,8 @@ function MandarEnlaceVentana({order,onHecho,onClose}){
           <label htmlFor="enlace-liga" style={etiqueta}>{"El enlace de la versión "+enlace.version+" · vale hasta el "+fDT(enlace.vence_en)}</label>
           <input id="enlace-liga" ref={primera} readOnly value={enlace.liga} onFocus={e=>e.target.select()} style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box",marginBottom:10}}/>
           <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-            <button type="button" onClick={copiar} style={boton}><CopyIcon size={14} weight="bold"/>{copiado?"Copiado":"Copiar"}</button>
-            <a href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>{usado.current=true;setPreguntaSalir(false)}} style={boton}><WhatsappLogoIcon size={14} weight="bold"/>{tel?"WhatsApp al cliente":"WhatsApp"}</a>
+            <button type="button" onClick={copiar} style={tel?boton:lleno}><CopyIcon size={14} weight="bold"/>{copiado?"Copiado":"Copiar"}</button>
+            <a href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>{usado.current=true;setPreguntaSalir(false)}} style={tel?lleno:boton}><WhatsappLogoIcon size={14} weight="bold"/>{tel?"WhatsApp al cliente":"WhatsApp"}</a>
             <a href={correo} onClick={()=>{usado.current=true;setPreguntaSalir(false)}} style={boton}><EnvelopeIcon size={14} weight="bold"/>{order.client_email?"Correo al cliente":"Correo"}</a>
           </div>
           {!tel&&<p style={{fontSize:11.5,color:C.t2,margin:"8px 0 0"}}>La orden no tiene teléfono del cliente: WhatsApp te deja escoger a quién.</p>}
@@ -6392,7 +6405,7 @@ function MandarEnlaceVentana({order,onHecho,onClose}){
           <button onClick={crear} disabled={!!falta||ocupado} style={!falta?{...bt(tintaAA(C.ac,5)),fontSize:12,padding:"8px 14px",opacity:ocupado?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{fase==="subiendo"?"Subiendo la prueba…":fase==="creando"?"Creando el enlace…":"Crear el enlace"}</button>
         </>:<>
           <div style={{flex:"1 1 180px"}}/>
-          <button onClick={salir} style={{...bt(tintaAA(C.ac,5)),fontSize:12,padding:"8px 14px"}}>Listo</button>
+          <button onClick={salir} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd}}>Listo</button>
         </>}
       </div>
     </div>

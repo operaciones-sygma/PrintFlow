@@ -157,13 +157,18 @@
     v.className = "visor"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true"); v.setAttribute("aria-label", titulo);
     v.innerHTML = '<div class="barra"><span>' + PF.escapar(titulo) + '</span><div class="botones"><button type="button" data-z="1">Acercar</button>' +
       '<button type="button" data-c="1">Cerrar</button></div></div><div class="lienzo"><img alt="' + PF.escapar(titulo) + '"></div>';
-    var img = v.querySelector("img"), zoom = 1;
+    var img = v.querySelector("img"), lienzo = v.querySelector(".lienzo"), zoom = 1;
     var ajustar = function () { img.style.width = (zoom * 100) + "%"; v.querySelector("[data-z]").textContent = zoom >= 3 ? "Ajustar" : "Acercar"; };
+    // v10.84.206 — una prueba horizontal en un celular vertical abre llenando lo alto y se recorre de lado: al ancho, «en grande» medía lo mismo que en la página
+    img.onload = function () {
+      var alto = lienzo.clientWidth * img.naturalHeight / Math.max(1, img.naturalWidth), k = alto > 0 ? lienzo.clientHeight / alto : 1;
+      if (k > 1.15) { zoom = Math.min(3, k); ajustar(); lienzo.scrollLeft = (lienzo.scrollWidth - lienzo.clientWidth) / 2; }
+    };
     img.src = src; ajustar();
     var cerrar = function () { document.removeEventListener("keydown", tecla); v.remove(); document.body.style.overflow = ""; if (quien) quien.focus({ preventScroll: true }); };
     var tecla = function (e) { if (e.key === "Escape") cerrar(); };
     v.querySelector("[data-c]").addEventListener("click", cerrar);
-    v.querySelector("[data-z]").addEventListener("click", function () { zoom = zoom >= 3 ? 1 : zoom + 1; ajustar(); });
+    v.querySelector("[data-z]").addEventListener("click", function () { zoom = zoom >= 3 ? 1 : Math.min(3, zoom + 1); ajustar(); });
     document.addEventListener("keydown", tecla);
     document.body.style.overflow = "hidden";
     document.body.appendChild(v);

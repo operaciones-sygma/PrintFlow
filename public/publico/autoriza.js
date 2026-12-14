@@ -91,9 +91,10 @@
     return esPdf ? '<a class="boton-chico ver-prueba" href="' + esc(urlPrueba || "#") + '" target="_blank" rel="noopener noreferrer">Abrir el PDF</a>'
       : '<button class="boton-chico ver-prueba" type="button">Ver la prueba</button>';
   }
-  function tarjeta(k) {
+  // v10.84.206 — las tres decisiones son UN grupo de opciones (radio): una parada de Tab y las flechas para moverse (eran tres botones «presionados»)
+  function tarjeta(k, i) {
     var t = DECISION[k];
-    return '<button class="tarjeta ' + t.clase + '" type="button" data-d="' + k + '" aria-pressed="false"><span class="ic" aria-hidden="true">' + PF.ICONO[t.clase] + "</span><span><b>" +
+    return '<button class="tarjeta ' + t.clase + '" type="button" role="radio" data-d="' + k + '" aria-checked="false" tabindex="' + (i ? -1 : 0) + '"><span class="ic" aria-hidden="true">' + PF.ICONO[t.clase] + "</span><span><b>" +
       t.titulo + "</b><small>" + t.sub + "</small></span></button>";
   }
 
@@ -111,10 +112,11 @@
     P.innerHTML = cabeza(x) +
       '<section class="bloque" aria-labelledby="t-prueba"><h2 id="t-prueba">La prueba</h2>' + bloquePrueba +
       '<div class="aviso color" role="note"><span class="ic-aviso" aria-hidden="true">' + PF.ICONO.color + '</span><span><b>El color en tu pantalla puede variar</b> del impreso. Si el color es importante, pide la prueba en papel.</span></div></section>' +
-      '<section class="bloque" aria-labelledby="t-decides"><h2 id="t-decides">¿Qué decides?</h2><div class="tarjetas" role="group" aria-labelledby="t-decides">' +
+      '<section class="bloque" aria-labelledby="t-decides"><h2 id="t-decides">¿Qué decides?</h2><div class="tarjetas" role="radiogroup" aria-labelledby="t-decides">' +
       Object.keys(DECISION).map(tarjeta).join("") + "</div></section>" +
-      '<section class="bloque oculto" id="b-revisar" aria-labelledby="t-revisar"><div class="titulo-con-boton"><h2 id="t-revisar">Palomea lo que revisaste</h2>' + botonVer() +
-      '</div><p class="ayuda" id="ayuda-revisar"></p><ul class="lista">' +
+      // v10.84.206 — «Ver la prueba» en el renglón de la ayuda: junto al título lo partía en dos renglones a 390
+      '<section class="bloque oculto" id="b-revisar" aria-labelledby="t-revisar"><h2 id="t-revisar">Palomea lo que revisaste</h2>' +
+      '<div class="ayuda-con-boton"><p class="ayuda" id="ayuda-revisar"></p>' + botonVer() + '</div><ul class="lista">' +
       PUNTOS.map(function (q) { return '<li><label class="check"><input type="checkbox" value="' + q[0] + '"><span>' + q[1] + "</span></label></li>"; }).join("") + "</ul></section>" +
       '<section class="bloque oculto" id="b-cambios"><div class="ver-en-cambios oculto">' + botonVer() + '</div><label class="campo"><span id="t-cambios">¿Qué cambios?</span><textarea id="cambios" maxlength="2000"></textarea></label>' +
       '<span class="cuenta" id="cuenta-cambios" aria-live="polite"></span></section>' +
@@ -126,6 +128,15 @@
       '<p class="falta" id="falta" aria-live="polite"></p><div id="error-mandar" aria-live="assertive"></div></section>';
     if (!esPdf) ponerImagen();
     P.querySelectorAll(".tarjeta").forEach(function (t) { t.addEventListener("click", function () { elegir(t.dataset.d); }); });
+    // las flechas mueven la opción (como un grupo de radio): sin desplazar la página, para no dejar el foco fuera de la vista
+    var grupo = P.querySelector(".tarjetas");
+    grupo.addEventListener("keydown", function (e) {
+      var ts = [].slice.call(grupo.querySelectorAll(".tarjeta")), i = ts.indexOf(document.activeElement);
+      var paso = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+      if (i < 0 || !paso) return;
+      e.preventDefault();
+      var t = ts[(i + paso + ts.length) % ts.length]; t.focus(); elegir(t.dataset.d, true);
+    });
     P.querySelectorAll(".check input").forEach(function (c) {
       c.addEventListener("change", function () { c.closest(".check").classList.toggle("marcado", c.checked); c.closest(".check").classList.remove("falta-aqui"); repintar(); });
     });
@@ -167,9 +178,9 @@
     });
   }
 
-  function elegir(k) {
+  function elegir(k, conTeclado) {
     eleccion = k;
-    P.querySelectorAll(".tarjeta").forEach(function (t) { t.setAttribute("aria-pressed", String(t.dataset.d === k)); });
+    P.querySelectorAll(".tarjeta").forEach(function (t) { var si = t.dataset.d === k; t.setAttribute("aria-checked", String(si)); t.tabIndex = si ? 0 : -1; });
     var revisar = document.getElementById("b-revisar"), cambios = document.getElementById("b-cambios");
     revisar.classList.toggle("oculto", k === "no_autorizo");
     cambios.classList.toggle("oculto", k === "autorizo");
@@ -185,7 +196,7 @@
     document.getElementById("error-mandar").innerHTML = "";
     repintar();
     var sig = k === "no_autorizo" ? cambios : revisar, r = sig.getBoundingClientRect();
-    if (r.top > window.innerHeight * 0.6) sig.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (!conTeclado && r.top > window.innerHeight * 0.6) sig.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
   function marcados() { return [].slice.call(P.querySelectorAll("#b-revisar .check input")).filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); }
   // lo que falta, en orden de la página, con a dónde llevar al tocar el botón
