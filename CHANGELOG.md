@@ -12,6 +12,98 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.204 — El cliente autoriza su prueba desde el celular (un enlace, sin contraseña) y Pre-prensa manda las fotos de la evidencia con el suyo (un código de 10 minutos) — 13-dic-2026
+
+La parte 2 de la evidencia de cada autorización del cliente (ISO 9001 8.2.3 y 8.6; la parte 1 es la 203). Marcelo, 13-dic, por Central (18:08): «sí, van todas las recomendadas»; de las tres demos escogió la C, «primero la decisión». Y en esta conversación (22:49:51): «Sí aplica la v10.84.204, despliega la función, la a y padhnos». Lo que se decidió y cómo funciona: `docs/autorizacion-por-enlace.md`.
+
+**Qué pasaba.**
+- La 203 guarda la evidencia que sube Pre-prensa: la foto de la prueba firmada, el PDF o la captura del correo o del WhatsApp. El cliente seguía autorizando por fuera (correo, WhatsApp, en persona) y alguien tenía que capturar y subir lo que dijo.
+- Para subir la foto de la prueba firmada había que pasarla del celular a la computadora.
+
+**Qué se cambió.**
+- **«Mandar enlace al cliente»**, en el detalle de la orden que espera al cliente (Diseño o «Aprobación»). Lo usan Pre-prensa, Secretaría, Dirección y el vendedor con lo suyo (`ACTION_ROLES.mandar_enlace`).
+  - Se manda la última versión o una nueva: la imagen se achica a 3000 px y el PDF va tal cual, hasta 10 MB.
+  - El enlace (`produccion.sygma.mx/autoriza/#t=…`) se enseña una sola vez: la base guarda sólo su huella. Va por Copiar, WhatsApp al teléfono de la orden o correo. Cerrar sin mandarlo pregunta.
+  - Vale 7 días, o hasta que el cliente decida, o hasta que haya otra versión u otro enlace.
+- **La página del cliente** (`public/autoriza/`, HTML y JS sueltos, sin React ni nada de terceros; la Geist servida desde `/publico/`):
+  - arriba, el folio, el producto y quién la manda (sin precio ni fecha);
+  - la prueba (la imagen con «Ver en grande», o el PDF aparte con «Ya revisé el PDF completo») y el aviso del color;
+  - las tres decisiones («Autorizo», «Autorizo con estos cambios», «No autorizo»); los 8 puntos (los 8 para autorizar); qué cambiar; nombre y puesto siempre; la firma con el dedo para autorizar;
+  - arriba del botón, el aviso de privacidad simplificado, con la liga al integral (`/publico/privacidad.html`);
+  - al final, la constancia, que es lo mismo que enseña el enlace si se vuelve a abrir.
+- **Lo que decide el cliente NO mueve la orden** (la decisión 1).
+  - La bitácora lleva «📝 El cliente respondió por el enlace…» y se avisa a Pre-prensa y a quien mandó el enlace.
+  - La ficha y el detalle dicen «El cliente autorizó · por registrar» (o «con cambios», o «no autorizó»). Cuenta sólo la decisión del último enlace, y lo ya registrado no se vuelve a ofrecer.
+  - «Directo a CTP», «Sin CTP, Lista» y «Cliente Aprobó» vienen llenos: «Autorizó por el enlace», el nombre, el puesto y los cambios. El renglón dice «✅ Cliente aprobó la prueba por el enlace · Nombre (Puesto)», que la base ya reconoce como autorización. La firma entra como evidencia (origen «enlace») sin volver a subirla.
+- **«Con el celular»**, en la evidencia de la ventana:
+  - sale un QR con un código de 10 minutos, para una orden y hasta 5 fotos; el celular abre `produccion.sygma.mx/foto/#c=…` y cada foto se achica a 2000 px allá;
+  - las fotos llegan solas a la ventana (cada 3 s) y se guardan tal cual, con la huella que dio la base (origen «celular»);
+  - el código se cierra al cerrar la ventana o al registrar;
+  - las que llegaron y no se registraron se ofrecen la siguiente vez.
+  - El QR lo dibuja `src/lib/qr.js`, sin librerías (el modo automático no dejó instalar una); Marcelo lo leyó con su celular.
+- **La función pública `evidencia-publica`** (`supabase/functions/`) es la única puerta de las dos páginas:
+  - `verify_jwt` apagado a propósito (las páginas no tienen sesión: la autorización es el token);
+  - CORS sólo para produccion.sygma.mx;
+  - llama sólo funciones de la base que nada más `service_role` ejecuta;
+  - revisa los tipos por sus bytes y los tamaños;
+  - en sus registros, sólo la acción, el estado y el tiempo.
+- **El middleware** deja pasar sin la contraseña de sitio sólo `/autoriza/`, `/foto/` y `/publico/*`, y `vercel.json` les pone `no-store` y `Referrer-Policy: no-referrer`. El token va en el fragmento: no llega al servidor, a los registros de Vercel ni al Referer.
+- **El aviso de privacidad**, los dos (el simplificado y el integral), aprobados por Marcelo el 13-dic a las 22:49:51. Cuánto se guarda es **la opción a**: cinco años desde que el cliente decidió; después se borran **la imagen de la firma, la IP y el navegador**, y el registro de que se autorizó (quién, cuándo y qué versión) se queda. El contacto es padhnos@hotmail.com.
+- El candado cuenta `supabase/` como código.
+
+**La base** — aplicada el 13-dic a las 22:54:08 por la API de administración, en una transacción de 1,051 ms, con el OK de Marcelo de las 22:49:51 y el YA de Central de las 22:53; versión `20261214045408`. El archivo es `docs/migrations/v10.84.204_enlace_y_codigo.sql`.
+- Antes, sólo leyendo: `evidencia_agregar` era la de la 203 (md5 `7074d8fe…`) y no había nada de la 204.
+- Crea:
+  - dos depósitos privados de 10 MB, `pruebas-cliente` y `fotos-celular`; la firma va al de la 203;
+  - seis tablas con RLS: `pruebas_cliente`, `enlaces_cliente`, `decisiones_cliente` (sólo se agrega), `codigos_foto`, `fotos_celular` e `intentos_publicos`. Ninguna se escribe con sesión: todo pasa por las funciones;
+  - las funciones de la app: `prueba_cliente_agregar`, `enlace_crear`, `enlace_anular`, `codigo_foto_crear` y `codigo_foto_cerrar`;
+  - las de la función pública, sólo para `service_role`: `publico_enlace_abrir`, `publico_enlace_decidir`, `publico_codigo_abrir` y `publico_foto_registrar`, más el freno de 20 intentos fallidos en 10 minutos por IP (`intentos_publicos`, con la huella de la IP).
+- Cambia:
+  - la evidencia acepta los orígenes «enlace» y «celular». `evidencia_agregar` queda con md5 `03b024b7…`; lo demás, como en la 203;
+  - `decisiones_cliente` entra al tiempo real.
+- Verificada sólo leyendo, y Central la revisó por su lado.
+- No tocó órdenes ni nada guardado: 0 renglones nuevos, 0 evidencias.
+
+**La función** — desplegada por la API desde los archivos del commit, con el OK de Marcelo («despliega la función»):
+- La versión 1, de las 22:55:27, se revisó sin escribir y tenía un bug: con un cuerpo de 700 KB contestaba el 413 en 0 ms y la plataforma nunca entregaba la respuesta (curl esperó 45 s).
+- La versión 2 es de las 23:00:48 (53f0f65). Lo que se rechaza antes de leerse ahora se lee y se tira primero; si no, una foto de más de 8 MB dejaría el celular «subiendo».
+- Ninguna página la usaba todavía, y Central confirmó que cabe en el mismo OK.
+
+**Cómo se probó.**
+- **Antes del código** (8f12f1d):
+  - `publico` (las páginas compiladas como en Vercel, con la función simulada, a 360, 390, 1366 y 1920): vuelta 1, 47 de 53. El bug era el «Borrar» de la firma, de 40 px (ahora 44); dos fallas eran de la prueba. Vuelta 2, 13 por donde no se diseñó: pasó a la primera.
+  - `funcion-publica`: la lógica de la función, con node.
+  - `middleware` mw-14 a mw-18: contra el middleware y el `vercel.json` de la 203 cayeron 4 de 5.
+- **La app** (fd82a73), `sesion-8`:
+  - vuelta 1 (ses-700 a ses-722): 20 de 23 a la primera; las 3 que fallaron eran de la prueba, que contaba antes de que la pantalla terminara de leer;
+  - vuelta 2 (ses-730 a ses-739): la orden que se mueve mientras se manda, el vendedor, el código que vence, datos raros con XSS, 1920, el doble clic. Pasó a la primera.
+  - `qr`: 12, con un lector escrito aparte.
+- **Sabotajes**: 6 de las páginas y 7 de la app; caen todos.
+- **La base**: el ensayo contra producción con rollback (49 de 49, 16 sabotajes) antes de aplicarla.
+- **La función ya desplegada**, sin escribir: 22 de 22, con el bug del 413 encontrado y arreglado. Su prueba se queda: fp-38 a fp-41 cayeron contra lo desplegado y 6 sabotajes caen. Después de cada subida la revisa `npm run revisar-produccion`, parte 7 (a46fef4).
+- `tests/recorrido/recorrido.mjs`: las dos lecturas de la 203 y `nc_detectar` (a46fef4).
+
+**Qué NO se tocó.**
+- La evidencia de la 203: lo que se sube desde PrintFlow sigue igual.
+- Cómo se mueve la orden: la decisión del cliente no la mueve.
+- order-files.
+- Las otras funciones de Supabase.
+
+**Lo que falta.**
+- 🗓️ **El borrado de la opción a, en dic-2031**: un trabajo programado que borre **la imagen de la firma, la IP y el navegador** de las decisiones con más de cinco años y deje el registro de que se autorizó. Las decisiones empiezan el 14-dic-2026, así que la primera cumple cinco años desde el 14-dic-2031. Hoy no existe; se construye antes de esa fecha y se prende con su propio OK de Marcelo. Para la ISO va en la lista maestra (Central).
+- Las fotos de paso que nunca se registraron se quedan: borrarlas pide el OK de Marcelo.
+- «Dudas» dice que conteste el mensaje donde le llegó el enlace, hasta que Marcelo decida un número.
+
+**Vuelta atrás.**
+- **La pantalla**: «Redeploy» del despliegue de la 203 (`dpl_J3tFYxFG2rEYF5bTkcXiUomTnC5i`). Las páginas públicas dejan de existir y la app de la 203 no lee nada de lo nuevo.
+- **La función**: sin las páginas nadie la llama. Se borra en Supabase si hace falta.
+- **La base**, aparte y sólo si hace falta: `docs/migrations/v10.84.204_enlace_y_codigo_vuelta_atras.sql`. Quita las funciones y las políticas, saca `decisiones_cliente` del tiempo real y regresa `evidencia_agregar` a la de la 203; lo guardado se queda.
+
+**Sin probar.**
+- Con un cliente de verdad en su celular. Las páginas se probaron a 360 y 390 en Chromium, no en Safari de un iPhone ni con su HEIC.
+- `abrir` y `codigo` contra la función desplegada: con un token inventado anotarían un intento fallido en la base de producción. Los cubrió el ensayo con rollback.
+- Con Noemí de verdad.
+
 ## v10.84.203 — La evidencia de cada autorización del cliente: la foto de la prueba firmada, el PDF o la captura del correo o del WhatsApp, en su propio depósito; «Firmó la prueba en papel», «Cliente Aprobó» y «Enviar Prueba al Cliente» preguntan — 13-dic-2026
 
 Marcelo, 13-dic, en Central: «Me gusta la idea»; y «por lo general la prueba en papel la lleva un vendedor u otra persona, el cliente la firma y Preprensa la recibe de regreso… si se puede hacer digital, también ayudaría, que sea flexible». En la etapa 1 de la certificación (10-dic) el auditor pidió la evidencia de las aprobaciones de las pruebas de color; la etapa 2 es a más tardar el 8-feb-2027. La 202 sigue apartada para lo de tercero (la factura que paga otro, ligada como parte).

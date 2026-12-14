@@ -34,9 +34,20 @@ El aviso del color va debajo de la prueba, donde lo puso la demo C que se escogi
 - las fotos de paso que nunca se registraron **se quedan** (borrarlas a los N días sería un trabajo programado, con el OK de Marcelo);
 - la función pública lleva `verify_jwt` apagado a propósito, CORS sólo para produccion.sygma.mx, y nada de la persona en sus registros;
 - «Dudas» dice que conteste el mensaje donde le llegó el enlace, hasta que Marcelo decida un número (`public.users` no guarda teléfonos).
-- 🔒 **El aviso de privacidad frena la subida a producción.** Van dos: el simplificado, arriba del botón, y el integral, en
-  `/publico/privacidad.html`, adaptado del de CobranzaFlow con esta finalidad. Marcelo aprueba el texto de los dos antes de subir. El
-  documento de la ISO lo alinea Central con la conversación de la ISO.
+- El aviso de privacidad frenaba la subida a producción hasta que Marcelo aprobara el texto. Van dos: el simplificado, arriba del botón, y el
+  integral, en `/publico/privacidad.html`, adaptado del de CobranzaFlow con esta finalidad. El documento de la ISO lo alinea Central con la
+  conversación de la ISO.
+
+**Marcelo, 13-dic en la noche (22:49:51, en esta conversación): «Sí aplica la v10.84.204, despliega la función, la a y padhnos».** Cuatro
+cosas, cada una por separado:
+- el OK para aplicar la migración v10.84.204 (aplicada a las 22:54:08);
+- el OK para desplegar la función pública `evidencia-publica`;
+- **cuánto se guarda, la opción a**: cinco años desde que el cliente decidió; después se borran la imagen de la firma, la IP y el navegador, y
+  el registro de que se autorizó (quién, cuándo y qué versión) se queda con el expediente. El borrado es un trabajo programado que todavía no
+  existe: va en «Lo que falta» y pide su propio OK;
+- el contacto del aviso, **padhnos@hotmail.com**.
+
+Con esas respuestas los dos avisos quedaron aprobados como se le enseñaron: el simplificado, tal cual, y el integral, con la a y padhnos.
 
 ## El recorrido
 
@@ -53,7 +64,8 @@ El aviso del color va debajo de la prueba, donde lo puso la demo C que se escogi
    - La firma entra como evidencia (origen «enlace»).
    - El renglón dice «✅ Cliente aprobó la prueba por el enlace…», que la base ya reconoce como autorización (`es_renglon_de_autorizacion`).
 5. **Fotos con el celular.** En la evidencia de la ventana (al registrar o al agregar después), «Con el celular».
-   - Sale un QR: el celular abre `produccion.sygma.mx/foto/#c=…` y toma hasta 5 fotos.
+   - Sale un QR: el celular abre `produccion.sygma.mx/foto/#c=…` y toma hasta 5 fotos. El QR lo dibuja `src/lib/qr.js`, sin librerías
+     (se carga sólo al abrir «Con el celular»; tanda `qr`); Marcelo lo leyó con su celular el 13-dic.
    - Las fotos llegan solas a la lista (la ventana pregunta cada 3 s) y se guardan como cualquier otra evidencia (origen «celular»).
    - El código se cierra al cerrar la ventana o al registrar.
    - Las que llegaron y no se registraron se ofrecen la siguiente vez que se abra la evidencia de esa orden.
@@ -112,6 +124,11 @@ la página enseña la constancia.
   - Usa la service role y llama funciones de la base que sólo `service_role` puede ejecutar (ni `anon` ni `authenticated`).
   - Revisa tamaños y el tipo de cada archivo por sus primeros bytes.
   - Frena por IP: 20 intentos fallidos en 10 minutos. La IP de esa cuenta se guarda con huella y se borra al día.
+  - Lo que rechaza antes de leer el cuerpo (lo que pesa de más y otro método) lo lee y lo tira primero: la plataforma no entrega la respuesta
+    mientras el cuerpo siga sin leer. Lo encontró la revisión de la función ya desplegada (13-dic, 22:56): el 413 se quedaba colgado.
+  - Su código vive en `supabase/functions/evidencia-publica/` (la lógica que se prueba con node, en `logica.js`). **Desplegarla es
+    producción**: con el OK de Marcelo, por la API de administración desde los archivos del commit, con `verify_jwt` apagado (con él
+    encendido la plataforma contestaría 401 antes del código y las páginas morirían en silencio).
 - **Las páginas** son HTML y JS sueltos en `public/`, sin React ni nada de la app.
   - El middleware deja pasar sin la contraseña de sitio sólo `/autoriza/`, `/foto/` y `/publico/*`.
   - Mandan `no-store`, `no-referrer` y `noindex`.
@@ -132,10 +149,33 @@ la página enseña la constancia.
     «celular» (la de una foto que llegó para esa orden).
 - **La migración**: `docs/migrations/v10.84.204_enlace_y_codigo.sql`, con su ensayo y su vuelta atrás.
 
+## En producción
+
+- **La base**: aplicada el 13-dic a las 22:54:08 por la API, versión `20261214045408`, con el OK de Marcelo y el YA de Central. Verificada
+  sólo leyendo: los dos depósitos privados, las tres políticas (ninguna para cambiar ni borrar), RLS en las seis tablas, las `publico_*`
+  sólo para `service_role`, los ocho disparadores, la restricción con los cinco orígenes y `decisiones_cliente` en el tiempo real. Central
+  la revisó por su lado.
+- **La función** `evidencia-publica`: versión 2, desplegada a las 23:00:48 (la 1, de las 22:55:27, tenía el 413 que se quedaba colgado),
+  `verify_jwt` apagado. Revisada sin escribir: 22 de 22 (CORS, métodos, las validaciones de «decidir», la foto que no es imagen, lo que pesa
+  de más). Sus registros sólo traen la acción, el estado y el tiempo.
+- **Las páginas y la app**: suben con la v10.84.204 de PrintFlow (el despliegue, en el CHANGELOG).
+
+## Lo que falta
+
+- 🗓️ **El borrado de la opción a, en diciembre de 2031** (los enlaces empiezan con la subida del 14-dic-2026: la primera decisión cumple
+  cinco años desde el 14-dic-2031): un trabajo programado que
+  borre la imagen de la firma, la IP y el navegador de las decisiones de más de cinco años y deje el registro de que se autorizó. Hoy no
+  existe; se construye antes de esa fecha y se prende con su propio OK de Marcelo. Para la ISO va también en la lista maestra (Central).
+- **Las fotos de paso que nunca se registraron** (`fotos-celular`) se quedan: borrarlas pide el OK de Marcelo.
+- **«Dudas»** dice que conteste el mensaje donde le llegó el enlace, hasta que Marcelo decida un número.
+
 ## Cómo se prueba
 
-- `sesion-8`: la app real, con la base simulada.
-- `publico`: las dos páginas servidas desde el build, con la función simulada, a 360, 390, 1366 y 1920.
-- El middleware, los encabezados y el chequeo del build.
-- El ensayo de la base con rollback, contra producción.
-- La lógica de la función, con node.
+- `sesion-8` (33): la app real, con la base simulada.
+- `publico` (66): las dos páginas servidas desde el build, con la función simulada, a 360, 390, 1366 y 1920.
+- `funcion-publica` (41): la lógica de la función, con node, y que `index.ts` lea lo que rechaza antes de contestar.
+- `qr` (12): el QR sin librerías, con un lector escrito aparte.
+- `middleware` (mw-14 a mw-18), los encabezados y el chequeo del build.
+- El ensayo de la base con rollback, contra producción, antes de aplicarla (49 de 49, 16 sabotajes).
+- Después de subir, `npm run revisar-produccion`, parte 7 (sólo lee): las páginas sin la contraseña y la función, también con lo que pesa
+  de más.

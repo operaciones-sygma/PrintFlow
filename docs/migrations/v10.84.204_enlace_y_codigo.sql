@@ -1,7 +1,9 @@
 -- v10.84.204 — La autorización del cliente por enlace y las fotos con el celular: la parte 2 de la evidencia de cada autorización del cliente (ISO 9001 8.2.3
 -- y 8.6). Marcelo, 13-dic-2026, por Central: «sí, van todas las recomendadas». Lo que se decidió y cómo funciona: docs/autorizacion-por-enlace.md.
--- (SIN APLICAR: espera el OK escrito de Marcelo para ESTA migración. Se aplica por la API de administración en una sola transacción; si algo falla, no queda nada.
---  El ensayo, contra producción y deshecho: node docs/migrations/v10.84.204_ensayar.mjs → «ENSAYO OK».)
+-- (APLICADA el 13-dic-2026 a las 22:54:08, hora de México, por la API de administración en una sola transacción (1,051 ms), con el OK escrito de Marcelo de
+--  las 22:49:51 («Sí aplica la v10.84.204, …») y el YA de Central de las 22:53: versión 20261214045408. Antes, sólo leyendo, evidencia_agregar era la de la
+--  203 (md5 7074d8fe9a21540afabeb41168bf66b7); después es 03b024b7cfc1c24a279a5b56d15603ff. El ensayo (node docs/migrations/v10.84.204_ensayar.mjs, 49 de 49
+--  y 16 sabotajes) se corrió ANTES de aplicarla: ahora ya no tiene contra qué ensayar. La vuelta atrás: v10.84.204_enlace_y_codigo_vuelta_atras.sql.)
 --
 -- Qué hace:
 --   1. Dos depósitos privados: «pruebas-cliente» (la versión que ve el cliente; sólo se agrega) y «fotos-celular» (lo que sube el celular de Pre-prensa con el
