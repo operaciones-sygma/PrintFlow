@@ -3436,7 +3436,10 @@ function LiveTimer({started,desde}) {
     if(t<hoy){const ayer=new Date(hoy.getTime()-86400000),hm=String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0");
       const dia=t>=ayer?"ayer":(hoy-t<6*86400000?"el "+["dom","lun","mar","mié","jue","vie","sáb"][t.getDay()]:"el "+fD(t));
       // v10.84.67 — tintaAA(…,5.6): C.wnInk sobre su propio fondo ámbar daba 4.4 (bajo AA a 10 px; lo midió la tanda «planta»)
-      return <span title={"Empezó "+dia+" a las "+hm+" · "+fmtM(el)+" corridos"} style={{fontSize:10,color:tintaAA(C.wnInk,5.6),fontWeight:700,background:C.wn+"1c",padding:"2px 6px",borderRadius:6,display:"inline-flex",alignItems:"center",gap:3}}><ClockIcon size={10} weight="bold"/>desde {dia} {hm}</span>}}
+      // v10.84.204 — 7: el 5.6 se calcula contra blanco, y dentro de «Activa» de una máquina en mantenimiento la pastilla lleva tres fondos encima (la
+      //   columna C.sf, el ámbar 08 de la máquina, el verde 12 de «Activa» y su ámbar 1c): daba 4.36. Con 7, 5.55 en el peor caso, como los demás textos
+      //   ámbar de una máquina en mantenimiento. Lo destapó el candado del 14-dic pasada la medianoche (tab-153); tab-161 lo prueba a cualquier hora.
+      return <span title={"Empezó "+dia+" a las "+hm+" · "+fmtM(el)+" corridos"} style={{fontSize:10,color:tintaAA(C.wnInk,7),fontWeight:700,background:C.wn+"1c",padding:"2px 6px",borderRadius:6,display:"inline-flex",alignItems:"center",gap:3}}><ClockIcon size={10} weight="bold"/>desde {dia} {hm}</span>}}
   return <span style={{fontSize:10,color:tintaAA(C.ios),fontWeight:700,fontFamily:"'Geist Mono',monospace",background:C.ios+"10",padding:"2px 6px",borderRadius:6,display:"inline-flex",alignItems:"center",gap:3}}><ClockIcon size={10} weight="bold"/>{fmtM(el)}</span>;
 }
 function Timeline({tl=[]}) {

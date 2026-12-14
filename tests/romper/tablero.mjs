@@ -1387,6 +1387,17 @@ for (const [n, q, nota, prep] of [
       `${nota}: ${l.length} textos; ${m.length ? "sin AA: " + lista(m, x => x.ratio + ":1") : "todos con AA"}; ${c.length ? "de menos de 10 px: " + lista(c, x => x.fs + " px") : "ninguno de menos de 10 px"}`);
   });
 }
+// v10.84.204 — lo destapó el candado de las 00:06 del 14-dic: tab-153 cayó porque el banco pone el trabajo de la PM52 «hace 2 h», y pasada la medianoche
+//   la pastilla del reloj se vuelve la ámbar de «desde ayer 22:25»: 4.4:1 dentro de «Activa» de una máquina en mantenimiento (tres fondos encima de la
+//   columna). Antes de medianoche era el reloj azul y pasaba. Aquí, a cualquier hora: el trabajo de la PM52 empezó hace 30 h, la pastilla «desde …» se ve
+//   y pasa AA, y lo demás también.
+await caso("tab-161-mantenimiento-con-el-trabajo-de-ayer-desde-con-aa", "vista=produccion&caso=mantenimiento&mant=off_gto", async p => {
+  await p.evaluate(() => window.__cambiar("P-0595", { machine_log: [{ machine: "off_pm52", started: new Date(Date.now() - 30 * 3600000).toISOString() }] }));
+  await espera(p, 500);
+  const l = await textosALaVista(p), desde = l.filter(x => /^desde /.test(x.t)), m = sinAA(l);
+  ok("tab-161-mantenimiento-con-el-trabajo-de-ayer-desde-con-aa", desde.length >= 1 && desde.every(x => x.ratio >= x.min) && !m.length,
+    `«desde …»: ${desde.length ? lista(desde, x => x.ratio + ":1") : "no se ve"}; ${m.length ? "sin AA: " + lista(m, x => x.ratio + ":1") : "todo lo demás con AA"}`);
+});
 for (const [n, vp] of [["150", { width: 1366, height: 768 }], ["151", { width: 1920, height: 1080 }]]) {
   await caso(`tab-${n}-listas-lo-que-es-a-lo-ancho-${vp.width}`, "vista=produccion", async p => {
     await p.evaluate(() => window.__cambiar("P-0601", { client: "AUTOBUSES DE LA PIEDAD", product_type: "REPORTE DE INSPECCION DE ABORDO 0404FSVR0014", quantity: 1000, paper_type: "AUTOCOPIANTE BCO. COPIA ROSA, COPIA FINAL AZUL" }));
