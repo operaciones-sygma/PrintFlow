@@ -60,6 +60,8 @@ const db = {
   //   versiones de antes no existe y se omite (la corrida contra HEAD sigue armando el banco)
   ...(L.some(l => l.startsWith("function VentanaDeCancelar(")) ? [
     line(/^const escudoDeClics=/, "escudoDeClics"), line(/^const errorEnPalabras=/, "errorEnPalabras"), line(/^const motivoDeLaBase=/, "motivoDeLaBase"),
+    // v10.84.207 — useEnvioDeCancelar (en el rango que se copia abajo) cierra el porqué de la base con conPunto; el App.jsx de antes no la tiene
+    ...(L.some(l => l.startsWith("const conPunto=")) ? [line(/^const conPunto=/, "conPunto")] : []),
     L.slice(find(l => l.startsWith("// ─── v10.84.73 — LAS PUERTAS DE CANCELAR"), "el marco de cancelar"), find(l => l.startsWith("function CancelOrderModal("), "CancelOrderModal")).join("\n"),
   ] : []),
   L.slice(find(l => l.startsWith("function FacturarSiguienteParteModal("), "FSP"), find(l => l.startsWith("// ─── MATRIX CANCEL CONFIRM MODAL"), "MCC")).join("\n"),
