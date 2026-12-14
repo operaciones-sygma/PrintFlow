@@ -102,6 +102,7 @@ function simulada() {
     alPedirPerfil: null,   // async (page) => {}: corre ANTES de contestar get_user_session (para cerrar la sesión a media entrada)
     filas: {},         // v10.84.93 — { tabla: [filas] | "falla" }: lo que contesta la base al leer esa tabla (por omisión, nada)
     rpcFalla: null,    // v10.84.94 — el nombre de una RPC que contesta 500 (la base que falla al escribir)
+    rpcFallaMensaje: null, // v10.84.207 — con él, esa RPC rechaza como una regla de la base (400, P0001) con ese mensaje, tal cual (muchos traen su punto)
     retraso: {},       // v10.84.95 — { tabla: ms }: la base tarda en contestar esa tabla (la primera lectura lenta)
     rpcRespuestas: {}, // v10.84.96 — { rpc: valor }: lo que contesta esa RPC (por omisión, null)
     relacionFalla: false, // v10.84.179 — leer lo de UNA orden contesta 500 (la orden terminada, al abrir su detalle)
@@ -248,7 +249,7 @@ async function rutear(ctx, s) {
         const pag = filas.slice(desde, desde + cuantas).map(f => columnas ? Object.fromEntries(columnas.filter(c => c in f).map(c => [c, f[c]])) : f);
         return J(200, pag, { "content-range": pag.length ? desde + "-" + (desde + pag.length - 1) + "/" + filas.length : "*/" + filas.length });
       }
-      if (s.rpcFalla && ruta === "/rest/v1/rpc/" + s.rpcFalla) return J(500, { code: "XX000", message: "falla de prueba en " + s.rpcFalla });
+      if (s.rpcFalla && ruta === "/rest/v1/rpc/" + s.rpcFalla) return s.rpcFallaMensaje ? J(400, { code: "P0001", message: s.rpcFallaMensaje }) : J(500, { code: "XX000", message: "falla de prueba en " + s.rpcFalla });
       if (ruta.startsWith("/rest/v1/rpc/") && Object.prototype.hasOwnProperty.call(s.rpcRespuestas, ruta.slice(13))) return J(200, s.rpcRespuestas[ruta.slice(13)]);
       // v10.84.172 — con `ordenesSeMueven`, mover una orden contesta su id: la app pide de vuelta el renglón movido, y vacío es «cambió en otra sesión»
       if (s.ordenesSeMueven && m === "PATCH" && ruta === "/rest/v1/orders") { const id = (url.searchParams.get("id") || "").replace(/^eq\./, ""); return J(200, id ? [{ id }] : []); }
@@ -5290,6 +5291,18 @@ await caso("ses-659-agregar-desde-el-detalle-esc-con-la-foto-pregunta", async ({
   const pregunta = await v.getByText(/¿Salir sin guardar\?/).count();
   ok("ses-659-agregar-desde-el-detalle-esc-con-la-foto-pregunta", pregunta === 1 && subidasA(s).length === 0, `${pregunta ? "pregunta" : "NO PREGUNTA"} · subidas ${subidasA(s).length}`);
 });
+// v10.84.207 — el punto final, una sola vez (la crítica de la noche del 14-dic): la hora de fDT termina en «a.m.» o «p.m.» y muchos mensajes de la base traen
+//   su punto; pegarles otro dejaba «03:37 a.m..» y «no se desliga..». Dos puntos seguidos que no son unos puntos suspensivos («...») son el error.
+const dosPuntos = t => /[^.]\.\.(?!\.)/.test(t);
+await caso("ses-660-agregar-evidencia-dice-la-autorizacion-con-un-solo-punto", async ({ p, s }) => {
+  const accion = LINEA_SIN + " · Lic. Ramírez por correo" + A_CTP;
+  s.filas = autorizada("P-1660", 7660, accion); conLaBaseDeEvidencias(s, [FALTA("P-1660", 7660, accion)]);
+  const dlg = await abrirOrden(p, s, "P-1660");
+  await dlg.getByRole("button", { name: /Agregar evidencia/ }).first().click();
+  const v = ventanaAgregar(p); await v.waitFor({ timeout: 6000 });
+  const t = ((await v.locator("#agregar-ev-desc").innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+  ok("ses-660-agregar-evidencia-dice-la-autorizacion-con-un-solo-punto", /^Cliente autorizó: .+ · .+[ap]\.\s?m\. Queda a tu nombre/.test(t) && !dosPuntos(t), `«${t.slice(0, 200)}»`);
+});
 
 // ═══ v10.84.204 — LA PARTE 2: EL ENLACE DEL CLIENTE Y LAS FOTOS CON EL CELULAR (Marcelo, 13-dic, por Central: «sí, van todas las recomendadas») ═══
 //   Lo que se decidió: docs/autorizacion-por-enlace.md. En la app:
@@ -5827,6 +5840,76 @@ await caso("ses-744-sin-telefono-lo-lleno-es-copiar", async ({ p, s }) => {
     return [...d.querySelectorAll("button, a")].filter(e => e.offsetParent).filter(e => { const bg = getComputedStyle(e).backgroundColor; return (bg.match(/[\d.]+/g) || [])[3] !== "0" && lum(bg) < 0.5; }).map(e => e.textContent.trim());
   });
   ok("ses-744-sin-telefono-lo-lleno-es-copiar", llenos.length === 1 && /Copiar/.test(llenos[0]), `lo lleno sin teléfono: ${JSON.stringify(llenos)}`);
+});
+// v10.84.207 — el punto final, una sola vez (vuelta 1: escritas contra la 206). El enlace apagado decía «se apagó a mano el 14-dic, 03:37 a.m..» y, por otro
+//   enlace, «se apagó porque se mandó otro el 14-dic…» (el porqué en medio de la fecha): la hora con su punto, y el porqué al final.
+await caso("ses-745-el-enlace-apagado-a-mano-dice-la-hora-con-un-solo-punto", async ({ p, s }) => {
+  s.filas = enDiseno("P-1745", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1745", 1)], enlaces: [ENLACE204("P-1745", "en-1", { anulado_en: haceH(2), anulado_motivo: "a_mano" })] });
+  const dlg = await abrirOrden(p, s, "P-1745");
+  const t = (await leerTexto(grupoEnlace(dlg))).trim();
+  ok("ses-745-el-enlace-apagado-a-mano-dice-la-hora-con-un-solo-punto", /se apagó a mano el .+[ap]\.\s?m\.$/.test(t) && !dosPuntos(t), `«${t.slice(0, 200)}»`);
+});
+await caso("ses-746-el-enlace-apagado-por-otro-dice-la-hora-y-despues-el-porque", async ({ p, s }) => {
+  s.filas = enDiseno("P-1746", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1746", 1)], enlaces: [ENLACE204("P-1746", "en-1", { anulado_en: haceH(2), anulado_motivo: "nuevo_enlace" })] });
+  const dlg = await abrirOrden(p, s, "P-1746");
+  const t = (await leerTexto(grupoEnlace(dlg))).trim();
+  ok("ses-746-el-enlace-apagado-por-otro-dice-la-hora-y-despues-el-porque", /se apagó el .+[ap]\.\s?m\., porque se mandó otro\.$/.test(t) && !dosPuntos(t), `«${t.slice(0, 200)}»`);
+});
+// el porqué de la base que ya trae su punto (153 de los 420 RAISE de docs/migrations): «No se desligó F-169: … no se desliga..». El mismo `motivoDeLaBase(e)+"."`
+//   en diez lugares (cancelar, ligar, folio, la forma de la orden); éste prueba uno con la app real, y ses-748 lee el código de todos.
+await caso("ses-747-el-porque-de-la-base-que-ya-trae-su-punto-sale-con-uno", async ({ p, s }) => {
+  s.filas = HOTSSON_PLAN(); s.rpcRespuestas = RESPUESTAS_PLAN; s.rpcFalla = "cancel_oc_invoice_split_group"; s.rpcFallaMensaje = "F-169 ya tiene un pago aplicado: no se desliga.";
+  await abrirHotsson(p, s, "marcelo");
+  await grupoDelPlan(p).last().click(); await p.waitForTimeout(500);
+  await motivoDelPlan(p).fill("Se ligó la factura equivocada");
+  await confirmarDelPlan(p, "F-169").click();
+  await p.waitForFunction(() => /no se desliga/.test(document.body.innerText), null, { timeout: 8000, polling: 200 }).catch(() => {});
+  const v = await textoDe(ventanaDelPlan(p));
+  ok("ses-747-el-porque-de-la-base-que-ya-trae-su-punto-sale-con-uno", /No se desligó F-169: F-169 ya tiene un pago aplicado: no se desliga\.(?!\.)/.test(v) && !dosPuntos(v), `la ventana: «${v.slice(-170)}»`);
+});
+// y el guardián: ningún texto de la app le pega un punto a lo que puede traer el suyo (la hora de fDT o fmtDate, el porqué de motivoDeLaBase). Lee el código.
+await caso("ses-748-ningun-texto-pega-un-punto-despues-de-la-hora-o-del-porque-de-la-base", async () => {
+  const src = fs.readFileSync(path.join(RAIZ, "src", "App.jsx"), "utf8"), malos = [];
+  for (const nombre of ["fDT", "fmtDate", "motivoDeLaBase"]) {
+    const re = new RegExp("(?<![A-Za-z0-9_.])" + nombre + "\\(", "g"); let m;
+    while ((m = re.exec(src))) {
+      let i = m.index + m[0].length, prof = 1;
+      while (i < src.length && prof) { if (src[i] === "(") prof++; else if (src[i] === ")") prof--; i++; }
+      const sigue = src.slice(i, i + 14).replace(/^[\s)]*/, "");   // (también «(porque||motivoDeLaBase(e))+". …»)
+      if (/^(\+\s*["'`]\.|\}\.)/.test(sigue) && !/^(\+\s*["'`]\.\.\.|\}\.\.\.)/.test(sigue)) malos.push(nombre + " en el renglón " + (src.slice(0, m.index).split("\n").length));
+    }
+  }
+  ok("ses-748-ningun-texto-pega-un-punto-despues-de-la-hora-o-del-porque-de-la-base", malos.length === 0, malos.length ? "le pegan un punto: " + malos.join(", ") : "ninguno");
+});
+// v10.84.207, vuelta 2 (escritas después del arreglo; saboteadas contra la 206): otro porqué, ninguno, y el porqué de la base con signo, con abreviatura o sin punto
+await caso("ses-749-el-enlace-apagado-por-otra-version-dice-la-hora-y-despues-el-porque", async ({ p, s }) => {
+  s.filas = enDiseno("P-1749", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1749", 1)], enlaces: [ENLACE204("P-1749", "en-1", { anulado_en: haceH(10), anulado_motivo: "nueva_version" })] });
+  const dlg = await abrirOrden(p, s, "P-1749");
+  const t = (await leerTexto(grupoEnlace(dlg))).trim();
+  ok("ses-749-el-enlace-apagado-por-otra-version-dice-la-hora-y-despues-el-porque", /se apagó el .+[ap]\.\s?m\., porque hay otra versión\.$/.test(t) && !dosPuntos(t), `«${t.slice(0, 200)}»`);
+});
+await caso("ses-750-el-enlace-apagado-sin-porque-conocido-cierra-con-la-hora", async ({ p, s }) => {
+  s.filas = enDiseno("P-1750", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1750", 1)], enlaces: [ENLACE204("P-1750", "en-1", { anulado_en: haceH(14), anulado_motivo: null })] });
+  const dlg = await abrirOrden(p, s, "P-1750");
+  const t = (await leerTexto(grupoEnlace(dlg))).trim();
+  ok("ses-750-el-enlace-apagado-sin-porque-conocido-cierra-con-la-hora", /se apagó el .+[ap]\.\s?m\.$/.test(t) && !/porque/.test(t) && !dosPuntos(t), `«${t.slice(0, 200)}»`);
+});
+await caso("ses-751-el-porque-de-la-base-con-signo-abreviatura-o-sin-punto-cierra-bien", async ({ p, s }) => {
+  s.filas = HOTSSON_PLAN(); s.rpcRespuestas = RESPUESTAS_PLAN; s.rpcFalla = "cancel_oc_invoice_split_group";
+  await abrirHotsson(p, s, "marcelo");
+  await grupoDelPlan(p).last().click(); await p.waitForTimeout(500);
+  await motivoDelPlan(p).fill("Se ligó la factura equivocada");
+  const vistos = [];
+  for (const [mensaje, espera] of [["¿Ya la cobraste?", "No se desligó F-169: ¿Ya la cobraste\\?"], ["F-169 es de HOTSSON, S.A.", "No se desligó F-169: F-169 es de HOTSSON, S\\.A\\."], ["F-169 ya está cancelada", "No se desligó F-169: F-169 ya está cancelada"]]) {
+    s.rpcFallaMensaje = mensaje;
+    await confirmarDelPlan(p, "F-169").click();
+    await p.waitForFunction(src => new RegExp(src).test(document.body.innerText), espera, { timeout: 8000, polling: 200 }).catch(() => {});
+    const v = (await ventanaDelPlan(p).innerText().catch(() => "")) || "";   // (con sus renglones: textoDe los junta)
+    vistos.push(((v.split("\n").find(l => /No se desligó F-169/.test(l)) || "").trim()));
+    await p.waitForTimeout(800);   // (el escudo contra el doble clic dura 500 ms)
+  }
+  ok("ses-751-el-porque-de-la-base-con-signo-abreviatura-o-sin-punto-cierra-bien", /¿Ya la cobraste\?$/.test(vistos[0]) && /HOTSSON, S\.A\.$/.test(vistos[1]) && /ya está cancelada\.$/.test(vistos[2]) && !vistos.some(dosPuntos),
+    vistos.map(x => "«" + x + "»").join(" · "));
 });
 
 

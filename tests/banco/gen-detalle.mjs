@@ -151,7 +151,7 @@ function SignedImg({ src, alt, style, onClick, title, fallback }) { return <img 
   ...opcional(L.some(l => l.startsWith("function EvidenciaDeLaOrden(")), () => "let AUTH_UID = null;"),
   ...["userDisplayName", "MarcarNoEsDeEstaOrden", "EvidenciaDeLaOrden"].flatMap(n => opcional(L.some(l => l.startsWith("function " + n + "(")) && L.some(l => l.startsWith("function EvidenciaDeLaOrden(")), () => fnBlock(n))),
   // v10.84.204 — el enlace al cliente en el detalle (opcional: el App.jsx de antes no lo tiene). En el banco la base no tiene enlaces: no dice nada, o «Sin enlace»
-  ...["PRUEBAS_DEPOSITO", "motivoDelApagado"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
+  ...["PRUEBAS_DEPOSITO", "motivoDelApagado", "conPunto"].flatMap(n => opcional(L.some(l => l.startsWith("const " + n + "=")), () => line(new RegExp("^const " + n + "="), n))),
   ...opcional(L.some(l => l.startsWith("function EnlaceDelCliente(")), () => fnBlock("EnlaceDelCliente")),
   fnBlock("DetailModal"),
   ...["MasDelDetalle", "MenuMasDelDetalle"].flatMap(n => opcional(L.some(l => l.startsWith("function " + n + "(")), () => fnBlock(n))),
