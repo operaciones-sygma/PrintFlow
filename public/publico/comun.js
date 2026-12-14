@@ -50,9 +50,24 @@
   // quién la manda: «Te la manda Noemí, Pre-prensa de SYGMA»
   PF.areaDe = function (rol) { return { preprensa: "Pre-prensa de SYGMA", vendedor: "Ventas de SYGMA", admin: "Dirección de SYGMA" }[rol] || "de SYGMA"; };
 
+  // v10.84.205 — los íconos, dibujados con un solo trazo en el color del texto (eran letras: ✓ ✎ ✕ ◐, y el lápiz salía como emoji en unos celulares)
+  var SVG = function (d) { return '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>"; };
+  PF.ICONO = {
+    ok: SVG('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    av: SVG('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+    no: SVG('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+    color: SVG('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>'),
+  };
+  // v10.84.205 — la marca de SYGMA y de qué es la página, arriba de TODO lo que se ve: también en la constancia (se invita a guardarla como captura) y en
+  //   «no se puede». Sin ella, una captura o un aviso no dicen quién los emitió. Cada página dice su sección en PF.cabeza (y el folio, cuando lo sabe).
+  PF.cabeza = { seccion: "", folio: null };
+  PF.marca = function (seccion, folio) {
+    return '<div class="marca"><img src="/sygma-logo.png" alt="SYGMA" height="24"><span>' + PF.escapar(seccion || "") + (folio ? " · <b>" + PF.escapar(folio) + "</b>" : "") + "</span></div>";
+  };
+
   // la tarjeta de «no se puede» (enlace roto, vencido, sin señal…): el título se lleva el foco para que el lector de pantalla lo diga
   PF.mostrarEstado = function (cont, titulo, texto, boton) {
-    cont.innerHTML = '<section class="estado" aria-live="polite"><h2 tabindex="-1">' + PF.escapar(titulo) + "</h2>" +
+    cont.innerHTML = '<section class="estado" aria-live="polite">' + PF.marca(PF.cabeza.seccion, PF.cabeza.folio) + '<h2 tabindex="-1">' + PF.escapar(titulo) + "</h2>" +
       (texto ? "<p>" + PF.escapar(texto) + "</p>" : "") + (boton ? '<button class="btn prim" type="button" id="estado-boton">' + PF.escapar(boton.texto) + "</button>" : "") + "</section>";
     if (boton) document.getElementById("estado-boton").addEventListener("click", boton.alTocar);
     var h = cont.querySelector("h2"); if (h) h.focus({ preventScroll: true });

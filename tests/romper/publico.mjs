@@ -329,7 +329,7 @@ await caso("pub-07-no-autorizo-sin-puntos-ni-firma", async (page, s) => {
   await page.click("#mandar");
   await esperarTexto(page, "No autorizaste la prueba");
   const c = llamadas(s, "decidir")[0].cuerpo, t = await texto(page);
-  return (sinRevisar && boton === "Mandar: no autorizo" && c.decision === "no_autorizo" && c.firma === null && c.revisado.length === 0 && t.includes("Qué corregir") && t.includes("El logo va más grande")
+  return (sinRevisar && boton === "No autorizar y pedir otra versión" && c.decision === "no_autorizo" && c.firma === null && c.revisado.length === 0 && t.includes("Qué corregir") && t.includes("El logo va más grande")
     && (await page.locator(".firma-vista").count()) === 0) || `sin puntos ni firma ${sinRevisar} · botón «${boton}» · mandó ${JSON.stringify(c)}`;
 });
 await caso("pub-08-el-doble-toque-manda-una-sola-decision", async (page, s) => {
@@ -684,6 +684,188 @@ await caso("pub-51-el-aviso-simplificado-va-arriba-del-boton-y-liga-el-integral"
     return { hay: !!a, arriba: !!a && a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1, liga: a && a.querySelector("a") && a.querySelector("a").getAttribute("href"), texto: a ? a.innerText : "" };
   });
   return (r.hay && r.arriba && r.liga === "/publico/privacidad.html" && ["Padilla Hnos. Impresora", "dirección IP", "navegador", "evidencia"].every(x => r.texto.includes(x))) || JSON.stringify(r);
+});
+
+// ── v10.84.205: la primera pasada de /impeccable critique (14-dic, de noche; Marcelo: «para que quede muy bien hecho y fácil de usar»). Vuelta 1, escrita
+//   ANTES de cambiar las páginas: cada caso afirma lo que la crítica dijo que falta, y tiene que caer contra la 204 ──
+// el color de fondo de verdad (las capas translúcidas mezcladas hasta el primer fondo lleno) y el del texto, con la opacidad de sus contenedores
+const COLORES = `(el) => {
+  const nums = c => (c.match(/[\\d.]+/g) || []).map(Number);
+  const capas = []; for (let x = el; x; x = x.parentElement) { const v = nums(getComputedStyle(x).backgroundColor); if (v.length === 3 || (v.length === 4 && v[3] >= 0.999)) { capas.push([v[0], v[1], v[2], 1]); break; } if (v.length === 4 && v[3] > 0) capas.push(v); }
+  let bg = [255, 255, 255]; for (let i = capas.length - 1; i >= 0; i--) { const [r, g, b, a] = capas[i]; bg = [r * a + bg[0] * (1 - a), g * a + bg[1] * (1 - a), b * a + bg[2] * (1 - a)]; }
+  let fg = nums(getComputedStyle(el).color).slice(0, 3), op = 1; for (let x = el; x; x = x.parentElement) op *= Number(getComputedStyle(x).opacity);
+  const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const fgV = op < 1 ? fg.map((c, i) => c * op + bg[i] * (1 - op)) : fg, a = lum(fgV), b = lum(bg);
+  return { op, ratio: Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 10) / 10, lumFondo: Math.round(b * 100) / 100 };
+}`;
+const colores = (page, sel) => page.locator(sel).first().evaluate(new Function("return " + COLORES)());
+await caso("pub-80-el-boton-con-lo-que-falta-se-lee-y-no-se-deslava", async page => {
+  await page.click(".tarjeta.ok");
+  const c = await colores(page, "#mandar");
+  return (c.op === 1 && c.ratio >= 4.5) || `opacidad ${c.op} · contraste ${c.ratio}:1 (lo apagado se dice con su gris, no deslavando el color: DESIGN.md)`;
+});
+await caso("pub-81-la-version-se-dice-una-vez-y-sin-doble-punto", async page => {
+  await page.waitForSelector(".tarjeta");
+  const t = await texto(page), antes = t.split("¿Qué decides?")[0];
+  const veces = (antes.match(/versi[oó]n 2/gi) || []).length, doble = /[ap]\.\s?m\.\./.test(t) || /\.\.\s/.test(t);
+  return (veces === 1 && !doble) || `«versión 2» ${veces} veces antes de decidir · doble punto ${doble}: «${(antes.match(/Versi[oó]n 2[^\n]*/) || [""])[0]}»`;
+});
+await caso("pub-82-al-palomear-la-prueba-esta-a-un-toque", async page => {
+  await page.click(".tarjeta.ok");
+  const b = page.locator("#b-revisar").getByRole("button", { name: /ver la prueba/i });
+  if (!(await b.count())) return "en la lista no hay cómo volver a ver la prueba (está arriba, fuera de la pantalla, mientras se palomea)";
+  await b.first().click();
+  await page.waitForSelector(".visor img", { timeout: 3000 }).catch(() => {});
+  const ok = await page.evaluate(() => { const i = document.querySelector(".visor img"); return !!i && /pruebas-cliente/.test(i.src); });
+  return ok || "el botón no abrió la prueba en grande";
+});
+await caso("pub-83-la-constancia-y-lo-que-no-se-puede-dicen-que-son-de-sygma", async (page, s) => {
+  await page.click(".tarjeta.no");
+  await llenar(page, { cambios: "El logo va más grande", todos: false, firma: false });
+  await page.click("#mandar");
+  await esperarTexto(page, "No autorizaste la prueba");
+  const enConstancia = await page.locator('img[alt="SYGMA"]').count();
+  const t = await texto(page);
+  s.decision = null; s.estado = "vencido";
+  await page.goto(BASE + "/autoriza/?otra#t=" + TOKEN, { waitUntil: "domcontentloaded" });
+  await esperarTexto(page, "Este enlace ya venció");
+  const enVencido = await page.locator('img[alt="SYGMA"]').count(), t2 = await texto(page);
+  return (enConstancia >= 1 && t.includes("P-1288") && enVencido >= 1 && t2.includes("P-1288"))
+    || `la marca en la constancia ${enConstancia} · en «venció» ${enVencido} · el folio en «venció» ${t2.includes("P-1288")} (una captura sin la marca no dice quién la emitió)`;
+});
+await caso("pub-84-la-constancia-no-es-un-bloque-de-color-pleno", async page => {
+  await page.click(".tarjeta.ok");
+  await llenar(page);
+  await page.click("#mandar");
+  await page.waitForSelector(".constancia .sello h2");
+  const c = await colores(page, ".constancia .sello h2");
+  return (c.lumFondo >= 0.7 && c.ratio >= 4.5) || `el fondo del sello: luminosidad ${c.lumFondo} (el color pleno de un semáforo no rellena: tinte al 12-15% y la letra en su tinta) · contraste ${c.ratio}:1`;
+});
+await caso("pub-85-los-iconos-son-dibujados-no-letras", async page => {
+  await page.waitForSelector(".tarjeta");
+  const r = await page.evaluate(() => [...document.querySelectorAll(".tarjeta .ic, .aviso.color > :first-child")].map(e => ({ svg: !!e.querySelector("svg"), letras: e.textContent.trim() })));
+  const malas = r.filter(x => !x.svg || x.letras);
+  return (r.length === 4 && !malas.length) || `${malas.length} de ${r.length} son letras o emoji: ${malas.map(x => "«" + x.letras + "»").join(" ")}`;
+});
+await caso("pub-86-abrir-el-pdf-es-un-boton-sin-subrayado", async page => {
+  await page.waitForSelector("#abrir-pdf");
+  const d = await page.locator("#abrir-pdf").evaluate(e => getComputedStyle(e).textDecorationLine);
+  return d === "none" || `«Abrir el PDF» va con text-decoration «${d}»`;
+}, { s: sim({ tipo: "application/pdf", nombreArchivo: "prueba-v2.pdf" }) });
+await caso("pub-87-no-autorizo-dice-que-pide-otra-version", async page => {
+  await page.click(".tarjeta.no");
+  const b = (await page.textContent("#mandar")).trim();
+  return /otra versi[oó]n/i.test(b) || `el botón dice «${b}»: no dice qué pasa`;
+});
+await caso("pub-88-con-las-cinco-fotos-el-aviso-es-de-listo-no-de-error", async (page, s) => {
+  s.codigo.fotos = 4;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#camara", { state: "attached" });
+  await page.setInputFiles("#camara", { name: "x.jpg", mimeType: "image/jpeg", buffer: IMG.otra });
+  await page.waitForFunction(() => /Ya van las 5 fotos|5 de 5/.test(document.body.innerText), null, { timeout: 15000 });
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => { const a = document.getElementById("aviso-fotos"); return { error: !!a.querySelector(".error"), estado: !!a.querySelector('[role="status"]'), t: a.innerText }; });
+  return (!r.error && r.estado && /puedes cerrar/i.test(r.t)) || `el aviso de las 5 va como ${r.error ? "ERROR (caja roja)" : "otra cosa"} · «${r.t}»`;
+}, { ruta: RUTA_FOTO });
+await caso("pub-89-el-visor-tapa-la-pagina", async page => {
+  await page.waitForSelector("#zoom");
+  await page.click("#zoom");
+  await page.waitForSelector(".visor");
+  const a = await page.locator(".visor").evaluate(e => { const v = (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).map(Number); return v.length === 4 ? v[3] : 1; });
+  return a === 1 || `el fondo del visor va al ${Math.round(a * 100)} %: se ve la página de atrás mientras se revisa la prueba`;
+});
+await caso("pub-90-la-lista-dice-cuantos-faltan", async page => {
+  await page.click(".tarjeta.ok");
+  const cs = page.locator("#b-revisar .check input");
+  for (let i = 0; i < 5; i++) await cs.nth(i).check();
+  const a = (await page.textContent("#ayuda-revisar")).trim();
+  for (let i = 5; i < 8; i++) await cs.nth(i).check();
+  const b = (await page.textContent("#ayuda-revisar")).trim();
+  return (/faltan 3/i.test(a) && !/faltan/i.test(b)) || `con 5 dice «${a}» · con 8 «${b}»`;
+});
+await caso("pub-91-la-lista-de-revision-es-una-lista-no-ocho-tarjetas", async page => {
+  await page.click(".tarjeta.ok");
+  const r = await page.evaluate(() => [...document.querySelectorAll("#b-revisar .check")].map(e => { const s = getComputedStyle(e); return parseFloat(s.borderTopLeftRadius) > 0 && parseFloat(s.borderBottomWidth) > 0 && parseFloat(s.borderTopWidth) > 0; }));
+  const cajas = r.filter(Boolean).length;
+  return cajas === 0 || `${cajas} de ${r.length} renglones son cajas con su borde y sus esquinas (tarjetas dentro de la tarjeta)`;
+});
+await caso("pub-92-tomar-foto-ensena-el-foco-del-teclado", async page => {
+  await page.waitForSelector("#camara", { state: "attached" });
+  await page.focus("#camara");
+  await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");   // (el foco llega por el teclado, como con Tab)
+  const r = await page.evaluate(() => ({ en: document.activeElement && document.activeElement.id, o: getComputedStyle(document.getElementById("l-camara")).outlineStyle, bs: getComputedStyle(document.getElementById("l-camara")).boxShadow }));
+  return (r.en === "camara" && (r.o !== "none" || /rgb/.test(r.bs))) || `con el foco en «${r.en}», «Tomar foto» no enseña el anillo (outline ${r.o})`;
+}, { ruta: RUTA_FOTO });
+
+// ── v10.84.205, vuelta 2: por donde no se diseñó, alrededor de lo de la pasada 1 (escritas después del arreglo: cada una con su sabotaje) ──
+await caso("pub-93-con-pdf-la-lista-abre-el-pdf-no-un-visor-vacio", async page => {
+  await page.click(".tarjeta.ok");
+  const r = await page.evaluate(() => { const a = document.querySelector("#b-revisar .ver-prueba"); return a ? { tag: a.tagName, href: a.getAttribute("href") || "", blank: a.target === "_blank", texto: a.textContent.trim() } : null; });
+  return (r && r.tag === "A" && /pruebas-cliente\/.+\.pdf/.test(r.href) && r.blank && /PDF/.test(r.texto)) || `en la lista: ${JSON.stringify(r)}`;
+}, { s: sim({ tipo: "application/pdf", nombreArchivo: "prueba-v2.pdf" }) });
+await caso("pub-94-ver-la-prueba-sale-donde-se-escribe-y-no-se-repite", async page => {
+  const ve = async () => page.evaluate(() => [...document.querySelectorAll(".ver-prueba")].filter(b => b.offsetParent).length);
+  await page.click(".tarjeta.no"); const no = await ve();
+  await page.click(".tarjeta.av"); const av = await ve();
+  await page.click(".tarjeta.ok"); const ok = await ve();
+  return (no === 1 && av === 1 && ok === 1) || `a la vista: «no autorizo» ${no} · «con cambios» ${av} · «autorizo» ${ok} (una sola, donde se revisa o se escribe)`;
+});
+await caso("pub-95-el-visor-de-la-lista-se-cierra-con-esc-y-regresa-al-boton", async page => {
+  await page.click(".tarjeta.ok");
+  const b = page.locator("#b-revisar button.ver-prueba");
+  await b.click();
+  await page.waitForSelector(".visor");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  const r = await page.evaluate(() => ({ visor: !!document.querySelector(".visor"), foco: document.activeElement && document.activeElement.classList.contains("ver-prueba"), scroll: document.body.style.overflow }));
+  return (!r.visor && r.foco && r.scroll === "") || JSON.stringify(r);
+});
+await caso("pub-96-la-constancia-con-datos-larguisimos-cabe-a-360", async (page, s) => {
+  s.orden = { ...s.orden, folio: "P-12888", producto: "Etiquetas autoadheribles para queso fresco tipo panela de 400 g con barniz UV a registro y suaje especial redondeado" };
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".tarjeta");
+  await page.click(".tarjeta.av");
+  await llenar(page, { nombre: "María José Hernández-Villaseñor de la Concepción", puesto: "Coordinadora de Compras y Abastecimiento Regional", cambios: "x".repeat(40) + " El teléfono es 477 123 4567", todos: false });
+  await page.click("#mandar");
+  await page.waitForSelector(".constancia");
+  const r = await page.evaluate(() => ({ ancho: document.documentElement.scrollWidth, vista: window.innerWidth, marca: !!document.querySelector('.constancia img[alt="SYGMA"]'), folio: document.querySelector(".constancia .marca").textContent }));
+  return (r.ancho <= r.vista && r.marca && /P-12888/.test(r.folio)) || JSON.stringify(r);
+}, { vista: "chico" });
+await caso("pub-97-un-folio-con-html-se-ve-como-texto", async (page, s) => {
+  s.orden = { ...s.orden, folio: '<img src=x onerror="window.__xss=1">P-1288' };
+  s.estado = "vencido";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await esperarTexto(page, "Este enlace ya venció");
+  const r = await page.evaluate(() => ({ xss: !!window.__xss, imgs: document.querySelectorAll(".estado img").length, t: document.querySelector(".estado .marca").textContent }));
+  return (!r.xss && r.imgs === 1 && r.t.includes("<img")) || JSON.stringify(r);
+});
+await caso("pub-98-sin-token-la-marca-sin-folio-ni-null", async page => {
+  await esperarTexto(page, "Este enlace no es válido");
+  const t = await page.evaluate(() => document.querySelector(".estado .marca") ? document.querySelector(".estado .marca").textContent : "(sin marca)");
+  return (/Autorización de prueba/.test(t) && !/null|undefined|·\s*$/.test(t)) || `la marca dice «${t}»`;
+}, { ruta: "/autoriza/" });
+await caso("pub-99-al-completar-el-boton-toma-su-color-y-se-lee", async page => {
+  await page.click(".tarjeta.ok");
+  const antes = await colores(page, "#mandar");
+  await llenar(page);
+  await page.waitForTimeout(400);   // (el color cambia con una transición de .15 s: se mide ya quieto)
+  const despues = await colores(page, "#mandar"), aria = await page.getAttribute("#mandar", "aria-disabled");
+  const fondo = await page.locator("#mandar").evaluate(e => getComputedStyle(e).backgroundColor);
+  return (aria === "false" && despues.op === 1 && despues.ratio >= 4.5 && /rgb\(21, 127, 60\)/.test(fondo) && antes.ratio >= 4.5) || `antes ${JSON.stringify(antes)} · después ${JSON.stringify(despues)} · fondo ${fondo} · aria-disabled ${aria}`;
+});
+await caso("pub-100-las-fotos-dicen-de-que-orden-tambien-cuando-no-se-puede", async (page, s) => {
+  s.codigo.estado = "vencido";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await esperarTexto(page, "Este código ya venció");
+  const t = await page.evaluate(() => document.querySelector(".estado .marca") ? document.querySelector(".estado .marca").textContent : "(sin marca)");
+  return (/Fotos de la evidencia/.test(t) && /P-1288/.test(t)) || `la marca dice «${t}»`;
+}, { ruta: RUTA_FOTO });
+await caso("pub-101-con-cambios-la-lista-no-cuenta-lo-que-falta", async page => {
+  await page.click(".tarjeta.av");
+  const a = (await page.textContent("#ayuda-revisar")).trim();
+  await page.locator("#b-revisar .check input").first().check();
+  const b = (await page.textContent("#ayuda-revisar")).trim();
+  return (/sí está bien/.test(a) && a === b && !/faltan/i.test(a)) || `«${a}» → «${b}»`;
 });
 
 await navegador.close();

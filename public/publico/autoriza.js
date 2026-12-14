@@ -10,15 +10,17 @@
   var PUNTOS = [["textos", "Textos"], ["datos", "Datos: teléfonos, direcciones, precios"], ["medidas", "Medidas"], ["colores", "Colores"], ["logos", "Logos"],
     ["acabados", "Cortes y acabados"], ["frente_vuelta", "Frente y vuelta"], ["cantidad", "Cantidad"]];
   var DECISION = {
-    autorizo: { clase: "ok", ic: "✓", titulo: "Autorizo", sub: "Está bien, que la impriman así.", boton: "Autorizar la prueba" },
-    con_cambios: { clase: "av", ic: "✎", titulo: "Autorizo con estos cambios", sub: "Cambios chicos: que los hagan y la impriman.", boton: "Autorizar con estos cambios" },
-    no_autorizo: { clase: "no", ic: "✕", titulo: "No autorizo", sub: "Hay que corregirla y mandarme otra versión.", boton: "Mandar: no autorizo" },
+    autorizo: { clase: "ok", titulo: "Autorizo", sub: "Está bien, que la impriman así.", boton: "Autorizar la prueba" },
+    con_cambios: { clase: "av", titulo: "Autorizo con estos cambios", sub: "Cambios chicos: que los hagan y la impriman.", boton: "Autorizar con estos cambios" },
+    // v10.84.205 — el botón dice lo que pasa (era «Mandar: no autorizo»)
+    no_autorizo: { clase: "no", titulo: "No autorizo", sub: "Hay que corregirla y mandarme otra versión.", boton: "No autorizar y pedir otra versión" },
   };
   // el aviso de privacidad simplificado (Central, 13-dic: quién es el responsable, qué datos, para qué y dónde está el integral). Su texto lo aprueba Marcelo.
   var AVISO_PRIV = '<div class="aviso priv" role="note"><span><b>Padilla Hnos. Impresora (SYGMA)</b> guarda tu nombre, tu puesto, la imagen de tu firma, la fecha y la hora, ' +
     "tu dirección IP y tu navegador, para que tu decisión quede como evidencia de la autorización de este trabajo. " +
     '<a href="/publico/privacidad.html" target="_blank" rel="noopener">Aviso de privacidad completo</a>.</span></div>';
   var token = PF.tokenDelFragmento("t");
+  PF.cabeza = { seccion: "Autorización de prueba", folio: null };   // v10.84.205 — la marca de «no se puede» y de la constancia
   var d = null, eleccion = null, firma = null, enviando = false, esPdf = false, urlPrueba = null, refresco = null;
   var limpio = function (s) { return String(s || "").replace(/\s+/g, " ").trim(); };
   var valor = function (id) { var e = document.getElementById(id); return e ? e.value : ""; };
@@ -39,6 +41,7 @@
   }
 
   function segunEstado(x) {
+    if (x && x.orden && x.orden.folio) PF.cabeza.folio = x.orden.folio;
     var quien = x && x.remitente && x.remitente.nombre;
     var pide = quien ? "Si la necesitas, pídesela a " + quien + " contestando el mensaje donde te llegó este enlace."
       : "Si la necesitas, pídela contestando el mensaje donde te llegó este enlace.";
@@ -76,14 +79,21 @@
       '<div class="quien">' + (r.nombre ? "<p>Te la manda <b>" + esc(r.nombre) + "</b>, " + esc(PF.areaDe(r.rol)) + ".</p>" : "") +
       "<p>¿Dudas? Contesta el mensaje donde te llegó este enlace.</p></div></header>";
   }
+  // v10.84.205 — sin repetir la versión (la dice el encabezado) y sin «1:02 a.m..»: la hora ya termina en punto
   function lineaVersion(x) {
-    var p = x.prueba || {};
-    return '<p class="version">Versión ' + esc(p.version) + (p.enviada_en ? ", enviada el " + esc(PF.fechaHora(p.enviada_en)) : "") + "." +
-      (x.vence_en ? " Este enlace vale hasta el " + esc(PF.fecha(x.vence_en)) + "." : "") + "</p>";
+    var p = x.prueba || {}, partes = [];
+    if (p.enviada_en) partes.push("Enviada el " + esc(PF.fechaHora(p.enviada_en)));
+    if (x.vence_en) partes.push("El enlace vale hasta el " + esc(PF.fecha(x.vence_en)));
+    return partes.length ? '<p class="version">' + partes.join(" · ") + "</p>" : "";
+  }
+  // v10.84.205 — la prueba a un toque mientras se palomea o se escribe qué cambiar (arriba, ya no se ve): la imagen en grande, o el PDF
+  function botonVer() {
+    return esPdf ? '<a class="boton-chico ver-prueba" href="' + esc(urlPrueba || "#") + '" target="_blank" rel="noopener noreferrer">Abrir el PDF</a>'
+      : '<button class="boton-chico ver-prueba" type="button">Ver la prueba</button>';
   }
   function tarjeta(k) {
     var t = DECISION[k];
-    return '<button class="tarjeta ' + t.clase + '" type="button" data-d="' + k + '" aria-pressed="false"><span class="ic" aria-hidden="true">' + t.ic + "</span><span><b>" +
+    return '<button class="tarjeta ' + t.clase + '" type="button" data-d="' + k + '" aria-pressed="false"><span class="ic" aria-hidden="true">' + PF.ICONO[t.clase] + "</span><span><b>" +
       t.titulo + "</b><small>" + t.sub + "</small></span></button>";
   }
 
@@ -100,12 +110,13 @@
         '<div class="bajo-prueba">' + lineaVersion(x) + '<button class="zoom" type="button" id="zoom">Ver en grande</button></div>';
     P.innerHTML = cabeza(x) +
       '<section class="bloque" aria-labelledby="t-prueba"><h2 id="t-prueba">La prueba</h2>' + bloquePrueba +
-      '<div class="aviso color" role="note"><span aria-hidden="true">◐</span><span><b>El color en tu pantalla puede variar</b> del impreso. Si el color es importante, pide la prueba en papel.</span></div></section>' +
+      '<div class="aviso color" role="note"><span class="ic-aviso" aria-hidden="true">' + PF.ICONO.color + '</span><span><b>El color en tu pantalla puede variar</b> del impreso. Si el color es importante, pide la prueba en papel.</span></div></section>' +
       '<section class="bloque" aria-labelledby="t-decides"><h2 id="t-decides">¿Qué decides?</h2><div class="tarjetas" role="group" aria-labelledby="t-decides">' +
       Object.keys(DECISION).map(tarjeta).join("") + "</div></section>" +
-      '<section class="bloque oculto" id="b-revisar" aria-labelledby="t-revisar"><h2 id="t-revisar">Palomea lo que revisaste</h2><p class="ayuda" id="ayuda-revisar"></p><ul class="lista">' +
+      '<section class="bloque oculto" id="b-revisar" aria-labelledby="t-revisar"><div class="titulo-con-boton"><h2 id="t-revisar">Palomea lo que revisaste</h2>' + botonVer() +
+      '</div><p class="ayuda" id="ayuda-revisar"></p><ul class="lista">' +
       PUNTOS.map(function (q) { return '<li><label class="check"><input type="checkbox" value="' + q[0] + '"><span>' + q[1] + "</span></label></li>"; }).join("") + "</ul></section>" +
-      '<section class="bloque oculto" id="b-cambios"><label class="campo"><span id="t-cambios">¿Qué cambios?</span><textarea id="cambios" maxlength="2000"></textarea></label>' +
+      '<section class="bloque oculto" id="b-cambios"><div class="ver-en-cambios oculto">' + botonVer() + '</div><label class="campo"><span id="t-cambios">¿Qué cambios?</span><textarea id="cambios" maxlength="2000"></textarea></label>' +
       '<span class="cuenta" id="cuenta-cambios" aria-live="polite"></span></section>' +
       '<section class="bloque oculto" id="b-quien" aria-labelledby="t-quien"><h2 id="t-quien">Quién decide</h2>' +
       '<label class="campo"><span>Tu nombre</span><input type="text" id="nombre" autocomplete="name" maxlength="120" placeholder="Nombre y apellido"></label>' +
@@ -122,6 +133,7 @@
       document.getElementById(id).addEventListener("input", function (e) { e.target.classList.remove("falta-aqui"); repintar(); });
     });
     document.getElementById("mandar").addEventListener("click", alTocarMandar);
+    P.querySelectorAll("button.ver-prueba").forEach(function (b) { b.addEventListener("click", function () { if (urlPrueba) PF.visor(urlPrueba, "La prueba, versión " + (p.version || ""), b); }); });
     var z = document.getElementById("zoom");
     if (z) z.addEventListener("click", function () { if (urlPrueba) PF.visor(urlPrueba, "La prueba, versión " + (p.version || ""), z); });
     // las ligas firmadas valen 30 minutos: mientras la página siga abierta se renuevan (sin contar otra apertura)
@@ -150,6 +162,7 @@
       if (x && x.estado === "vigente" && x.prueba && x.prueba.url) {
         urlPrueba = x.prueba.url;
         var a = document.getElementById("abrir-pdf"); if (a) a.href = urlPrueba;
+        P.querySelectorAll("a.ver-prueba").forEach(function (v) { v.href = urlPrueba; });
       }
     });
   }
@@ -159,8 +172,8 @@
     P.querySelectorAll(".tarjeta").forEach(function (t) { t.setAttribute("aria-pressed", String(t.dataset.d === k)); });
     var revisar = document.getElementById("b-revisar"), cambios = document.getElementById("b-cambios");
     revisar.classList.toggle("oculto", k === "no_autorizo");
-    document.getElementById("ayuda-revisar").textContent = k === "autorizo" ? "Para autorizar, palomea los 8." : "Palomea lo que sí está bien.";
     cambios.classList.toggle("oculto", k === "autorizo");
+    cambios.querySelector(".ver-en-cambios").classList.toggle("oculto", k !== "no_autorizo");   // (con la lista a la vista, ahí ya está)
     document.getElementById("t-cambios").textContent = k === "no_autorizo" ? "¿Qué hay que corregir?" : "¿Qué cambios?";
     document.getElementById("cambios").placeholder = k === "no_autorizo" ? "Por ejemplo: el logo va más grande y el teléfono es 477 123 4567" : "Por ejemplo: el teléfono es 477 123 4567";
     document.getElementById("b-quien").classList.remove("oculto");
@@ -195,6 +208,9 @@
     var f = queFalta(), b = document.getElementById("mandar");
     if (!b) return;
     b.setAttribute("aria-disabled", f.length ? "true" : "false");
+    // v10.84.205 — la lista dice cuántos faltan (al tocar el botón con faltantes, la página baja aquí y la razón estaba abajo, junto al botón)
+    var ay = document.getElementById("ayuda-revisar"), n = marcados().length;
+    if (ay && eleccion) ay.textContent = eleccion === "autorizo" ? (n < 8 ? "Para autorizar, palomea los 8. Faltan " + (8 - n) + "." : "Ya están los 8.") : "Palomea lo que sí está bien.";
     document.getElementById("falta").textContent = f.length ? "Falta " + enLista(f.map(function (x) { return x[0]; })) + "." : "";
     var c = valor("cambios").length, cuenta = document.getElementById("cuenta-cambios");
     if (cuenta) cuenta.textContent = c > 1800 ? c + " de 2000 letras" : "";
@@ -252,7 +268,10 @@
     }[dd.decision] || ["ok", "Tu decisión quedó registrada", ""];
     var rev = dd.decision === "no_autorizo" ? "" : (dd.revisado || []).length === 8 ? "Los 8 puntos" : (dd.revisado || []).length + " de 8 puntos";
     document.title = (o.folio ? o.folio + " · " : "") + "Constancia · SYGMA";
-    P.innerHTML = '<section class="constancia" aria-live="polite"><div class="sello ' + s[0] + '"><h2 tabindex="-1">' + esc(s[1]) + "</h2><p>" + esc(s[2]) + "</p></div><dl>" +
+    // v10.84.205 — con la marca y el folio arriba (se invita a guardarla como captura) y el sello teñido con su ícono: un bloque rojo pleno le hablaba en
+    //   color de error a quien sólo pidió cambios
+    P.innerHTML = '<section class="constancia" aria-live="polite">' + PF.marca("Constancia de tu decisión", o.folio) + '<div class="sello ' + s[0] + '"><span class="ic" aria-hidden="true">' +
+      PF.ICONO[s[0]] + '</span><div><h2 tabindex="-1">' + esc(s[1]) + "</h2><p>" + esc(s[2]) + "</p></div></div><dl>" +
       fila("Orden", (o.folio ? o.folio + " · " : "") + "versión " + (dd.version || p.version || "")) +
       (o.producto ? fila("Producto", o.producto) : "") +
       fila("Quién", (dd.nombre || "") + (dd.puesto ? ", " + dd.puesto : "")) +

@@ -6,6 +6,7 @@
   "use strict";
   var PF = window.PF, P = document.getElementById("pagina"), esc = PF.escapar;
   var codigo = PF.tokenDelFragmento("c");
+  PF.cabeza = { seccion: "Fotos de la evidencia", folio: null };   // v10.84.205 — la marca de «no se puede»
   var max = 5, registradas = 0, venceEn = null, reloj = null, cerrado = false, cola = [], subiendo = false, enCola = 0;
 
   if (!codigo) { noValido(); return; }
@@ -14,6 +15,7 @@
 
   function noValido() { PF.mostrarEstado(P, "Este código no es válido", "Escanea otra vez el código que aparece en la computadora."); }
   function segunEstado(x) {
+    if (x && x.orden && x.orden.folio) PF.cabeza.folio = x.orden.folio;
     switch (x && x.estado) {
       case "vigente": return pintar(x);
       case "cerrado": return PF.mostrarEstado(P, "La ventana de la computadora ya se cerró", "Si falta alguna foto, abre otra vez «Con el celular» en la computadora y escanea el código nuevo.");
@@ -65,14 +67,18 @@
     q.textContent = s > 0 ? "El código vence en " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : "El código venció";
     if (s <= 0) terminar("Este código ya venció. Si falta alguna foto, pide otro en la computadora.");
   }
-  function terminar(texto) {
+  // v10.84.205 — `bien`: se acabó porque ya están las 5 (un «listo», no la caja roja de error, que era lo que decía)
+  function terminar(texto, bien) {
     if (cerrado) return;
     cerrado = true; clearInterval(reloj);
     ["camara", "galeria"].forEach(function (id) { var i = document.getElementById(id); if (i) i.disabled = true; });
     ["l-camara", "l-galeria"].forEach(function (id) { var l = document.getElementById(id); if (l) l.setAttribute("aria-disabled", "true"); });
-    aviso(texto);
+    aviso(texto, bien);
   }
-  function aviso(texto) { var a = document.getElementById("aviso-fotos"); if (a) a.innerHTML = texto ? '<div class="error">' + esc(texto) + "</div>" : ""; }
+  function aviso(texto, bien) {
+    var a = document.getElementById("aviso-fotos");
+    if (a) a.innerHTML = !texto ? "" : bien ? '<div class="listo" role="status">' + esc(texto) + "</div>" : '<div class="error">' + esc(texto) + "</div>";
+  }
 
   function alEscoger(e) {
     var archivos = [].slice.call(e.target.files || []);
@@ -124,7 +130,7 @@
     if (x.estado === "ok") {
       enCola--; registradas = typeof x.fotos === "number" ? x.fotos : registradas + 1; contar();
       marcar(t.li, x.repetida ? "Ya estaba" : "Lista", "lista");
-      if (registradas >= max) terminar("Ya van las " + max + " fotos: ya están en la computadora.");
+      if (registradas >= max) terminar("Ya van las " + max + " fotos: ya están en la computadora. Puedes cerrar esta página.", true);
       return;
     }
     enCola--;
