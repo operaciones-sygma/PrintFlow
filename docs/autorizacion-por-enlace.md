@@ -158,7 +158,7 @@ la página enseña la constancia.
 - **La función** `evidencia-publica`: versión 2, desplegada a las 23:00:48 (la 1, de las 22:55:27, tenía el 413 que se quedaba colgado),
   `verify_jwt` apagado. Revisada sin escribir: 22 de 22 (CORS, métodos, las validaciones de «decidir», la foto que no es imagen, lo que pesa
   de más). Sus registros sólo traen la acción, el estado y el tiempo.
-- **Las páginas y la app**: suben con la v10.84.204 de PrintFlow (el despliegue, en el CHANGELOG).
+- **Las páginas y la app**: la v10.84.204 de PrintFlow, READY el 13-dic a las 23:52:31 (`dpl_Gn1j9t6qAsQMqpniS6Yy5U8eU3Tg`), en produccion.sygma.mx y eosin. Revisadas sin escribir: `revisar-produccion` 152 de 152 y el recorrido de los 8 roles, nada truena. Desde ahí cualquiera abre `/autoriza/` y `/foto/` sin la contraseña (sin un enlace o un código vivos, dicen que no es válido).
 
 ## Lo que falta
 

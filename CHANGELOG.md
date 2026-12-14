@@ -94,8 +94,14 @@ La parte 2 de la evidencia de cada autorización del cliente (ISO 9001 8.2.3 y 8
 - Las fotos de paso que nunca se registraron se quedan: borrarlas pide el OK de Marcelo.
 - «Dudas» dice que conteste el mensaje donde le llegó el enlace, hasta que Marcelo decida un número.
 
+**En producción.** 13-dic, READY a las 23:52:31, `dpl_Gn1j9t6qAsQMqpniS6Yy5U8eU3Tg` (9246fd7), en produccion.sygma.mx y print-flow-eosin.vercel.app. Antes, la base (22:54:08, versión `20261214045408`) y la función (versión 2, 23:00:48). Central revisó la base y la función por su lado.
+- **El candado:** 3974 de 3974, 157 nuevas, de a 2 con Parsec conectado, en 2447 s, a la primera, sin inestables ni regresiones. Mientras corría se vigiló la red (lo pidió Central, por un Tcpip 4266 a las 22:56:24): ningún 4231 ni 4266.
+- **La revisión en producción, sin escribir:**
+  - `npm run revisar-produccion`: 152 de 152 en los dos dominios (eran 72). La parte 7 revisa que las páginas públicas abran sin la contraseña, sin caché, con `no-referrer` y sin nada de la app, que `/autorizacion` siga pidiéndola y que config.js apunte a la función. De la función revisa el CORS, y que rechace sin llegar a la base lo que pesa de más (700 KB y una foto de 8.2 MB), otro método y una decisión que no es ninguna.
+  - El recorrido de los 8 roles contra eosin, con la cuenta visor y las escrituras cortadas: la primera vuelta dijo «TRUENA admin › Indicadores del mes: HTTP 403». La falla era de la prueba: a46fef4 pasó `indicadores_del_mes_en_curso` a lecturas, así que el recorrido ya no la corta, y la base sólo se la calcula a Dirección. La pantalla lo dice en palabras (regla 12). Con el ajuste (bfabf68): 112 pasos en 164 s, nada truena, sin «ESCRIBE al abrir».
+
 **Vuelta atrás.**
-- **La pantalla**: «Redeploy» del despliegue de la 203 (`dpl_J3tFYxFG2rEYF5bTkcXiUomTnC5i`). Las páginas públicas dejan de existir y la app de la 203 no lee nada de lo nuevo.
+- **La pantalla**: «Redeploy» de `dpl_ARVX92wMGirugw44fqCduY4f8y3r` (185a02e, la app de la 203; era el de un clic hasta el despliegue de los docs que anotaron esto). O `git revert --no-edit bfabf68 a46fef4 53f0f65 c4f0d05 fd82a73 be0f540 8f12f1d` (ensayada en una copia aparte el 14-dic: se detiene en be0f540 porque los docs tocaron después dos de sus archivos; `git add docs/autorizacion-por-enlace.md && git rm public/publico/privacidad.html && git revert --continue`, y luego `git checkout 185a02e -- tests/LEEME.md` con su commit: deja todo lo que prueba el candado como 185a02e, la 203) y subir. Las páginas públicas dejan de existir y la app de la 203 no lee nada de lo nuevo; con la base de la 204 funciona igual.
 - **La función**: sin las páginas nadie la llama. Se borra en Supabase si hace falta.
 - **La base**, aparte y sólo si hace falta: `docs/migrations/v10.84.204_enlace_y_codigo_vuelta_atras.sql`. Quita las funciones y las políticas, saca `decisiones_cliente` del tiempo real y regresa `evidencia_agregar` a la de la 203; lo guardado se queda.
 
