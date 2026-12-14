@@ -6,7 +6,7 @@ import { cuadrarPartes } from "./lib/cuadrarPartes.js"; // v10.84.3 — aritmeti
 import { fechaEstandar, porQueEsaFecha, diaLocal as diaDeHoy, fechaEnPalabras, queNoCuenta, habilesHasta, riesgoDeFechaCorta, queSeRecorre, RECORRE_LA_OC } from "./lib/fechaEstandar.js"; // v10.84.189 — la fecha de entrega estándar (8 días hábiles, +2 por tiraje, +3 por productos), probada con Node; v10.84.192: +3 a libros, libretas y calendarios, la OC entera, la fecha en palabras y el riesgo de una fecha corta
 import { proponerPiezas, descripcionDeOrden } from "./lib/proponerPiezas.js"; // v10.84.102 — casar los conceptos de un CFDI con las órdenes del plan, probado con Node
 import { CATEGORIAS, categoriaSugerida, nombreDeCategoria, esVentaDeInventario } from "./lib/categorias.js"; // v10.84.91 — la categoría del trabajo (las reglas, una vez: la forma sugiere y la base genera su SQL de ellas)
-import { Broadcast as BroadcastIcon, Blueprint as BlueprintIcon, SquaresFour as SquaresFourIcon, ListChecks as ListChecksIcon, Plus as PlusIcon, ShoppingCart as ShoppingCartIcon, Globe as GlobeIcon, Factory as FactoryIcon, CalendarDots as CalendarDotsIcon, ListBullets as ListBulletsIcon, Archive as ArchiveIcon, ChartBar as ChartBarIcon, CurrencyDollar as CurrencyDollarIcon, Heartbeat as HeartbeatIcon, FileText as FileTextIcon, FolderOpen as FolderOpenIcon, Flask as FlaskIcon, CaretLeft as CaretLeftIcon, CaretRight as CaretRightIcon, Package as PackageIcon, Wallet as WalletIcon, DownloadSimple as DownloadSimpleIcon, DotsSixVertical as DotsSixVerticalIcon, DotsThree as DotsThreeIcon, Receipt as ReceiptIcon, Lock as LockIcon, Gear as GearIcon, Printer as PrinterIcon, Wrench as WrenchIcon, Truck as TruckIcon, Warning as WarningIcon, Trophy as TrophyIcon, CaretUp as CaretUpIcon, CaretDown as CaretDownIcon, Clock as ClockIcon, Megaphone as MegaphoneIcon, Eye as EyeIcon, NotePencil as NotePencilIcon, BellSlash as BellSlashIcon, Fire as FireIcon, User as UserIcon, CheckCircle as CheckCircleIcon, Circle as CircleIcon, Check as CheckIcon, BellRinging as BellRingingIcon, WarningOctagon as WarningOctagonIcon, Users as UsersIcon, Hourglass as HourglassIcon, WarningCircle as WarningCircleIcon, Broom as BroomIcon, Link as LinkIcon, X as XIcon, ChatCircle as ChatCircleIcon, Palette as PaletteIcon, ClipboardText as ClipboardTextIcon, Disc as DiscIcon, Envelope as EnvelopeIcon, WhatsappLogo as WhatsappLogoIcon, Camera as CameraIcon, BookOpen as BookOpenIcon, UserPlus as UserPlusIcon, Lightbulb as LightbulbIcon, ArrowsClockwise as ArrowsClockwiseIcon, FloppyDisk as FloppyDiskIcon, Ruler as RulerIcon, Lightning as LightningIcon, CircleHalf as CircleHalfIcon, Files as FilesIcon, Diamond as DiamondIcon, Paperclip as PaperclipIcon, Tag as TagIcon, FastForward as FastForwardIcon, Export as ExportIcon, HandPointing as HandPointingIcon, ArrowUUpLeft as ArrowUUpLeftIcon, CopySimple as CopySimpleIcon, FlowArrow as FlowArrowIcon, ArrowsLeftRight as ArrowsLeftRightIcon, Trash as TrashIcon, ClockCounterClockwise as ClockCounterClockwiseIcon, Play as PlayIcon, Ticket as TicketIcon, TrendUp as TrendUpIcon, Drop as DropIcon, PuzzlePiece as PuzzlePieceIcon, Folder as FolderIcon, Sparkle as SparkleIcon, Tray as TrayIcon, MagnifyingGlass as MagnifyingGlassIcon, MagicWand as MagicWandIcon, Scissors as ScissorsIcon, Books as BooksIcon, ArrowsSplit as ArrowsSplitIcon, ArrowRight as ArrowRightIcon, ListNumbers as ListNumbersIcon, XCircle as XCircleIcon, Phone as PhoneIcon, Bank as BankIcon, CreditCard as CreditCardIcon, Money as MoneyIcon, Sun as SunIcon, Alarm as AlarmIcon, Mouse as MouseIcon, Target as TargetIcon, PushPin as PushPinIcon, HandWaving as HandWavingIcon, Divide as DivideIcon, UploadSimple as UploadSimpleIcon, Medal as MedalIcon, Command as CommandIcon, SignOut as SignOutIcon, Info as InfoIcon } from "@phosphor-icons/react";
+import { Broadcast as BroadcastIcon, Blueprint as BlueprintIcon, SquaresFour as SquaresFourIcon, ListChecks as ListChecksIcon, Plus as PlusIcon, ShoppingCart as ShoppingCartIcon, Globe as GlobeIcon, Factory as FactoryIcon, CalendarDots as CalendarDotsIcon, ListBullets as ListBulletsIcon, Archive as ArchiveIcon, ChartBar as ChartBarIcon, CurrencyDollar as CurrencyDollarIcon, Heartbeat as HeartbeatIcon, FileText as FileTextIcon, FolderOpen as FolderOpenIcon, Flask as FlaskIcon, CaretLeft as CaretLeftIcon, CaretRight as CaretRightIcon, Package as PackageIcon, Wallet as WalletIcon, DownloadSimple as DownloadSimpleIcon, DotsSixVertical as DotsSixVerticalIcon, DotsThree as DotsThreeIcon, Receipt as ReceiptIcon, Lock as LockIcon, Gear as GearIcon, Printer as PrinterIcon, Wrench as WrenchIcon, Truck as TruckIcon, Warning as WarningIcon, Trophy as TrophyIcon, CaretUp as CaretUpIcon, CaretDown as CaretDownIcon, Clock as ClockIcon, Megaphone as MegaphoneIcon, Eye as EyeIcon, NotePencil as NotePencilIcon, BellSlash as BellSlashIcon, Fire as FireIcon, User as UserIcon, CheckCircle as CheckCircleIcon, Circle as CircleIcon, Check as CheckIcon, BellRinging as BellRingingIcon, WarningOctagon as WarningOctagonIcon, Users as UsersIcon, Hourglass as HourglassIcon, WarningCircle as WarningCircleIcon, Broom as BroomIcon, Link as LinkIcon, X as XIcon, ChatCircle as ChatCircleIcon, Palette as PaletteIcon, ClipboardText as ClipboardTextIcon, Disc as DiscIcon, Envelope as EnvelopeIcon, WhatsappLogo as WhatsappLogoIcon, Camera as CameraIcon, DeviceMobile as DeviceMobileIcon, Copy as CopyIcon, BookOpen as BookOpenIcon, UserPlus as UserPlusIcon, Lightbulb as LightbulbIcon, ArrowsClockwise as ArrowsClockwiseIcon, FloppyDisk as FloppyDiskIcon, Ruler as RulerIcon, Lightning as LightningIcon, CircleHalf as CircleHalfIcon, Files as FilesIcon, Diamond as DiamondIcon, Paperclip as PaperclipIcon, Tag as TagIcon, FastForward as FastForwardIcon, Export as ExportIcon, HandPointing as HandPointingIcon, ArrowUUpLeft as ArrowUUpLeftIcon, CopySimple as CopySimpleIcon, FlowArrow as FlowArrowIcon, ArrowsLeftRight as ArrowsLeftRightIcon, Trash as TrashIcon, ClockCounterClockwise as ClockCounterClockwiseIcon, Play as PlayIcon, Ticket as TicketIcon, TrendUp as TrendUpIcon, Drop as DropIcon, PuzzlePiece as PuzzlePieceIcon, Folder as FolderIcon, Sparkle as SparkleIcon, Tray as TrayIcon, MagnifyingGlass as MagnifyingGlassIcon, MagicWand as MagicWandIcon, Scissors as ScissorsIcon, Books as BooksIcon, ArrowsSplit as ArrowsSplitIcon, ArrowRight as ArrowRightIcon, ListNumbers as ListNumbersIcon, XCircle as XCircleIcon, Phone as PhoneIcon, Bank as BankIcon, CreditCard as CreditCardIcon, Money as MoneyIcon, Sun as SunIcon, Alarm as AlarmIcon, Mouse as MouseIcon, Target as TargetIcon, PushPin as PushPinIcon, HandWaving as HandWavingIcon, Divide as DivideIcon, UploadSimple as UploadSimpleIcon, Medal as MedalIcon, Command as CommandIcon, SignOut as SignOutIcon, Info as InfoIcon } from "@phosphor-icons/react";
 // v10.81.7 — CTP contador: cierre de los P3 restantes del scan (wf wzsz8pawt). Se retiró código muerto
 //   (aCh/aGr/live/agg + prop `plates`, residuo del cálculo por plate_log previo a v10.81.0; el m² del ciclo
 //   sale de v_ctp_placas, no de ahí). Contraste del pill "se acerca el mantenimiento" subido a #92400e
@@ -1064,6 +1064,8 @@ Object.entries(ROLE_PEOPLE).forEach(([r,m])=>{AUTHOR_NAME[r]=m.n;AUTHOR_NAME[m.n
 // (snoozed_by, eventos de timeline). Solo los usernames que difieren de su rol (el resto ya quedó por rol).
 const USER_LOGIN_NAMES={genaro:"Genaro",gerardo:"Gerardo",noemi:"Noemí"};
 Object.entries(USER_LOGIN_NAMES).forEach(([lg,nm])=>{if(!AUTHOR_NAME[lg])AUTHOR_NAME[lg]=nm;if(!AUTHOR_COLOR[lg])AUTHOR_COLOR[lg]=AUTHOR_COLOR[nm]||C.t3;});
+// v10.84.204 — el renglón «📝 El cliente respondió por el enlace…» lo escribe la base a nombre del cliente (by_user «cliente»)
+AUTHOR_NAME.cliente="Cliente";AUTHOR_COLOR.cliente=C.t2;
 // v10.61.0 — Badge de etapa/prioridad con icono Phosphor. `l` (con emoji) se conserva
 // para contextos de string (toasts, CSV, impresión, timeline, opciones); el badge JSX
 // usa Icon+lt vía estos helpers.
@@ -1497,6 +1499,7 @@ const ACTION_ROLES = {
   enviar_prueba:   { allowed:["admin","german","preprensa"], ownerBound:[] },
   agregar_evidencia: { allowed:["admin","preprensa","secretaria","vendedor"], ownerBound:["vendedor"] },
   anular_evidencia:  { allowed:["admin","preprensa","secretaria","vendedor"], ownerBound:["vendedor"] },
+  mandar_enlace:     { allowed:["admin","preprensa","secretaria","vendedor"], ownerBound:["vendedor"] },   // v10.84.204 — el enlace para que el cliente autorice desde su celular
   web_request_file: { allowed:["admin","secretaria","preprensa"], ownerBound:[] },
   edit_specs:       { allowed:["admin","preprensa","produccion"], ownerBound:[] },
   // ─── Cuadra: producción a stock + venta desde stock (v10.42.0) ───
@@ -1610,6 +1613,7 @@ function actionDeniedToast(action, order, user, userLogin) {
     enviar_prueba: "enviar la prueba de",
     agregar_evidencia: "agregar evidencia a",
     anular_evidencia: "marcar la evidencia de",
+    mandar_enlace: "mandarle el enlace al cliente de",
     web_request_file: "solicitar archivo del pedido web",
     edit_specs: "editar specs técnicas de"
   };
@@ -3739,13 +3743,16 @@ const TEXTO_REIMPRESION="✅ Reimpresión sin cambios de ";
 //   aceptan firmada, correo o WhatsApp); lo ya registrado se sigue leyendo (`yaNo`)
 const TEXTO_PRUEBA_APROBADA="✅ Prueba aprobada";
 const TEXTO_FIRMO_PRUEBA="✅ Cliente firmó la prueba";
+// v10.84.204 — el cliente autorizó POR EL ENLACE, desde su celular (nombre, puesto y firma): «✅ Cliente aprobó la prueba por el enlace · Juan Pérez (Compras)», o en «Cliente Aprobó» «✅ Prueba aprobada por el enlace · …», y «, con cambios» si autorizó con cambios. Empiezan como los de siempre: la base los cuenta como autorización (es_renglon_de_autorizacion) sin cambiarla
+const TEXTO_POR_EL_ENLACE="✅ Cliente aprobó la prueba por el enlace",TEXTO_PRUEBA_POR_EL_ENLACE="✅ Prueba aprobada por el enlace";
+const RE_POR_EL_ENLACE=/^✅ (?:Cliente aprobó la prueba|Prueba aprobada) por el enlace(, con cambios)? · (.+?)(?= · |$)/;
 const CANALES_DEL_CLIENTE=[{id:"whatsapp",l:"WhatsApp",frase:"por WhatsApp"},{id:"correo",l:"Correo",frase:"por correo"},{id:"telefono",l:"Teléfono",frase:"por teléfono",yaNo:true},{id:"persona",l:"En persona",frase:"en persona"}];
 const CANALES_QUE_SE_OFRECEN=CANALES_DEL_CLIENTE.filter(c=>!c.yaNo);
 // el nombre como se guarda: sin «·» ni «→» (el renglón se lee por ellos), sin saltos ni espacios de más, y hasta 60 letras (las cuenta por letra, no por byte)
 const limpiarQuien=t=>Array.from(String(t||"").replace(/[·→\r\n\t]+/g," ").replace(/\s+/g," ").trim()).slice(0,60).join("").trim();
 // lo que dice el renglón (y el comentario) de cada respuesta, sin las etapas
 //   v10.84.203 — `modo:"prueba"` es «Cliente Aprobó» (después de la prueba de color): sólo firmó o la aprobó por algún canal, nunca reimpresión ni «sin ver»
-const textoDeLaAutorizacion=r=>{if(!r)return "";const prueba=r.modo==="prueba";if(r.como==="reimpresion")return !prueba&&r.de?TEXTO_REIMPRESION+r.de:"";const q=limpiarQuien(r.quien);if(q.length<2)return "";if(r.como==="firmo"){const l=limpiarQuien(r.laLlevo);if(l.length<2)return "";return (prueba?TEXTO_PRUEBA_APROBADA+" · firmó "+q:TEXTO_FIRMO_PRUEBA+" · "+q)+" · la llevó "+l}const c=CANALES_QUE_SE_OFRECEN.find(x=>x.id===r.canal);if(!c||(r.como!=="aprobo"&&r.como!=="sin")||(prueba&&r.como!=="aprobo"))return "";return (prueba?TEXTO_PRUEBA_APROBADA:r.como==="aprobo"?TEXTO_APROBO_PRUEBA:TEXTO_SIN_VER_PRUEBA)+" · "+q+" "+c.frase};
+const textoDeLaAutorizacion=r=>{if(!r)return "";const prueba=r.modo==="prueba";if(r.como==="enlace"){const qe=limpiarQuien(r.quien);return qe.length<2?"":(prueba?TEXTO_PRUEBA_POR_EL_ENLACE:TEXTO_POR_EL_ENLACE)+(r.conCambios?", con cambios":"")+" · "+qe}if(r.como==="reimpresion")return !prueba&&r.de?TEXTO_REIMPRESION+r.de:"";const q=limpiarQuien(r.quien);if(q.length<2)return "";if(r.como==="firmo"){const l=limpiarQuien(r.laLlevo);if(l.length<2)return "";return (prueba?TEXTO_PRUEBA_APROBADA+" · firmó "+q:TEXTO_FIRMO_PRUEBA+" · "+q)+" · la llevó "+l}const c=CANALES_QUE_SE_OFRECEN.find(x=>x.id===r.canal);if(!c||(r.como!=="aprobo"&&r.como!=="sin")||(prueba&&r.como!=="aprobo"))return "";return (prueba?TEXTO_PRUEBA_APROBADA:r.como==="aprobo"?TEXTO_APROBO_PRUEBA:TEXTO_SIN_VER_PRUEBA)+" · "+q+" "+c.frase};
 // cómo se lee de vuelta: el «por …» de por dónde es el ÚLTIMO antes de las etapas (un «por» dentro del nombre no lo confunde)
 const RE_QUIEN_Y_POR_DONDE=/^✅ Cliente (?:aprobó la prueba|autorizó sin ver prueba) · (.+?) (por WhatsApp|por correo|por teléfono|en persona)(?= · |$)/;
 const RE_REIMPRESION=/^✅ Reimpresión sin cambios de ([PH]-\d+)/;
@@ -3761,9 +3768,9 @@ const comoVaLaPrueba=o=>{if(!o||o.stage!=="proof_client")return null;const l=[..
 // `como`: "con" (prueba de color, «Cliente Aprobó»), "sin" (la 189), "prueba" (aprobó la prueba), "sinVer" (sin ver prueba), "reimpresion" o null (sin el renglón)
 //   (en UN renglón: el banco del detalle, tests/banco/gen-detalle.mjs, la copia renglón por renglón con las constantes de arriba)
 //   v10.84.203 — también "firmo" (firmó la prueba en papel: deQuien y laLlevo), «con» con quién y por dónde o con quién firmó, y `tlId`: el id de ese renglón (la evidencia lo respalda)
-const autorizacionDelCliente=o=>{if(!o?.proof_approved)return null;const l=[...(o.timeline||[])].reverse().find(e=>{const a=String(e?.action||"");return a.startsWith(TEXTO_SIN_PRUEBA)||a.startsWith(TEXTO_PRUEBA_APROBADA)||a.startsWith(TEXTO_APROBO_PRUEBA)||a.startsWith(TEXTO_SIN_VER_PRUEBA)||a.startsWith(TEXTO_REIMPRESION)||a.startsWith(TEXTO_FIRMO_PRUEBA)});const base={quien:l?.by||null,cuando:o.proof_approved};const tl=l?._id!=null?{tlId:l._id}:{};if(!l)return {como:null,...base};const a=String(l.action);if(a.startsWith(TEXTO_PRUEBA_APROBADA)){const p=RE_PRUEBA_APROBADA.exec(a);return {como:"con",...(p?(p[1]?{firmo:p[1],laLlevo:p[2]}:{deQuien:p[3],porDonde:p[4]}):{}),...base,...tl}}if(a.startsWith(TEXTO_SIN_PRUEBA))return {como:"sin",...base,...tl};const r=RE_REIMPRESION.exec(a);if(r)return {como:"reimpresion",de:r[1],...base,...tl};if(a.startsWith(TEXTO_FIRMO_PRUEBA)){const f=RE_FIRMO.exec(a);return {como:"firmo",deQuien:f?f[1]:null,laLlevo:f?f[2]:null,...base,...tl}}const m=RE_QUIEN_Y_POR_DONDE.exec(a);return {como:a.startsWith(TEXTO_APROBO_PRUEBA)?"prueba":"sinVer",deQuien:m?m[1]:null,porDonde:m?m[2]:null,...base,...tl}};
+const autorizacionDelCliente=o=>{if(!o?.proof_approved)return null;const l=[...(o.timeline||[])].reverse().find(e=>{const a=String(e?.action||"");return a.startsWith(TEXTO_SIN_PRUEBA)||a.startsWith(TEXTO_PRUEBA_APROBADA)||a.startsWith(TEXTO_APROBO_PRUEBA)||a.startsWith(TEXTO_SIN_VER_PRUEBA)||a.startsWith(TEXTO_REIMPRESION)||a.startsWith(TEXTO_FIRMO_PRUEBA)});const base={quien:l?.by||null,cuando:o.proof_approved};const tl=l?._id!=null?{tlId:l._id}:{};if(!l)return {como:null,...base};const a=String(l.action);const en=RE_POR_EL_ENLACE.exec(a);if(en)return {como:"enlace",deQuien:en[2],conCambios:!!en[1],...base,...tl};if(a.startsWith(TEXTO_PRUEBA_APROBADA)){const p=RE_PRUEBA_APROBADA.exec(a);return {como:"con",...(p?(p[1]?{firmo:p[1],laLlevo:p[2]}:{deQuien:p[3],porDonde:p[4]}):{}),...base,...tl}}if(a.startsWith(TEXTO_SIN_PRUEBA))return {como:"sin",...base,...tl};const r=RE_REIMPRESION.exec(a);if(r)return {como:"reimpresion",de:r[1],...base,...tl};if(a.startsWith(TEXTO_FIRMO_PRUEBA)){const f=RE_FIRMO.exec(a);return {como:"firmo",deQuien:f?f[1]:null,laLlevo:f?f[2]:null,...base,...tl}}const m=RE_QUIEN_Y_POR_DONDE.exec(a);return {como:a.startsWith(TEXTO_APROBO_PRUEBA)?"prueba":"sinVer",deQuien:m?m[1]:null,porDonde:m?m[2]:null,...base,...tl}};
 // v10.84.193 — lo que dice el renglón «Cliente autorizó» del detalle (sin el cuándo ni quién lo registró, que se agregan después)
-const comoAutorizo=aut=>!aut?"":aut.como==="con"?"Con prueba de color"+(aut.firmo?" · firmó "+aut.firmo+" · la llevó "+aut.laLlevo:aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:""):aut.como==="sin"?"Sin prueba de color":aut.como==="reimpresion"?"Reimpresión sin cambios de "+aut.de:aut.como==="firmo"?"Firmó la prueba en papel"+(aut.deQuien?" · "+aut.deQuien+" · la llevó "+aut.laLlevo:""):(aut.como==="prueba"?"Aprobó la prueba":aut.como==="sinVer"?"Sin ver prueba":"")+(aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:"");
+const comoAutorizo=aut=>!aut?"":aut.como==="enlace"?"Por el enlace"+(aut.conCambios?", con cambios":"")+(aut.deQuien?" · "+aut.deQuien:""):aut.como==="con"?"Con prueba de color"+(aut.firmo?" · firmó "+aut.firmo+" · la llevó "+aut.laLlevo:aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:""):aut.como==="sin"?"Sin prueba de color":aut.como==="reimpresion"?"Reimpresión sin cambios de "+aut.de:aut.como==="firmo"?"Firmó la prueba en papel"+(aut.deQuien?" · "+aut.deQuien+" · la llevó "+aut.laLlevo:""):(aut.como==="prueba"?"Aprobó la prueba":aut.como==="sinVer"?"Sin ver prueba":"")+(aut.deQuien?" · "+aut.deQuien+" "+aut.porDonde:"");
 // el mismo cliente: por su ficha (client_id) o, sin ella, por el nombre
 const mismoCliente=(a,b)=>!!a&&!!b&&(a.client_id&&b.client_id?a.client_id===b.client_id:String(a.client_company||a.client||"").trim().toLowerCase()===String(b.client_company||b.client||"").trim().toLowerCase());
 // el fin del día de su entrega, en ms
@@ -5195,7 +5202,7 @@ function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,re
   //   —con Esc, «Cancelar» o al terminar— se regresa a la orden, que se actualiza sola (App la busca viva en `orders`), con
   //   el foco donde estaba. Lo que lleva a otra pantalla (editar, duplicar, imprimir) o se hace de una vez (avanzar,
   //   validar, recordar, quitar la espera) sí cierra, como antes.
-  const ENCIMA=["salir_de_diseno","approve_proof","enviar_prueba","agregar_evidencia","corregir_precio","facturar_siguiente_parte","jalar_a_salidas","deliver_with_invoice","deliver_covered","deliver_only","split_invoice","pre_invoice","apply_historic_folio","refacturar","deshacer_saldo","deshacer_cancelacion","cancel_with_nc","cancel_order","revert","snooze","waste","send_maquila","delete"];
+  const ENCIMA=["salir_de_diseno","approve_proof","enviar_prueba","agregar_evidencia","mandar_enlace","corregir_precio","facturar_siguiente_parte","jalar_a_salidas","deliver_with_invoice","deliver_covered","deliver_only","split_invoice","pre_invoice","apply_historic_folio","refacturar","deshacer_saldo","deshacer_cancelacion","cancel_with_nc","cancel_order","revert","snooze","waste","send_maquila","delete"];
   const volverA=useRef(null),revisarRef=useRef(null);
   const despachar=(id,action,arg)=>{
     escudoDeClics();   // v10.84.54 — el segundo clic de un doble clic no llega a nada
@@ -5421,7 +5428,7 @@ function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,re
       {(()=>{
         const bAlias=o.client_id?<ClientAliasManager clientId={o.client_id} role={role} userLogin={userLogin}/>:null;
         const bProducto=<><Seccion>Producto</Seccion>
-          {o.product_type&&<Row l="Descripción" v={o.product}/>}<Row l="Categoría" v={esVentaDeInventario(o.product_type)?"Venta de inventario":(nombreDeCategoria(o.categoria)||"Sin clasificar")}/><Row l="Creada" v={o.created_at?fDT(o.created_at)+(o.created_by?" por "+(o.created_by==="secretaria"?"Lupita":o.created_by):""):null}/><Row l="Entrega" v={o.due_date?(fechaEnPalabras(o.due_date,{corto:true})||fD(o.due_date))+(o.delivery_calculated_at?" · estándar":""):null}/>{/* v10.84.189 — quien la vea sabe si alguien la pidió así o salió sola; y quién autorizó y cuándo, sin abrir el historial */}{(()=>{const aut=autorizacionDelCliente(o);if(!aut)return null;const c=comoAutorizo(aut);return <Row l="Cliente autorizó" v={(c?c+" · ":"")+fDT(aut.cuando)+(aut.quien?" · "+(AUTHOR_NAME[aut.quien]||aut.quien):"")}/>})()/* v10.84.193 — también cómo: aprobó la prueba o sin verla (quién del cliente y por dónde), o reimpresión de P-… */}{o.stage==="proof_client"&&(()=>{const v=comoVaLaPrueba(o);return <Row l="Prueba" v={"Esperando al cliente"+(v?" · "+v.dice+(v.desde?" · desde "+fDT(v.desde):""):"")}/>})()/* v10.84.203 — con quién va la prueba (o si fue por correo o WhatsApp) */}<EvidenciaDeLaOrden o={o} role={role} userLogin={userLogin} evidencia={evidencia} onAgregar={tlId=>despachar(o.id,"agregar_evidencia",{tlId})}/>{/* v10.84.203 — la evidencia de la autorización: los archivos, «Falta la evidencia» y «Agregar evidencia» */}
+          {o.product_type&&<Row l="Descripción" v={o.product}/>}<Row l="Categoría" v={esVentaDeInventario(o.product_type)?"Venta de inventario":(nombreDeCategoria(o.categoria)||"Sin clasificar")}/><Row l="Creada" v={o.created_at?fDT(o.created_at)+(o.created_by?" por "+(o.created_by==="secretaria"?"Lupita":o.created_by):""):null}/><Row l="Entrega" v={o.due_date?(fechaEnPalabras(o.due_date,{corto:true})||fD(o.due_date))+(o.delivery_calculated_at?" · estándar":""):null}/>{/* v10.84.189 — quien la vea sabe si alguien la pidió así o salió sola; y quién autorizó y cuándo, sin abrir el historial */}{(()=>{const aut=autorizacionDelCliente(o);if(!aut)return null;const c=comoAutorizo(aut);return <Row l="Cliente autorizó" v={(c?c+" · ":"")+fDT(aut.cuando)+(aut.quien?" · "+(AUTHOR_NAME[aut.quien]||aut.quien):"")}/>})()/* v10.84.193 — también cómo: aprobó la prueba o sin verla (quién del cliente y por dónde), o reimpresión de P-… */}{o.stage==="proof_client"&&(()=>{const v=comoVaLaPrueba(o);return <Row l="Prueba" v={"Esperando al cliente"+(v?" · "+v.dice+(v.desde?" · desde "+fDT(v.desde):""):"")}/>})()/* v10.84.203 — con quién va la prueba (o si fue por correo o WhatsApp) */}<EnlaceDelCliente o={o} role={role} userLogin={userLogin} evidencia={evidencia} onMandar={()=>despachar(o.id,"mandar_enlace")}/><EvidenciaDeLaOrden o={o} role={role} userLogin={userLogin} evidencia={evidencia} onAgregar={tlId=>despachar(o.id,"agregar_evidencia",{tlId})}/>{/* v10.84.203 — la evidencia de la autorización: los archivos, «Falta la evidencia» y «Agregar evidencia» */}
           {o.agent&&<Row l={<span style={{display:"inline-flex",alignItems:"center",gap:4}}><UserIcon size={11} weight="bold"/>Vendedor</span>} v={o.agent}/>}
           {role==="admin"&&<Row l="ID interno" v={<span style={{fontFamily:"'Geist Mono',monospace",fontSize:12,color:C.t2}}>{o.id}</span>}/>}</>;
         const bEspecs=!isMaq&&(o.paper_type||o.ink_front||o.width_cm||o.standard_size||o.finishes)?<><Seccion>Especificaciones</Seccion><Row l="Papel" v={o.paper_type}/><Row l="Gramaje" v={o.paper_grammage?o.paper_grammage+" grs":null}/><Row l="Medidas" v={o.standard_size?ssLabel(o.standard_size):(medidaCm(o)||null)}/><Row l="Tintas Frente" v={o.ink_front}/><Row l="Tintas Vuelta" v={o.ink_back}/>{Array.isArray(o.pantone_front)&&o.pantone_front.length>0&&<Row l="Pantones Frente" v={<PantoneChips codes={o.pantone_front} role={role}/>}/>}{Array.isArray(o.pantone_back)&&o.pantone_back.length>0&&<Row l="Pantones Vuelta" v={<PantoneChips codes={o.pantone_back} role={role}/>}/>}<Row l="Acabados" v={o.finishes}/></>:null;
@@ -5649,9 +5656,10 @@ async function prepararEvidencia(f,origen){
 }
 // sube un archivo ya preparado y lo registra en la base. Si ya estaba en el depósito (el mismo archivo: su nombre es su huella), sólo lo registra
 async function subirUnaEvidencia(order,it,tlId){
-  const ruta=order.id+"/"+it.huella+"."+it.ext;
-  const {error:eS}=await supabase.storage.from(EV_DEPOSITO).upload(ruta,it.blob,{upsert:false,contentType:it.tipo,cacheControl:"3600"});
-  if(eS&&!esDuplicado(eS))throw eS;
+  // v10.84.204 — la firma del cliente por el enlace ya está en el depósito (la subió la función pública): sólo se registra
+  const ruta=it.yaEnElDeposito?it.ruta:order.id+"/"+it.huella+"."+it.ext;
+  if(!it.yaEnElDeposito){const {error:eS}=await supabase.storage.from(EV_DEPOSITO).upload(ruta,it.blob,{upsert:false,contentType:it.tipo,cacheControl:"3600"});
+    if(eS&&!esDuplicado(eS))throw eS}
   const {data,error}=await supabase.rpc("evidencia_agregar",{p_order_id:order.id,p_ruta:ruta,p_huella:it.huella,p_nombre:it.nombre,p_tipo:it.tipo,p_bytes:it.bytes,p_origen:it.origen,p_autorizacion_tl_id:tlId??null});
   if(error)throw error;
   return data;
@@ -5678,14 +5686,22 @@ function useEvidencia(){
       setArchivos(a=>a.some(x=>x.id===n.id)?a.map(x=>x.id===n.id?{...x,...r.item,nombre:n.nombre,estado:"listo",vista}:x):a);
     })});
   },[]);
+  // v10.84.204 — lo que llega ya preparado (la foto del celular, tal cual: su huella es la de la base; la firma del enlace, que ya está en el depósito)
+  const agregarListo=useCallback(it=>{
+    if(ref.current.some(x=>x.huella===it.huella))return false;
+    if(ref.current.length>=EV_MAX){setAvisos(["Van hasta "+EV_MAX+" archivos por autorización: «"+it.nombre+"» no entró."]);return false}
+    const vista=it.blob&&String(it.tipo||"").startsWith("image/")?URL.createObjectURL(it.blob):null;if(vista)vistas.current.add(vista);
+    const n={id:"ev"+(++seq.current),...it,estado:"listo",vista};
+    ref.current=[...ref.current,n];setArchivos(a=>[...a,n]);return true},[]);
   const quitar=useCallback(id=>{const x=ref.current.find(y=>y.id===id);if(x?.vista){URL.revokeObjectURL(x.vista);vistas.current.delete(x.vista)}setArchivos(a=>a.filter(y=>y.id!==id))},[]);
   // Ctrl+V con una captura (o un PDF copiado); el texto que se pega en una casilla sigue su camino
   const alPegar=useCallback(e=>{const fs=Array.from(e.clipboardData?.files||[]).filter(f=>/^image\//.test(f.type)||f.type==="application/pdf");if(!fs.length)return;e.preventDefault();agregar(fs,"captura")},[agregar]);
-  return {archivos,listos:archivos.filter(x=>x.estado==="listo"),preparando:archivos.some(x=>x.estado==="preparando"),avisos,agregar,quitar,alPegar};
+  return {archivos,listos:archivos.filter(x=>x.estado==="listo"),preparando:archivos.some(x=>x.estado==="preparando"),avisos,agregar,agregarListo,quitar,alPegar};
 }
 // dónde se pone la evidencia: la cámara del celular, un archivo (imagen o PDF, varios) o Ctrl+V; la lista con lo que va, y quitar antes de guardar
-function EvidenciaCaptura({ev,disabled}){
+function EvidenciaCaptura({ev,disabled,order=null,conCelular=false}){
   const refFoto=useRef(null),refArch=useRef(null);
+  const [celular,setCelular]=useState(false);   // v10.84.204 — «Con el celular»: el código y su QR
   const elegir=(e,origen)=>{ev.agregar(e.target.files,origen);e.target.value=""};
   const bot={...bt(C.bg,C.tx),fontSize:12,padding:"7px 12px",border:"1px solid "+C.bdSt,gap:6,opacity:disabled?.5:1};
   return <div role="group" aria-label="Evidencia de la autorización" style={{margin:"12px 0 4px"}}>
@@ -5694,10 +5710,13 @@ function EvidenciaCaptura({ev,disabled}){
     <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8}}>
       <button type="button" disabled={disabled} onClick={()=>refFoto.current?.click()} style={bot}><CameraIcon size={14} weight="bold"/>Tomar foto</button>
       <button type="button" disabled={disabled} onClick={()=>refArch.current?.click()} style={bot}><PaperclipIcon size={14} weight="bold"/>Subir archivo</button>
+      {conCelular&&order&&<button type="button" disabled={disabled||celular} onClick={()=>setCelular(true)} style={{...bot,opacity:disabled||celular?.5:1}}><DeviceMobileIcon size={14} weight="bold"/>Con el celular</button>}
       <span style={{fontSize:11.5,color:C.t2}}>o pega una captura con Ctrl+V</span>
     </div>
     <input ref={refFoto} type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" style={{display:"none"}} onChange={e=>elegir(e,"foto")}/>
     <input ref={refArch} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple tabIndex={-1} aria-hidden="true" style={{display:"none"}} onChange={e=>elegir(e,"archivo")}/>
+    {celular&&order&&<CelularParaFotos order={order} ev={ev} disabled={disabled} onCerrar={()=>setCelular(false)}/>}
+    {conCelular&&order&&<FotosQueNoSeRegistraron order={order} ev={ev} disabled={disabled}/>}
     {ev.avisos.length>0&&<div role="alert" style={{marginTop:8,fontSize:12,color:C.dnInk,fontWeight:600,overflowWrap:"anywhere",display:"flex",flexDirection:"column",gap:2}}>{ev.avisos.map((a,i)=><span key={i}>{a}</span>)}</div>}
     {ev.archivos.length>0&&<ul aria-label="Archivos de la evidencia" style={{listStyle:"none",margin:"8px 0 0",padding:0,display:"flex",flexDirection:"column",gap:6}}>
       {ev.archivos.map(a=><li key={a.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 8px",borderRadius:9,border:"1px solid "+C.bd,background:C.bg,minWidth:0}}>
@@ -5732,6 +5751,120 @@ const FallaDeLaSubida=({subida,yaQuedo,onReintentar,onDespues})=><div role="aler
   </div>
 </div>;
 
+// ─── v10.84.204 — LA PARTE 2: EL ENLACE DEL CLIENTE Y LAS FOTOS CON EL CELULAR (Marcelo, 13-dic, por Central: «sí, van todas las recomendadas») ─────────
+// Lo que se decidió: docs/autorizacion-por-enlace.md. El cliente autoriza desde su celular en produccion.sygma.mx/autoriza/#t=… (ve la versión que Pre-prensa
+//   le manda, guardada en su depósito «pruebas-cliente»). Su decisión NO mueve la orden: se ve en la ficha («El cliente autorizó · por registrar»), en el
+//   detalle y en la ventana de registrar, que viene llena, con su firma como evidencia. Y «Con el celular»: un código de 10 minutos para que el celular de
+//   Pre-prensa mande hasta 5 fotos (produccion.sygma.mx/foto/#c=…), que llegan solas a la ventana. El enlace y el código SIEMPRE dicen produccion.sygma.mx
+//   (la planta entra por eosin, pero el cliente no conoce esa dirección ni tiene la contraseña de sitio) y van en el fragmento (#…): no llegan a ningún servidor.
+const PRUEBAS_DEPOSITO="pruebas-cliente",FOTOS_DEPOSITO="fotos-celular",PAGINAS_PUBLICAS="https://produccion.sygma.mx";
+const ligaDelCliente=t=>PAGINAS_PUBLICAS+"/autoriza/#t="+t;
+const ligaDeLaFoto=c=>PAGINAS_PUBLICAS+"/foto/#c="+c;
+// lo que el cliente decidió y todavía no se registra, por orden: lo llena App (refrescarDecisiones) con el ÚLTIMO enlace de cada orden (la decisión de un enlace
+//   viejo no cuenta). «Por registrar» = la orden sigue esperando al cliente (Diseño o «Aprobación») y decidió DESPUÉS de su última autorización registrada
+let CLIENTE_DECIDIO=new Map();
+const ETAPAS_DEL_ENLACE=["design","proof_client"];
+function decisionDelClientePorRegistrar(o){const d=o&&CLIENTE_DECIDIO.get(o.id);if(!d||!ETAPAS_DEL_ENLACE.includes(o.stage)||o.cancelled_at)return null;if(o.proof_approved&&Date.parse(o.proof_approved)>=Date.parse(d.decidida_en))return null;return d}
+// la firma del cliente como evidencia: ya está en el depósito (la subió la función pública) y sólo se registra, con origen «enlace»
+const firmaComoEvidencia=d=>({nombre:"Firma de "+limpiarQuien(d.nombre)+".png",origen:"enlace",tipo:"image/png",ext:"png",huella:d.firma_huella,bytes:Number(d.firma_bytes)||0,ruta:d.firma_ruta,yaEnElDeposito:true});
+// baja una foto que llegó del celular (de su depósito de paso) y la pone en la lista TAL CUAL: ya viene achicada, y su huella es la que guardó la base. Así
+//   evidencia_agregar la reconoce como «celular», y la que ya se registró no se vuelve a ofrecer. La huella se revisa: una foto a medias no entra
+async function bajarFotoDelCelular(f,ev,nombre){
+  try{
+    const {data,error}=await supabase.storage.from(FOTOS_DEPOSITO).createSignedUrl(f.ruta,120);
+    if(error||!data?.signedUrl)throw error||new Error("sin liga");
+    const r=await fetch(data.signedUrl);if(!r.ok)throw new Error("HTTP "+r.status);
+    const crudo=await r.blob();
+    if(await huellaDeBlob(crudo)!==f.huella)return {ok:false,porque:"Una foto del celular llegó incompleta: tómala otra vez."};
+    const tipo=f.tipo||"image/jpeg",ext=tipo==="image/png"?"png":tipo==="image/webp"?"webp":"jpg";
+    const blob=new Blob([crudo],{type:tipo});
+    ev.agregarListo({nombre:nombre+"."+ext,origen:"celular",tipo,ext,blob,bytes:blob.size,huella:f.huella});
+    return {ok:true};
+  }catch(e){return {ok:false,porque:"No se pudo bajar una foto del celular ("+porQueNoSeSubio(e)+"): se vuelve a intentar."}}
+}
+// «Con el celular»: el código (10 minutos, esta orden, hasta 5 fotos) con su QR y su liga; cada 3 s se pregunta si llegaron fotos. Al cerrar el panel o la
+//   ventana, el código se cierra (la decisión 7 de Marcelo); si vence, «Otro código».
+function CelularParaFotos({order,ev,disabled,onCerrar}){
+  const [cod,setCod]=useState({estado:"creando"});
+  const [svg,setSvg]=useState("");
+  const [llegaron,setLlegaron]=useState(0);
+  const [aviso,setAviso]=useState("");
+  const [ahora,setAhora]=useState(()=>Date.now());
+  const vivo=useRef(true),codRef=useRef(null),vistos=useRef(new Set()),cuantas=useRef(0);
+  const cerrarCodigo=id=>{if(id)supabase.rpc("codigo_foto_cerrar",{p_codigo_id:id,p_motivo:"ventana"}).then(()=>{},()=>{})};
+  const crear=useCallback(async()=>{
+    cerrarCodigo(codRef.current);codRef.current=null;
+    setCod({estado:"creando"});setSvg("");setAviso("");
+    try{
+      const {data,error}=await supabase.rpc("codigo_foto_crear",{p_order_id:order.id});
+      if(error)throw error;
+      if(!vivo.current){cerrarCodigo(data?.codigo_id);return}
+      const desfase=(Date.parse(data.ahora)||Date.now())-Date.now();
+      const c={estado:"listo",id:data.codigo_id,liga:ligaDeLaFoto(data.codigo),vence:Date.parse(data.vence_en)-desfase,max:Number(data.max_fotos)||5};
+      codRef.current=c.id;setCod(c);setAhora(Date.now());
+      try{const {qrSvg}=await import("./lib/qr.js");if(vivo.current)setSvg(qrSvg(c.liga,{borde:2}))}catch{if(vivo.current)setSvg("")}   // el QR sin librerías (src/lib/qr.js; scripts/probar-qr.mjs)
+    }catch(e){if(vivo.current)setCod({estado:"error",porque:porQueNoSeSubio(e)})}
+  },[order.id]);
+  useEffect(()=>{vivo.current=true;crear();return()=>{vivo.current=false;cerrarCodigo(codRef.current);codRef.current=null}},[crear]);
+  useEffect(()=>{if(cod.estado!=="listo")return;let parar=false;
+    const revisar=async()=>{setAhora(Date.now());
+      const {data,error}=await supabase.from("fotos_celular").select("id,ruta,huella,tipo,bytes").eq("codigo_id",cod.id).order("subida_en");
+      if(parar||!vivo.current)return;
+      if(error){setAviso("No se pudo revisar si llegaron fotos: se sigue intentando.");return}
+      const filas=Array.isArray(data)?data:[];setLlegaron(filas.length);setAviso("");
+      for(const f of filas){if(vistos.current.has(f.id))continue;vistos.current.add(f.id);
+        const r=await bajarFotoDelCelular(f,ev,"Foto del celular "+(++cuantas.current));
+        if(parar||!vivo.current)return;
+        if(!r.ok){vistos.current.delete(f.id);cuantas.current--;setAviso(r.porque)}}};
+    revisar();const t=setInterval(revisar,3000);return()=>{parar=true;clearInterval(t)}},[cod.estado,cod.id]);
+  const queda=cod.estado==="listo"?Math.max(0,Math.round((cod.vence-ahora)/1000)):0;
+  const caja={marginTop:10,padding:"10px 12px",borderRadius:10,border:"1px solid "+C.bd,background:C.sf,display:"flex",gap:12,flexWrap:"wrap",alignItems:"center",minWidth:0};
+  const chico={...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt};
+  return <div role="group" aria-label="Fotos con el celular" style={caja}>
+    {cod.estado==="creando"&&<span style={{fontSize:12,color:C.t2}}>Creando el código…</span>}
+    {cod.estado==="error"&&<span role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>No se pudo crear el código: {cod.porque}.<button type="button" onClick={crear} style={chico}>Reintentar</button><button type="button" onClick={onCerrar} style={chico}>Cerrar</button></span>}
+    {cod.estado==="listo"&&<>
+      {svg?<div role="img" aria-label="Código QR para el celular" style={{width:168,height:168,flexShrink:0,background:"#fff",borderRadius:8,padding:4,boxSizing:"border-box"}} dangerouslySetInnerHTML={{__html:svg}}/>:null}
+      <div style={{flex:"1 1 200px",minWidth:0,fontSize:12,color:C.tx,overflowWrap:"anywhere"}}>
+        <div style={{fontWeight:700}}>{svg?"Escanéalo con la cámara del celular":"Abre esta liga en el celular"}</div>
+        <div style={{color:C.t2}}>Vale 10 minutos, sólo para {order.production_number||"esta orden"}, y hasta {cod.max} fotos. Llegan solas aquí.</div>
+        <div aria-live="polite" style={{marginTop:4,fontWeight:600}}>{(queda>0?"Vence en "+Math.floor(queda/60)+":"+String(queda%60).padStart(2,"0"):"El código venció")+" · "+llegaron+" de "+cod.max+(cod.max===1?" foto":" fotos")}</div>
+        <div style={{marginTop:4,fontSize:11,color:C.t2,userSelect:"all"}}>{cod.liga}</div>
+        {aviso&&<div role="alert" style={{marginTop:4,color:C.dnInk,fontWeight:600}}>{aviso}</div>}
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:6}}>
+        {queda<=0&&<button type="button" disabled={disabled} onClick={crear} style={chico}>Otro código</button>}
+        <button type="button" onClick={onCerrar} style={chico}>Listo</button>
+      </div>
+    </>}
+  </div>;
+}
+// las fotos que llegaron del celular para esta orden (últimos 30 días) y no se registraron: no se pierden, se ofrecen aquí (Central, 13-dic: nada se borra)
+function FotosQueNoSeRegistraron({order,ev,disabled}){
+  const [fotos,setFotos]=useState([]);
+  const [bajando,setBajando]=useState(false);
+  const [aviso,setAviso]=useState("");
+  useEffect(()=>{let vivo=true;(async()=>{
+    const desde=new Date(Date.now()-30*864e5).toISOString();
+    const [fc,evs]=await Promise.all([
+      supabase.from("fotos_celular").select("id,ruta,huella,tipo,bytes,subida_en").eq("order_id",order.id).gte("subida_en",desde).order("subida_en"),
+      supabase.from("evidencias_autorizacion").select("huella,anulada_en").eq("order_id",order.id)]);
+    if(!vivo||fc.error||evs.error)return;   // sin lectura no se ofrece nada (lo de siempre sigue igual)
+    const registradas=new Set((evs.data||[]).filter(x=>!x.anulada_en).map(x=>x.huella)),vistas=new Set(),unicas=[];
+    for(const f of fc.data||[]){if(registradas.has(f.huella)||vistas.has(f.huella))continue;vistas.add(f.huella);unicas.push(f)}
+    setFotos(unicas)})().catch(()=>{});return()=>{vivo=false}},[order.id]);
+  const pendientes=fotos.filter(f=>!ev.archivos.some(a=>a.huella===f.huella));
+  if(!pendientes.length)return null;
+  const agregar=async()=>{if(bajando)return;setBajando(true);setAviso("");let mal=0;
+    for(let i=0;i<pendientes.length;i++){const r=await bajarFotoDelCelular(pendientes[i],ev,"Foto del celular (de antes) "+(i+1));if(!r.ok)mal++}
+    setBajando(false);if(mal)setAviso(mal===1?"Una no se pudo bajar: vuelve a intentarlo.":mal+" no se pudieron bajar: vuelve a intentarlo.")};
+  return <div role="note" style={{marginTop:8,padding:"8px 10px",borderRadius:9,border:"1px dashed "+C.bdSt,fontSize:12,color:C.tx,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+    <span style={{flex:"1 1 200px"}}>{pendientes.length===1?"Llegó 1 foto del celular para esta orden que no se registró.":"Llegaron "+pendientes.length+" fotos del celular para esta orden que no se registraron."}</span>
+    <button type="button" disabled={disabled||bajando} onClick={agregar} style={{...bt(C.bg,C.tx),fontSize:12,padding:"5px 10px",border:"1px solid "+C.bdSt}}>{bajando?"Bajándolas…":pendientes.length===1?"Agregarla":"Agregarlas"}</button>
+    {aviso&&<span role="alert" style={{color:C.dnInk,fontWeight:600}}>{aviso}</span>}
+  </div>;
+}
+
 // ─── v10.84.193 — LA PREGUNTA AL SALIR DE DISEÑO (Marcelo, 27-nov; ISO 9001 8.2.3 y 8.6) ────────────────────────────────────────────────
 // «Directo a CTP» y «Sin CTP, Lista» ya no mueven en un clic: preguntan cómo autorizó el cliente. Lo medido el 27-nov: desde el 9-nov, de 76 salidas de Diseño 3
 //   dejaron registro, y 44 de 75 eran del mismo cliente y el mismo producto que una orden anterior (las reimpresiones). Tres respuestas:
@@ -5760,11 +5893,15 @@ function QuienLaLlevo({id,etiqueta,valor,setValor,otra,setOtra,disabled,estilo})
       <input id={id+"-otra"} type="text" value={otra} disabled={disabled} maxLength={80} autoComplete="off" onChange={e=>setOtra(e.target.value)} placeholder="Por ejemplo, el mensajero" style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box"}}/></>}
   </>;
 }
-function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=null,onConfirm,onTerminado,onClose}){
+function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=null,delCliente=null,conCelular=false,onConfirm,onTerminado,onClose}){
   const prueba=modo==="prueba";
+  // v10.84.204 — el cliente ya decidió por el enlace (autorizó, o con cambios): la ventana viene con «Autorizó por el enlace» escogido, su nombre, su puesto,
+  //   los cambios que pidió, y su firma como evidencia (ya está en el depósito). Se fija al abrir: al registrar, la orden sale de su etapa y App deja de dárselo
+  const [dc]=useState(delCliente);const porElEnlace=!!dc&&dc.decision!=="no_autorizo"&&!!dc.firma_huella;
   const enLista=!!laLlevaAntes&&AGENTS.includes(laLlevaAntes);
   const llevoAlAbrir=laLlevaAntes?(enLista?laLlevaAntes:OTRA_PERSONA):"",otraAlAbrir=laLlevaAntes&&!enLista?laLlevaAntes:"";
-  const [como,setComo]=useState(null);
+  const comoAlAbrir=porElEnlace?"enlace":null;
+  const [como,setComo]=useState(comoAlAbrir);
   const [quien,setQuien]=useState("");
   const [canal,setCanal]=useState(null);
   const [llevo,setLlevo]=useState(llevoAlAbrir);
@@ -5779,9 +5916,9 @@ function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=nu
   const enviando=useRef(false),primera=useRef(null),refQuien=useRef(null);
   const ocupado=fase==="registrando"||sub.fase==="subiendo";
   const fallo=sub.fase==="fallo";
-  const pideEvidencia=!!como&&como!=="reimpresion";
+  const pideEvidencia=!!como&&como!=="reimpresion"&&como!=="enlace";
   useEffect(()=>{if(ev.archivos.length)setDespues(false)},[ev.archivos.length]);
-  const sucio=!!como||quien.trim().length>0||!!canal||!!de||otra.trim().length>0||ev.archivos.length>0||despues||llevo!==llevoAlAbrir||llevoOtra!==otraAlAbrir;
+  const sucio=como!==comoAlAbrir||quien.trim().length>0||!!canal||!!de||otra.trim().length>0||ev.archivos.length>0||despues||llevo!==llevoAlAbrir||llevoOtra!==otraAlAbrir;
   const terminarSinLoQueFalta=()=>onTerminado?.({subidas:sub.total.current,faltaron:sub.subida.fallas.length});
   const salir=()=>{if(ocupado)return;if(fallo){if(!preguntaSalir){setPreguntaSalir(true);return}terminarSinLoQueFalta();return}if(sucio&&!preguntaSalir){setPreguntaSalir(true);return}onClose()};
   useEscClose(salir);
@@ -5799,17 +5936,17 @@ function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=nu
   const deCual=como==="reimpresion"?(otra.trim()?(escrita&&!escrita.mal?escrita.numero:null):de):null;
   const q=limpiarQuien(quien);
   const quienLlevo=llevo===OTRA_PERSONA?limpiarQuien(llevoOtra):llevo;
-  const falta=!como?(prueba?"cómo aprobó el cliente":"cómo autorizó el cliente"):como==="reimpresion"?(deCual?null:"de cuál orden es la reimpresión")
+  const falta=como==="enlace"?null:!como?(prueba?"cómo aprobó el cliente":"cómo autorizó el cliente"):como==="reimpresion"?(deCual?null:"de cuál orden es la reimpresión")
     :([q.length<2&&(como==="firmo"?"quién del cliente firmó":"quién del cliente"),como==="firmo"?(!llevo?"quién la llevó":quienLlevo.length<2?"quién la llevó (su nombre)":null):!canal&&"por dónde",
       ev.preparando?"que termine de preparar la evidencia":!ev.listos.length&&!despues&&"la evidencia (o «La subo después»)"].filter(Boolean).join(" y ")||null);
-  const respuesta=()=>como==="reimpresion"?{como,de:deCual,modo}:como==="firmo"?{como,quien:q,laLlevo:quienLlevo,modo}:{como,quien:q,canal,modo};
+  const respuesta=()=>como==="enlace"?{como,quien:dc.nombre+" ("+dc.puesto+")",conCambios:dc.decision==="con_cambios",modo}:como==="reimpresion"?{como,de:deCual,modo}:como==="firmo"?{como,quien:q,laLlevo:quienLlevo,modo}:{como,quien:q,canal,modo};
   const subirYTerminar=lista=>sub.subir(lista,t=>onTerminado?.(t));
   // el doble clic tiene CUATRO candados y ninguno sobra: éste (`enviando`), el escudo de App al confirmar (escudoDeClics), el botón que se apaga mientras registra y la etapa que registrarAutorizacion vuelve a mirar (ya ve la orden movida). Sin tres de ellos ses-640 todavía pasa; sin los cuatro, cae (registra y sube dos veces)
   const enviar=async()=>{if(falta||enviando.current||ocupado||fallo)return;enviando.current=true;setFase("registrando");
     try{
       const res=await onConfirm(respuesta());
       if(!res?.ok){setFase("pregunta");return}   // App ya dijo por qué (y cierra la ventana)
-      const lista=pideEvidencia?ev.listos:[];
+      const lista=como==="enlace"?[firmaComoEvidencia(dc)]:pideEvidencia?ev.listos:[];
       if(!lista.length){onTerminado?.({subidas:0,despues:pideEvidencia});return}
       setFase("registrada");
       await subirYTerminar(lista);
@@ -5820,7 +5957,7 @@ function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=nu
   const tarjeta=sel=>({display:"flex",alignItems:"flex-start",gap:8,padding:"8px 11px",borderRadius:9,border:"1.5px solid "+(sel?C.ac:C.bd),background:sel?C.ac+"0e":C.bg,cursor:"pointer",fontSize:12,color:C.tx,minWidth:0,overflowWrap:"anywhere"});
   const etiqueta={display:"block",fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 6px"};
   const bloqueado=ocupado||fase==="registrada"||fallo;
-  const opciones=prueba?OPCIONES_DE_LA_PRUEBA:OPCIONES_DE_AUTORIZACION;
+  const opciones=[...(porElEnlace?[{id:"enlace",l:prueba?"La aprobó por el enlace":"Autorizó por el enlace",d:"Lo decidió en su celular el "+fDT(dc.decidida_en)+(dc.decision==="con_cambios"?", con cambios":"")}]:[]),...(prueba?OPCIONES_DE_LA_PRUEBA:OPCIONES_DE_AUTORIZACION)];
   const yaQuedo=prueba?"Ya quedó la aprobación de la prueba.":"Ya quedó la autorización.";
   const etiquetaBoton=fase==="registrando"?"Registrando…":sub.fase==="subiendo"?"Subiendo la evidencia "+Math.min(sub.subida.hechos+1,sub.subida.de)+" de "+sub.subida.de+"…":"Registrar y pasar a "+(destino==="ctp"?"CTP":"Lista");
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1100,padding:16}} onClick={salir}>
@@ -5831,6 +5968,11 @@ function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=nu
         <div role="radiogroup" aria-label={prueba?"¿Cómo aprobó el cliente?":"¿Cómo autorizó el cliente?"} style={{display:"flex",flexDirection:"column",gap:6,marginBottom:12}}>
           {opciones.map((op,i)=><label key={op.id} style={tarjeta(como===op.id)}><input ref={i===0?primera:undefined} type="radio" name="como-aut" checked={como===op.id} disabled={bloqueado} onChange={()=>elegir(setComo,op.id)} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}><span style={{display:"block",fontWeight:700}}>{op.l}</span><span style={{display:"block",fontSize:11,color:C.t2}}>{op.d}</span></span></label>)}
         </div>
+        {como==="enlace"&&<div role="note" style={{margin:"0 0 10px",padding:"10px 12px",borderRadius:10,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx,overflowWrap:"anywhere"}}>
+          <div style={{fontWeight:700}}>{dc.nombre+" · "+dc.puesto}</div>
+          <div style={{color:C.t2,marginTop:2}}>{"Decidió el "+fDT(dc.decidida_en)+", sobre la versión "+dc.prueba_version+" de la prueba. Su firma queda como evidencia."}</div>
+          {dc.decision==="con_cambios"&&<div style={{marginTop:8,padding:"8px 10px",borderRadius:8,background:C.amb+"15",border:"1px solid "+C.amb+"66",whiteSpace:"pre-wrap"}}><b>Pidió estos cambios:</b> {dc.cambios}<div style={{fontSize:11,color:C.t2,marginTop:2}}>Que estén hechos antes de pasarla.</div></div>}
+        </div>}
         {(como==="aprobo"||como==="sin")&&<div style={{marginBottom:6}}>
           <label htmlFor="como-aut-quien" style={etiqueta}>¿Quién del cliente?</label>
           <input id="como-aut-quien" ref={refQuien} type="text" value={quien} maxLength={80} autoComplete="off" disabled={bloqueado} onChange={e=>elegir(setQuien,e.target.value)} placeholder="El nombre de quien autorizó" style={{...inp,fontSize:12,marginBottom:10,width:"100%",boxSizing:"border-box"}}/>
@@ -5855,7 +5997,7 @@ function ComoAutorizoVentana({order,orders,destino,modo="diseno",laLlevaAntes=nu
           {escrita?.aviso&&<div style={{fontSize:12,color:C.wnInk,marginTop:6,fontWeight:600,overflowWrap:"anywhere"}}>{"Ojo: "+escrita.aviso}</div>}
         </div>}
         {(pideEvidencia||(!como&&ev.archivos.length>0))&&!fallo&&<>
-          <EvidenciaCaptura ev={ev} disabled={bloqueado}/>
+          <EvidenciaCaptura ev={ev} disabled={bloqueado} order={order} conCelular={conCelular}/>
           <label style={{display:"flex",alignItems:"center",gap:8,margin:"10px 0 2px",fontSize:12,color:ev.archivos.length?C.t3:C.tx,cursor:ev.archivos.length?"default":"pointer"}} title={ev.archivos.length?"Ya pusiste evidencia: quítala si la vas a subir después":undefined}>
             <input type="checkbox" checked={despues} disabled={bloqueado||ev.archivos.length>0} onChange={e=>elegir(setDespues,e.target.checked)}/>La subo después<span style={{fontSize:11,color:C.t2}}>(la orden queda «Falta la evidencia»; no frena la producción)</span>
           </label>
@@ -5926,7 +6068,7 @@ function EnviarPruebaVentana({order,onConfirm,onClose}){
 // ─── v10.84.203 — AGREGAR LA EVIDENCIA DESPUÉS (desde el detalle de la orden o desde «Evidencias») ────────────────────────────────────────────
 // La agrega quien la tenga: Pre-prensa, Secretaría, el vendedor (lo suyo) o Dirección. Va a la autorización vigente de la orden (`tlId`: el renglón que se vio;
 //   si la autorización cambió mientras tanto, la base no la registra y lo dice). La misma ventana de la evidencia, con su subida y sus fallas.
-function AgregarEvidenciaVentana({order,tlId,onTerminado,onClose}){
+function AgregarEvidenciaVentana({order,tlId,conCelular=false,onTerminado,onClose}){
   const ev=useEvidencia();
   const sub=useSubidaDeEvidencia(order,tlId??null);
   const [preguntaSalir,setPreguntaSalir]=useState(false);
@@ -5938,6 +6080,14 @@ function AgregarEvidenciaVentana({order,tlId,onTerminado,onClose}){
   useDevolverFoco();
   const num=order.production_number||"la orden";
   const aut=autorizacionDelCliente(order);
+  // v10.84.204 — la firma del cliente por el enlace que todavía no está en la evidencia (quien registró no pudo agregarla): se ofrece aquí
+  const [firmaDelEnlace,setFirmaDelEnlace]=useState(null);
+  useEffect(()=>{let vivo=true;(async()=>{
+    const [de,evs]=await Promise.all([supabase.from("decisiones_cliente").select("id,decision,nombre,puesto,decidida_en,firma_ruta,firma_huella,firma_bytes").eq("order_id",order.id).order("decidida_en",{ascending:false}),
+      supabase.from("evidencias_autorizacion").select("huella,anulada_en").eq("order_id",order.id)]);
+    if(!vivo||de.error||evs.error)return;
+    const ya=new Set((evs.data||[]).filter(x=>!x.anulada_en).map(x=>x.huella));
+    setFirmaDelEnlace((de.data||[]).find(x=>x.firma_huella&&!ya.has(x.firma_huella))||null)})().catch(()=>{});return()=>{vivo=false}},[order.id]);
   const falta=ev.preparando?"que termine de preparar la evidencia":!ev.listos.length?"la evidencia":null;
   const guardar=async()=>{if(falta||enviando.current||ocupado||fallo)return;enviando.current=true;try{await sub.subir(ev.listos,t=>onTerminado(t))}finally{enviando.current=false}};
   const reintentar=async()=>{if(enviando.current)return;enviando.current=true;setPreguntaSalir(false);try{await sub.subir(sub.subida.fallas.map(x=>x.it),t=>onTerminado(t))}finally{enviando.current=false}};
@@ -5946,7 +6096,11 @@ function AgregarEvidenciaVentana({order,tlId,onTerminado,onClose}){
       <div style={{padding:"22px 22px 8px",overflowY:"auto",overflowX:"hidden",minHeight:0}}>
         <h3 id="agregar-ev-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",color:C.tx,overflowWrap:"anywhere"}}>Agregar evidencia a {num}</h3>
         <p id="agregar-ev-desc" style={{fontSize:12,color:C.t2,margin:"0 0 6px",lineHeight:1.45,overflowWrap:"anywhere"}}>{aut?"Cliente autorizó: "+(comoAutorizo(aut)||"sin decir cómo")+" · "+fDT(aut.cuando)+".":"La autorización de la orden."} Queda a tu nombre, con la fecha y la hora de ahora.</p>
-        {!fallo&&<EvidenciaCaptura ev={ev} disabled={ocupado}/>}
+        {!fallo&&firmaDelEnlace&&!ev.archivos.some(a=>a.huella===firmaDelEnlace.firma_huella)&&<div role="note" style={{margin:"10px 0 0",padding:"8px 10px",borderRadius:9,border:"1px dashed "+C.bdSt,fontSize:12,color:C.tx,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+          <span style={{flex:"1 1 200px",overflowWrap:"anywhere"}}>{"La firma de "+firmaDelEnlace.nombre+" por el enlace ("+fDT(firmaDelEnlace.decidida_en)+") todavía no está en la evidencia."}</span>
+          <button type="button" disabled={ocupado} onClick={()=>ev.agregarListo(firmaComoEvidencia(firmaDelEnlace))} style={{...bt(C.bg,C.tx),fontSize:12,padding:"5px 10px",border:"1px solid "+C.bdSt}}>Agregarla</button>
+        </div>}
+        {!fallo&&<EvidenciaCaptura ev={ev} disabled={ocupado} order={order} conCelular={conCelular}/>}
         {fallo&&<FallaDeLaSubida subida={sub.subida} yaQuedo={sub.total.current?"Se subió una parte.":"No se subió nada todavía."} onReintentar={reintentar} onDespues={terminarSinLoQueFalta}/>}
         {preguntaSalir&&<div role="alert" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8,margin:"10px 0 4px",padding:"10px 12px",borderRadius:10,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx}}>
           <span style={{flex:"1 1 200px"}}>{fallo?"¿Salir sin subir lo que falta?":"¿Salir sin guardar? Lo que pusiste no se sube."}</span>
@@ -6030,7 +6184,7 @@ function EvidenciaDeLaOrden({o,role,userLogin,evidencia,onAgregar}){
             :<span aria-hidden="true" style={{width:44,height:44,borderRadius:6,background:C.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:C.t2,flexShrink:0}}>{img?"Foto":"PDF"}</span>}
           <span style={{flex:1,minWidth:0,fontSize:12,color:anulada?C.t2:C.tx,overflowWrap:"anywhere"}}>
             {url?<a href={url} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:anulada?"line-through":"underline"}}>{f.nombre}</a>:<span style={{textDecoration:anulada?"line-through":"none"}}>{f.nombre}</span>}
-            <span style={{display:"block",fontSize:11,color:C.t2}}>{(img?"Foto":"PDF")+" · "+pesoEnPalabras(f.bytes)+" · la subió "+quien(f.subida_por_usuario)+" el "+fDT(f.subida_en)+(deOtra?" · de una autorización anterior":"")}</span>
+            <span style={{display:"block",fontSize:11,color:C.t2}}>{(f.origen==="enlace"?"Firma del cliente, por el enlace":f.origen==="celular"?"Foto del celular":img?"Foto":"PDF")+" · "+pesoEnPalabras(f.bytes)+" · la subió "+quien(f.subida_por_usuario)+" el "+fDT(f.subida_en)+(deOtra?" · de una autorización anterior":"")}</span>
             {anulada&&<span style={{display:"block",fontSize:11.5,color:C.dnInk,fontWeight:600}}>No es de esta orden: {f.anulada_motivo}{" · la marcó "+quien(f.anulada_por_usuario)+" el "+fDT(f.anulada_en)}</span>}
           </span>
           {puedeMarcar(f)&&<button onClick={()=>setMarcar(f)} style={{...bt(C.bg,C.t2),fontSize:11.5,padding:"4px 9px",border:"1px solid "+C.bd,flexShrink:0}}>No es de esta orden</button>}
@@ -6039,6 +6193,209 @@ function EvidenciaDeLaOrden({o,role,userLogin,evidencia,onAgregar}){
     {marcar&&<MarcarNoEsDeEstaOrden f={marcar} onHecho={()=>{setMarcar(null);setIntento(i=>i+1);evidencia?.refrescar?.()}} onClose={()=>setMarcar(null)}/>}
   </div>;
 }
+// ─── v10.84.204 — EL ENLACE AL CLIENTE EN EL DETALLE Y «MANDAR ENLACE AL CLIENTE» ─────────────────────────────────────────────────────────────────────
+// En el detalle: cómo va el enlace (enviado, abierto, vencido, apagado) y lo que decidió el cliente, con su firma y la versión que vio. «Mandar enlace al
+//   cliente» mientras la orden espera al cliente (Diseño o «Aprobación»): Pre-prensa, Secretaría, Dirección y el vendedor, lo suyo (la decisión 5). Sin lectura no
+//   dice nada falso (regla 12): «No se pudo leer el enlace al cliente · Reintentar».
+const motivoDelApagado=m=>({nuevo_enlace:"porque se mandó otro",nueva_version:"porque hay otra versión",a_mano:"a mano"})[m]||"";
+function EnlaceDelCliente({o,role,userLogin,evidencia,onMandar}){
+  const [lect,setLect]=useState({estado:"leyendo",enlaces:[],decisiones:[],pruebas:[]});
+  const [intento,setIntento]=useState(0);
+  const [ligas,setLigas]=useState({});
+  const [apagando,setApagando]=useState(false);
+  const [err,setErr]=useState("");
+  const version=(evidencia?.cliente||0)+"/"+(evidencia?.version||0);
+  const espera=ETAPAS_DEL_ENLACE.includes(o.stage)&&!o.cancelled_at;
+  useEffect(()=>{let vivo=true;(async()=>{
+    const [en,de,pr]=await Promise.all([
+      supabase.from("enlaces_cliente").select("id,prueba_id,creado_en,creado_por_nombre,creado_por_rol,vence_en,abierto_en,ultima_apertura,aperturas,decidido_en,anulado_en,anulado_motivo").eq("order_id",o.id).order("creado_en",{ascending:false}),
+      supabase.from("decisiones_cliente").select("id,enlace_id,decision,revisado,cambios,nombre,puesto,decidida_en,prueba_version,prueba_tipo,firma_ruta").eq("order_id",o.id).order("decidida_en",{ascending:false}),
+      supabase.from("pruebas_cliente").select("id,version,ruta,tipo,nombre,bytes,subida_en").eq("order_id",o.id).order("version",{ascending:false})]);
+    if(!vivo)return;
+    if(en.error||de.error||pr.error){setLect(l=>({...l,estado:"error"}));return}
+    setLect({estado:"ok",enlaces:en.data||[],decisiones:de.data||[],pruebas:pr.data||[]});
+  })().catch(()=>{if(vivo)setLect(l=>({...l,estado:"error"}))});return()=>{vivo=false}},[o.id,version,intento]);
+  const ultimo=lect.enlaces[0]||null;
+  const dec=ultimo?lect.decisiones.find(d=>d.enlace_id===ultimo.id)||null:null;
+  const prueba=ultimo?lect.pruebas.find(p=>p.id===ultimo.prueba_id)||null:null;
+  // las ligas para ver la firma y la prueba que vio (una por depósito, como la evidencia)
+  const rutaFirma=dec?.firma_ruta||null,rutaPrueba=prueba?.ruta||null;
+  useEffect(()=>{let vivo=true;(async()=>{const out={};
+    for(const [dep,r] of [[EV_DEPOSITO,rutaFirma],[PRUEBAS_DEPOSITO,rutaPrueba]]){if(!r)continue;
+      try{const {data}=await supabase.storage.from(dep).createSignedUrls([r],3600);const x=(data||[])[0];if(x&&x.signedUrl&&!x.error)out[r]=x.signedUrl}catch{/* sin liga: no se ofrece verla */}}
+    if(vivo)setLigas(out)})();return()=>{vivo=false}},[rutaFirma,rutaPrueba]);
+  const puedeMandar=espera&&canExecuteAction("mandar_enlace",o,role,userLogin);
+  if(!puedeMandar&&(lect.estado!=="ok"||!ultimo)&&lect.estado!=="error")return null;   // nada que decir: no espera al cliente, o nunca tuvo enlace
+  const vence=ultimo?Date.parse(ultimo.vence_en):0;
+  const vivo=!!ultimo&&!ultimo.decidido_en&&!ultimo.anulado_en&&vence>Date.now();
+  const vencido=!!ultimo&&!ultimo.decidido_en&&!ultimo.anulado_en&&!vivo;
+  const quien=ultimo?(ultimo.creado_por_nombre||userDisplayName(ultimo.creado_por_rol)):"";
+  const porRegistrar=!!dec&&dec.decision!=="no_autorizo"&&espera&&(!o.proof_approved||Date.parse(o.proof_approved)<Date.parse(dec.decidida_en));
+  const apagar=async()=>{if(apagando||!ultimo)return;setApagando(true);setErr("");
+    try{const {error}=await supabase.rpc("enlace_anular",{p_enlace_id:ultimo.id});if(error)throw error;setIntento(i=>i+1);evidencia?.refrescarCliente?.()}
+    catch(e){setErr("No se apagó el enlace: "+porQueNoSeSubio(e)+".")}finally{setApagando(false)}};
+  const tinta=dec?(dec.decision==="no_autorizo"?C.dnInk:dec.decision==="con_cambios"?C.wnInk:C.okInk):C.tx;
+  const chico={...bt(C.bg,C.tx),fontSize:12,padding:"5px 10px",border:"1px solid "+C.bdSt};
+  return <div role="group" aria-label="El enlace al cliente" style={{margin:"2px 0 8px",padding:"8px 10px",borderRadius:10,background:C.sf,minWidth:0}}>
+    <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <span style={{fontSize:10,fontWeight:700,color:C.t2,textTransform:"uppercase",letterSpacing:"0.04em"}}>Enlace al cliente</span>
+      {puedeMandar&&<button onClick={onMandar} style={{...chico,gap:6,marginLeft:"auto"}}><LinkIcon size={13} weight="bold"/>{ultimo?"Mandar otro enlace":"Mandar enlace al cliente"}</button>}
+    </div>
+    {lect.estado==="leyendo"&&<div style={{fontSize:12,color:C.t2,marginTop:4}}>Leyendo…</div>}
+    {lect.estado==="error"&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginTop:4,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>No se pudo leer el enlace al cliente.<button onClick={()=>setIntento(i=>i+1)} style={chico}>Reintentar</button></div>}
+    {lect.estado==="ok"&&!ultimo&&<div style={{fontSize:12,color:C.t2,marginTop:4}}>Sin enlace: con uno, el cliente ve la prueba en su celular y la autoriza con su nombre, su puesto y su firma.</div>}
+    {lect.estado==="ok"&&ultimo&&!dec&&<div style={{fontSize:12,color:C.tx,marginTop:4,overflowWrap:"anywhere",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <span style={{flex:"1 1 220px"}}>{vivo?"Enviado el "+fDT(ultimo.creado_en)+" por "+quien+" · versión "+(prueba?.version||"?")+" · vale hasta el "+fDT(ultimo.vence_en)+" · "+(ultimo.aperturas?"lo abrió "+(ultimo.aperturas===1?"1 vez":ultimo.aperturas+" veces")+" (la última, "+fDT(ultimo.ultima_apertura)+")":"todavía no lo abre")
+        :vencido?"El enlace de la versión "+(prueba?.version||"?")+" venció el "+fDT(ultimo.vence_en)+" sin respuesta."
+        :"El enlace de la versión "+(prueba?.version||"?")+" se apagó "+motivoDelApagado(ultimo.anulado_motivo)+" el "+fDT(ultimo.anulado_en)+"."}</span>
+      {vivo&&canExecuteAction("mandar_enlace",o,role,userLogin)&&<button onClick={apagar} disabled={apagando} style={{...chico,color:C.dnInk}}>{apagando?"Apagando…":"Apagar el enlace"}</button>}
+    </div>}
+    {lect.estado==="ok"&&dec&&<div style={{marginTop:6,fontSize:12,color:C.tx,overflowWrap:"anywhere"}}>
+      <div style={{fontWeight:700,color:tinta}}>{dec.decision==="autorizo"?"El cliente autorizó por el enlace":dec.decision==="con_cambios"?"El cliente autorizó con cambios, por el enlace":"El cliente no autorizó"}</div>
+      <div>{dec.nombre+" ("+dec.puesto+") · "+fDT(dec.decidida_en)+" · versión "+dec.prueba_version+(dec.decision!=="no_autorizo"?" · revisó "+((dec.revisado||[]).length===8?"los 8 puntos":(dec.revisado||[]).length+" de 8"):"")}</div>
+      {dec.cambios&&<div style={{marginTop:4,padding:"6px 8px",borderRadius:8,background:C.bg,border:"1px solid "+C.bd,whiteSpace:"pre-wrap"}}><b>{dec.decision==="no_autorizo"?"Qué corregir":"Cambios"}:</b> {dec.cambios}</div>}
+      {(ligas[rutaFirma]||ligas[rutaPrueba])&&<div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:4}}>
+        {ligas[rutaFirma]&&<a href={ligas[rutaFirma]} target="_blank" rel="noopener noreferrer" style={{color:C.tx}}>Ver la firma</a>}
+        {ligas[rutaPrueba]&&<a href={ligas[rutaPrueba]} target="_blank" rel="noopener noreferrer" style={{color:C.tx}}>Ver la prueba que vio</a>}
+      </div>}
+      {porRegistrar&&<div style={{fontSize:11.5,color:C.t2,marginTop:4}}>{"Falta registrarla: «"+(o.stage==="design"?"Directo a CTP» o «Sin CTP, Lista":"Cliente Aprobó")+"» ya viene con su decisión, y su firma queda como evidencia."}</div>}
+      {dec.decision==="no_autorizo"&&espera&&<div style={{fontSize:11.5,color:C.t2,marginTop:4}}>Para que la vuelva a ver: la versión corregida, con «Mandar otro enlace».</div>}
+    </div>}
+    {err&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginTop:4}}>{err}</div>}
+  </div>;
+}
+// la versión que va a ver el cliente: la imagen se achica aquí a 3000 px (JPEG; se lee en el celular y no pesa de más), el PDF va tal cual hasta 10 MB
+const PRUEBA_LADO=3000, PRUEBA_TOPE=10*1024*1024;
+async function prepararPrueba(f){
+  const nombre=String(f?.name||"").trim()||"prueba";
+  const tipo=String(f?.type||"").toLowerCase(),ext=(nombre.includes(".")?nombre.split(".").pop():"").toLowerCase();
+  if(!f||!f.size)return {error:"«"+nombre+"» está vacío (0 bytes)."};
+  const esPdf=tipo==="application/pdf"||ext==="pdf";
+  const esImagen=!esPdf&&(tipo.startsWith("image/")||["jpg","jpeg","png","webp","heic","heif"].includes(ext));
+  if(!esPdf&&!esImagen)return {error:"«"+nombre+"» no es imagen ni PDF: la prueba va en imagen (JPG o PNG) o en PDF."};
+  if(!(typeof crypto!=="undefined"&&crypto.subtle))return {error:"Este navegador no puede sacar la huella del archivo: entra por produccion.sygma.mx."};
+  try{
+    if(esPdf){
+      if(f.size>PRUEBA_TOPE)return {error:"«"+nombre+"» pesa "+pesoEnPalabras(f.size)+": el tope es 10 MB. Guárdalo más ligero para que el cliente lo abra en su celular."};
+      const cabeza=new Uint8Array(await f.slice(0,5).arrayBuffer());
+      if(String.fromCharCode(...cabeza)!=="%PDF-")return {error:"«"+nombre+"» dice que es PDF pero no lo es: vuelve a guardarlo como PDF."};
+      const blob=f.type==="application/pdf"?f:new Blob([f],{type:"application/pdf"});
+      return {item:{nombre,tipo:"application/pdf",ext:"pdf",blob,bytes:blob.size,huella:await huellaDeBlob(blob)}};
+    }
+    let bm=null;try{bm=await globalThis.createImageBitmap(f,{imageOrientation:"from-image"})}catch{bm=null}
+    if(!bm||!bm.width||!bm.height)return {error:"«"+nombre+"» no se pudo abrir como imagen: guárdala en JPG o PNG."};
+    const k=Math.min(1,PRUEBA_LADO/Math.max(bm.width,bm.height)),w=Math.max(1,Math.round(bm.width*k)),h=Math.max(1,Math.round(bm.height*k));
+    const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+    const cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,w,h);cx.drawImage(bm,0,0,w,h);if(bm.close)bm.close();
+    const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.9));
+    if(!blob||!blob.size)return {error:"«"+nombre+"» no se pudo preparar: vuelve a ponerla."};
+    if(blob.size>PRUEBA_TOPE)return {error:"«"+nombre+"» quedó de "+pesoEnPalabras(blob.size)+": es demasiado. Mándala como PDF o más ligera."};
+    return {item:{nombre:nombre.replace(/\.[^.]+$/,"")+".jpg",tipo:"image/jpeg",ext:"jpg",blob,bytes:blob.size,huella:await huellaDeBlob(blob),ancho:w,alto:h}};
+  }catch(e){return {error:"«"+nombre+"» no se pudo preparar: "+errorEnPalabras(e)+"."}}
+}
+// «Mandar enlace al cliente»: la versión que va a ver (la última que se subió, o una nueva), el enlace y cómo mandarlo (Copiar, WhatsApp al teléfono de la
+//   orden, correo al de la orden). El enlace se enseña UNA vez: la base guarda sólo su huella. Mandarlo otra vez crea otro y apaga el anterior; una versión
+//   nueva también lo apaga (la decisión 4: vale 7 días, o hasta que el cliente decida, o hasta que haya otra versión).
+function MandarEnlaceVentana({order,onHecho,onClose}){
+  const [pruebas,setPruebas]=useState({estado:"leyendo",filas:[]});
+  const [intento,setIntento]=useState(0);
+  const [cual,setCual]=useState(null);         // "ultima" | "nueva"
+  const [archivo,setArchivo]=useState(null);   // {preparando,nombre} | {item} | {error}
+  const [fase,setFase]=useState("escoger");    // escoger → subiendo → creando → listo
+  const [enlace,setEnlace]=useState(null);
+  const [err,setErr]=useState("");
+  const [copiado,setCopiado]=useState(false);
+  const [preguntaSalir,setPreguntaSalir]=useState(false);
+  const enviando=useRef(false),refArch=useRef(null),usado=useRef(false),primera=useRef(null);
+  const num=order.production_number||"la orden";
+  const ocupado=fase==="subiendo"||fase==="creando";
+  function salir(){if(ocupado)return;if(fase==="listo"&&!usado.current&&!preguntaSalir){setPreguntaSalir(true);return}if(fase==="escoger"&&archivo?.item&&!preguntaSalir){setPreguntaSalir(true);return}onClose()}
+  useEscClose(()=>salir());
+  useDevolverFoco();
+  useEffect(()=>{let vivo=true;setPruebas(p=>({...p,estado:"leyendo"}));
+    supabase.from("pruebas_cliente").select("id,version,ruta,tipo,nombre,bytes,subida_en,subida_por_usuario").eq("order_id",order.id).order("version",{ascending:false})
+      .then(({data,error})=>{if(!vivo)return;if(error){setPruebas({estado:"error",filas:[]});return}const f=Array.isArray(data)?data:[];setPruebas({estado:"ok",filas:f});setCual(c=>c||(f.length?"ultima":"nueva"))},()=>{if(vivo)setPruebas({estado:"error",filas:[]})});
+    return()=>{vivo=false}},[order.id,intento]);
+  useLayoutEffect(()=>{primera.current?.focus({preventScroll:true})},[fase]);
+  const ultima=pruebas.filas[0]||null;
+  const elegirArchivo=async f=>{if(!f)return;setErr("");setPreguntaSalir(false);setCual("nueva");setArchivo({preparando:true,nombre:f.name});const r=await prepararPrueba(f);setArchivo(r)};
+  const falta=fase!=="escoger"?null:pruebas.estado!=="ok"?"leer las versiones":!cual?"qué versión va a ver":cual==="nueva"&&!archivo?.item?(archivo?.preparando?"que termine de preparar el archivo":"el archivo de la prueba"):null;
+  // el doble clic: `enviando` y el botón apagado mientras sube y crea (la base, además, apaga el enlace anterior: nunca quedan dos vivos)
+  const crear=async()=>{if(falta||enviando.current||ocupado)return;enviando.current=true;setErr("");
+    try{
+      let pruebaId=ultima?.id||null,version=ultima?.version||null;
+      if(cual==="nueva"){setFase("subiendo");const it=archivo.item,ruta=order.id+"/"+it.huella+"."+it.ext;
+        const {error:eS}=await supabase.storage.from(PRUEBAS_DEPOSITO).upload(ruta,it.blob,{upsert:false,contentType:it.tipo,cacheControl:"3600"});
+        if(eS&&!esDuplicado(eS))throw eS;
+        const {data:p,error:eP}=await supabase.rpc("prueba_cliente_agregar",{p_order_id:order.id,p_ruta:ruta,p_huella:it.huella,p_nombre:it.nombre,p_tipo:it.tipo,p_bytes:it.bytes});
+        if(eP)throw eP;pruebaId=p?.id;version=p?.version}
+      if(!pruebaId)throw new Error("No hay versión de la prueba para mandar.");
+      setFase("creando");
+      const {data:e,error:eE}=await supabase.rpc("enlace_crear",{p_order_id:order.id,p_prueba_id:pruebaId});
+      if(eE)throw eE;
+      if(!e?.token)throw new Error("La base no devolvió el enlace.");
+      setEnlace({liga:ligaDelCliente(e.token),vence_en:e.vence_en,version:e.version||version});setFase("listo");onHecho?.();
+    }catch(x){setFase("escoger");setErr("No se creó el enlace: "+porQueNoSeSubio(x)+".");setIntento(i=>i+1)}finally{enviando.current=false}};
+  const mensaje=enlace?"Hola. Te compartimos la prueba de tu pedido "+(order.production_number||"")+(order.product?" ("+order.product+")":"")+" para que la revises y nos digas si la autorizas, desde tu celular: "+enlace.liga+" · El enlace vale 7 días.":"";
+  const tel=String(order.client_phone||"").replace(/\D/g,""),lada=String(order.client_lada||"+52").replace(/\D/g,"")||"52";
+  const wa=enlace?"https://wa.me/"+(tel?(tel.length>10?tel:lada+tel):"")+"?text="+encodeURIComponent(mensaje):"#";
+  const correo=enlace?"mailto:"+encodeURIComponent(String(order.client_email||"").trim())+"?subject="+encodeURIComponent("La prueba de tu pedido "+(order.production_number||""))+"&body="+encodeURIComponent(mensaje):"#";
+  const copiar=async()=>{try{await navigator.clipboard.writeText(enlace.liga);usado.current=true;setCopiado(true);setPreguntaSalir(false);setTimeout(()=>setCopiado(false),2500)}catch{setErr("No se pudo copiar: selecciona el enlace y cópialo.")}};
+  const tarjeta=sel=>({display:"flex",alignItems:"flex-start",gap:8,padding:"8px 11px",borderRadius:9,border:"1.5px solid "+(sel?C.ac:C.bd),background:sel?C.ac+"0e":C.bg,cursor:"pointer",fontSize:12,color:C.tx,minWidth:0,overflowWrap:"anywhere"});
+  const etiqueta={display:"block",fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 6px"};
+  const boton={...bt(C.bg,C.tx),fontSize:12,padding:"8px 12px",border:"1px solid "+C.bdSt,gap:6,textDecoration:"none"};
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1100,padding:16}} onClick={salir}>
+    <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="enlace-titulo" aria-describedby="enlace-desc" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,maxWidth:520,width:"100%",maxHeight:"calc(100vh - 32px)",display:"flex",flexDirection:"column",boxSizing:"border-box",overflow:"hidden"}}>
+      <div style={{padding:"22px 22px 8px",overflowY:"auto",overflowX:"hidden",minHeight:0}}>
+        <h3 id="enlace-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",color:C.tx,overflowWrap:"anywhere"}}>{fase==="listo"?"El enlace de "+num:"Mandar enlace al cliente · "+num}</h3>
+        <p id="enlace-desc" style={{fontSize:12,color:C.t2,margin:"0 0 14px",lineHeight:1.45,overflowWrap:"anywhere"}}>{fase==="listo"?"Mándaselo ahora: se enseña sólo esta vez. Si se pierde, manda otro (el anterior deja de valer).":"El cliente ve la prueba en su celular y la autoriza (o no) con su nombre, su puesto y su firma. La orden no se mueve: la autorización se registra después, con todo ya puesto."}</p>
+        {fase!=="listo"&&<>
+          <div id="enlace-version" style={etiqueta}>¿Qué versión va a ver?</div>
+          {pruebas.estado==="leyendo"&&<div style={{fontSize:12,color:C.t2,marginBottom:10}}>Leyendo las versiones…</div>}
+          {pruebas.estado==="error"&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginBottom:10,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>No se pudieron leer las versiones.<button onClick={()=>setIntento(i=>i+1)} style={{...boton,padding:"4px 10px"}}>Reintentar</button></div>}
+          {pruebas.estado==="ok"&&<div role="radiogroup" aria-labelledby="enlace-version" style={{display:"flex",flexDirection:"column",gap:6,marginBottom:10}}>
+            {ultima&&<label style={tarjeta(cual==="ultima")}><input ref={primera} type="radio" name="enlace-cual" checked={cual==="ultima"} disabled={ocupado} onChange={()=>{setCual("ultima");setPreguntaSalir(false)}} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}><span style={{display:"block",fontWeight:700}}>{"La versión "+ultima.version}</span><span style={{display:"block",fontSize:11,color:C.t2}}>{(ultima.tipo==="application/pdf"?"PDF":"Imagen")+" · "+pesoEnPalabras(ultima.bytes)+" · subida el "+fDT(ultima.subida_en)+(ultima.subida_por_usuario?" por "+userDisplayName(ultima.subida_por_usuario):"")}</span></span></label>}
+            <label style={tarjeta(cual==="nueva")}><input ref={ultima?undefined:primera} type="radio" name="enlace-cual" checked={cual==="nueva"} disabled={ocupado} onChange={()=>{setCual("nueva");setPreguntaSalir(false)}} style={{marginTop:2,flexShrink:0}}/><span style={{minWidth:0}}><span style={{display:"block",fontWeight:700}}>{ultima?"Subir la versión "+(ultima.version+1):"Subir la prueba"}</span><span style={{display:"block",fontSize:11,color:C.t2}}>Imagen (JPG o PNG) o PDF de hasta 10 MB{ultima?". Apaga el enlace que siga vivo.":"."}</span></span></label>
+          </div>}
+          {cual==="nueva"&&pruebas.estado==="ok"&&<div style={{marginBottom:6}}>
+            <button type="button" disabled={ocupado} onClick={()=>refArch.current?.click()} style={boton}><PaperclipIcon size={14} weight="bold"/>{archivo?.item?"Escoger otro archivo":"Escoger el archivo"}</button>
+            <input ref={refArch} type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp" tabIndex={-1} aria-hidden="true" style={{display:"none"}} onChange={e=>{elegirArchivo(e.target.files&&e.target.files[0]);e.target.value=""}}/>
+            {archivo?.preparando&&<div style={{fontSize:12,color:C.t2,marginTop:6}}>Preparando «{archivo.nombre}»…</div>}
+            {archivo?.item&&<div style={{fontSize:12,color:C.tx,marginTop:6,overflowWrap:"anywhere"}}>{archivo.item.nombre+" · "+(archivo.item.tipo==="application/pdf"?"PDF":"Imagen")+" · "+pesoEnPalabras(archivo.item.bytes)}</div>}
+            {archivo?.error&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginTop:6,overflowWrap:"anywhere"}}>{archivo.error}</div>}
+          </div>}
+        </>}
+        {fase==="listo"&&enlace&&<div>
+          <label htmlFor="enlace-liga" style={etiqueta}>{"El enlace de la versión "+enlace.version+" · vale hasta el "+fDT(enlace.vence_en)}</label>
+          <input id="enlace-liga" ref={primera} readOnly value={enlace.liga} onFocus={e=>e.target.select()} style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box",marginBottom:10}}/>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <button type="button" onClick={copiar} style={boton}><CopyIcon size={14} weight="bold"/>{copiado?"Copiado":"Copiar"}</button>
+            <a href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>{usado.current=true;setPreguntaSalir(false)}} style={boton}><WhatsappLogoIcon size={14} weight="bold"/>{tel?"WhatsApp al cliente":"WhatsApp"}</a>
+            <a href={correo} onClick={()=>{usado.current=true;setPreguntaSalir(false)}} style={boton}><EnvelopeIcon size={14} weight="bold"/>{order.client_email?"Correo al cliente":"Correo"}</a>
+          </div>
+          {!tel&&<p style={{fontSize:11.5,color:C.t2,margin:"8px 0 0"}}>La orden no tiene teléfono del cliente: WhatsApp te deja escoger a quién.</p>}
+        </div>}
+        {err&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginTop:8,overflowWrap:"anywhere"}}>{err}</div>}
+        {preguntaSalir&&<div role="alert" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8,margin:"10px 0 4px",padding:"10px 12px",borderRadius:10,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx}}>
+          <span style={{flex:"1 1 200px"}}>{fase==="listo"?"¿Cerrar sin mandarlo? El enlace ya no se puede volver a ver: tendrías que mandar otro.":"¿Salir sin crear el enlace? El archivo que escogiste no se sube."}</span>
+          <button onClick={()=>setPreguntaSalir(false)} style={{...bt(C.ac),fontSize:12,padding:"6px 12px"}}>Seguir aquí</button>
+          <button onClick={onClose} style={{...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt}}>{fase==="listo"?"Cerrar":"Salir"}</button>
+        </div>}
+      </div>
+      <div style={{padding:"10px 22px 18px",borderTop:"0.5px solid "+C.bd,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+        {fase!=="listo"?<>
+          <div aria-live="polite" style={{flex:"1 1 180px",fontSize:12,color:C.t2,minWidth:0}}>{ocupado?null:falta?"Falta: "+falta+".":null}</div>
+          <button onClick={salir} disabled={ocupado} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd,opacity:ocupado?.5:1}}>Cancelar</button>
+          <button onClick={crear} disabled={!!falta||ocupado} style={!falta?{...bt(tintaAA(C.ac,5)),fontSize:12,padding:"8px 14px",opacity:ocupado?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{fase==="subiendo"?"Subiendo la prueba…":fase==="creando"?"Creando el enlace…":"Crear el enlace"}</button>
+        </>:<>
+          <div style={{flex:"1 1 180px"}}/>
+          <button onClick={salir} style={{...bt(tintaAA(C.ac,5)),fontSize:12,padding:"8px 14px"}}>Listo</button>
+        </>}
+      </div>
+    </div>
+  </div>;
+}
+
 // ─── v10.84.203 — «EVIDENCIAS»: LAS AUTORIZACIONES QUE TODAVÍA NO TIENEN SU EVIDENCIA (para Pre-prensa; también Secretaría, el vendedor y Dirección) ───────
 // La lista la da la base (`evidencias_que_faltan`: desde el 14-dic, sin reimpresiones ni canceladas; al vendedor, lo suyo). Sin lectura, no dice «no falta ninguna».
 const accionSinEtapas=t=>String(t||"").split(" · ").filter(s=>!/→/.test(s)).join(" · ").replace(/^✅ /,"");
@@ -16872,6 +17229,8 @@ function alertasDeLaOrden(o,{inEsperaView}={}){
   if(snoozeActive(o)&&!inEsperaView) bT1.push(<Badge key="snz" tone="context" strong title={(o.snooze_reason||"En espera")+(o.snoozed_by?" — "+(AUTHOR_NAME[o.snoozed_by]||o.snoozed_by):"")+(o.snooze_until?" · hasta "+fD(o.snooze_until):"")} icon={<BellSlashIcon size={10} weight="bold"/>}>En espera</Badge>); // v10.73.18
   if(late) bT1.push(<Badge key="late" tone="danger" strong icon={<WarningIcon size={10} weight="fill"/>}>RETRASO</Badge>);
   if(stale) bT1.push(<Badge key="stale" tone={stale.lv==="critical"?"danger":"warn"} strong>{stale.lb}</Badge>);
+  // v10.84.204 — el cliente ya decidió por el enlace y falta registrarlo (su decisión no mueve la orden: Marcelo, 13-dic)
+  {const d=decisionDelClientePorRegistrar(o);if(d)bT1.push(<Badge key="cliente" tone={d.decision==="no_autorizo"?"danger":d.decision==="con_cambios"?"warn":"success"} strong title={"Por el enlace: "+d.nombre+" ("+d.puesto+") · "+fDT(d.decidida_en)+(d.cambios?" · "+d.cambios:"")} icon={d.decision==="no_autorizo"?<XIcon size={10} weight="bold"/>:<CheckIcon size={10} weight="bold"/>}>{d.decision==="autorizo"?"El cliente autorizó · por registrar":d.decision==="con_cambios"?"Autorizó con cambios · por registrar":"El cliente no autorizó"}</Badge>)}
   if(o.priority!=="normal"&&PM[o.priority]) bT1.push(<Badge key="prio" color={PM[o.priority].c} strong><PrioLbl priority={o.priority}/></Badge>);
   if(o.sin_empaque_sygma) bT1.push(<Badge key="nologo" tone="danger" strong title="No imprimir ni empacar con logos de SYGMA — trabajo para imprenta externa (white-label)" icon={<PackageIcon size={11} weight="bold"/>}>Sin logo SYGMA</Badge>);
   if(isMaq&&["maq_created","maq_sent","maq_in_progress"].includes(o.stage)){
@@ -16945,7 +17304,7 @@ function OCard({o,role,onAction,compact,busy,noDragHint,userLogin,inOCView,inEsp
   if(o.stock_role==="sale") bT2.push(<Badge key="stocks" tone="context" title="Venta desde stock — sale del inventario para entregar al cliente" icon={<ShoppingCartIcon size={11} weight="bold"/>}>desde Stock</Badge>);
   // T3 — metadata (recede; colapsa tras "+N")
   if(o.source==="web") bT3.push(<Badge key="web" tone="context" title={o.web_order_ref?"Ref: "+o.web_order_ref:"Pedido recibido desde sygma.mx"} icon={<GlobeIcon size={11} weight="bold"/>}>Web</Badge>);
-  if(o.proof_approved){const aut=autorizacionDelCliente(o),c=comoAutorizo(aut);bT3.push(<Badge key="proof" tone="context" title={c?"Cliente autorizó: "+c:undefined} icon={<CheckIcon size={10} weight="bold"/>}>{aut?.como==="con"?"Prueba":aut?.como==="prueba"?"Aprobó":aut?.como==="reimpresion"?"Reimpresión":aut?.como==="firmo"?"Firmó":"Autorizó"}</Badge>);}if(o.stage==="proof_client"){const v=comoVaLaPrueba(o);if(v)bT3.push(<Badge key="lleva" tone="context" title={"La prueba al cliente: "+v.dice}>{v.laLleva?"La lleva "+v.laLleva:v.dice==="por correo"?"Por correo":"Por WhatsApp"}</Badge>);}   // v10.84.203 — con quién va la prueba   // v10.84.189 — «Prueba» sólo si hubo prueba de color; v10.84.193 — «Aprobó» (la prueba) y «Reimpresión»
+  if(o.proof_approved){const aut=autorizacionDelCliente(o),c=comoAutorizo(aut);bT3.push(<Badge key="proof" tone="context" title={c?"Cliente autorizó: "+c:undefined} icon={<CheckIcon size={10} weight="bold"/>}>{aut?.como==="con"?"Prueba":aut?.como==="prueba"?"Aprobó":aut?.como==="reimpresion"?"Reimpresión":aut?.como==="firmo"?"Firmó":aut?.como==="enlace"?"Por el enlace":"Autorizó"}</Badge>);}if(o.stage==="proof_client"){const v=comoVaLaPrueba(o);if(v)bT3.push(<Badge key="lleva" tone="context" title={"La prueba al cliente: "+v.dice}>{v.laLleva?"La lleva "+v.laLleva:v.dice==="por correo"?"Por correo":"Por WhatsApp"}</Badge>);}   // v10.84.203 — con quién va la prueba   // v10.84.189 — «Prueba» sólo si hubo prueba de color; v10.84.193 — «Aprobó» (la prueba) y «Reimpresión»
   if(o.file_url) bT3.push(<Badge key="file" tone="context" title="Tiene archivo adjunto" icon={<PaperclipIcon size={11} weight="bold"/>}>archivo</Badge>);
   if(o.plate_status==="existing"&&!compact) bT3.push(<Badge key="plate" tone="context" title="Reutiliza placa existente — saltó CTP" icon={<ArrowsClockwiseIcon size={10} weight="bold"/>}>Placa</Badge>);
   if(o.plate_status==="new_ctp"&&!compact) bT3.push(<Badge key="ctp" tone="context" title="Requiere nueva placa CTP" icon={<PlusIcon size={10} weight="bold"/>}>CTP</Badge>);
@@ -22515,6 +22874,24 @@ export default function PrintFlow() {
   // al entrar (con sesión: la base no se la contesta a nadie más) y al abrir «Evidencias»; luego, con el tiempo real y después de lo que uno registra
   useEffect(()=>{if(user)refrescarFaltan();else setFaltanEv({estado:"leyendo",filas:[]})},[user,refrescarFaltan]);
   useEffect(()=>{if(user&&view==="evidencias")refrescarFaltan()},[user,view,refrescarFaltan]);
+  // v10.84.204 — lo que el cliente decidió por el enlace (el último enlace de cada orden, de los últimos 60 días): la marca de la ficha y del detalle
+  //   (decisionDelClientePorRegistrar) y la ventana de registrar, que viene llena. Su decisión NO mueve la orden. Al entrar, con el tiempo real (una decisión
+  //   nueva), cada minuto (sin tiempo real) y después de mandar o apagar un enlace. Sin lectura se queda lo último bueno: la marca es una ayuda, el detalle lee lo suyo
+  const [clienteVersion,setClienteVersion]=useState(0);
+  const [mandarEnlace,setMandarEnlace]=useState(null);   // {id}: «Mandar enlace al cliente», sobre la orden viva
+  const pidiendoCliente=useRef(0);
+  const refrescarDecisiones=useCallback(async()=>{const n=++pidiendoCliente.current;
+    try{const desde=new Date(Date.now()-60*864e5).toISOString();
+      const [en,de]=await Promise.all([
+        supabase.from("enlaces_cliente").select("id,order_id,creado_en").gte("creado_en",desde).order("creado_en",{ascending:false}),
+        supabase.from("decisiones_cliente").select("id,enlace_id,order_id,decision,nombre,puesto,cambios,decidida_en,prueba_version,prueba_tipo,firma_ruta,firma_huella,firma_bytes").gte("decidida_en",desde)]);
+      if(n!==pidiendoCliente.current||en.error||de.error)return;
+      const ultimo=new Map();for(const e of en.data||[])if(!ultimo.has(e.order_id))ultimo.set(e.order_id,e.id);
+      const m=new Map();for(const d of de.data||[])if(ultimo.get(d.order_id)===d.enlace_id)m.set(d.order_id,d);
+      CLIENTE_DECIDIO=m;setClienteVersion(v=>v+1);
+    }catch{/* sin lectura: lo último bueno */}},[]);
+  const refrescarCliente=useCallback(()=>{refrescarDecisiones();setClienteVersion(v=>v+1)},[refrescarDecisiones]);
+  useEffect(()=>{if(user){refrescarDecisiones();const t=setInterval(refrescarDecisiones,60000);return()=>clearInterval(t)}CLIENTE_DECIDIO=new Map();setClienteVersion(v=>v+1)},[user,refrescarDecisiones]);
   const [cancelModal,setCancelModal]=useState(null);
   const [moveModal,setMoveModal]=useState(null); // ↔️ v10.11.0 Sub-fase A — Modal mover orden entre OCs
   const [folioOCModal,setFolioOCModal]=useState(null); // 📄 v10.11.0 Sub-fase B — Modal asignar folio a OC: {oc, ocOrders, preAssigned}
@@ -23056,6 +23433,8 @@ export default function PrintFlow() {
       //   autorización nueva (un renglón de la bitácora) puede sumar a la lista de las que les falta. La tabla se agregó a la publicación supabase_realtime.
       .on("postgres_changes", { event: "*", schema: "public", table: "evidencias_autorizacion" }, () => { setEvidenciaVersion(v => v + 1); refrescarFaltanLuego(); })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "order_timeline" }, payload => { if (String(payload?.new?.action || "").startsWith("✅")) refrescarFaltanLuego(); })
+      // v10.84.204 — el cliente decidió por el enlace (desde su celular): la marca de la ficha y la ventana de registrar se enteran. Se agregó a supabase_realtime
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "decisiones_cliente" }, () => refrescarDecisiones())
       .subscribe((status) => {
         const ok = status==="SUBSCRIBED";
         setConnected(ok);
@@ -25307,6 +25686,7 @@ export default function PrintFlow() {
     if(action==="approve_proof"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("approve_proof",oa,user,userLogin)){showToast(actionDeniedToast("approve_proof",oa,user,userLogin),"error");return}if(oa.stage!=="proof_client")return;escudoDeClics();setSalirDiseno({id,destino:"ctp",desde:"proof_client"})}
     if(action==="enviar_prueba"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("enviar_prueba",oa,user,userLogin)){showToast(actionDeniedToast("enviar_prueba",oa,user,userLogin),"error");return}if(oa.stage!=="proof_printing")return;escudoDeClics();setEnvioPrueba({id})}
     if(action==="agregar_evidencia"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("agregar_evidencia",oa,user,userLogin)){showToast(actionDeniedToast("agregar_evidencia",oa,user,userLogin),"error");return}escudoDeClics();setAgregarEvidencia({id,tlId:payload&&payload.tlId!=null?payload.tlId:null})}
+    if(action==="mandar_enlace"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("mandar_enlace",oa,user,userLogin)){showToast(actionDeniedToast("mandar_enlace",oa,user,userLogin),"error");return}escudoDeClics();setMandarEnlace({id})}   // v10.84.204
     if(action==="salir_de_diseno"){const oa=orders.find(x=>x.id===id);if(!oa)return;if(!canExecuteAction("salir_de_diseno",oa,user,userLogin)){showToast(actionDeniedToast("salir_de_diseno",oa,user,userLogin),"error");return}if(payload!=="ctp"&&payload!=="ready")return;escudoDeClics();setSalirDiseno({id,destino:payload,desde:"design"})}   // v10.84.193 (era autorizar_sin_prueba, v10.84.189)
     if(action==="send_maquila"){
       // 🔒 v10.12.0.3 Phase 2 — Hardstop: admin/sec/vendedor (vendedor solo propias)
@@ -26093,7 +26473,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
           ya salió de su etapa y no es «otra sesión»); se cierra al terminar o si no se pudo registrar (App ya dijo por qué) */}
       {salirDiseno&&(()=>{const oa=orders.find(x=>x.id===salirDiseno.id);if(!oa)return null;const num=oa.production_number||"la orden";const cerrar=()=>setSalirDiseno(null);const desde=salirDiseno.desde||"design";
         if(oa.stage!==desde&&!salirDiseno.registrada)return <ConfirmModal key={oa.id+oa.stage} zIndex={1100} title={num+(desde==="design"?" ya no está en Diseño":" ya no está en «"+(SM[desde]?.lt||desde)+"»")} message={"Mientras decidías pasó a «"+(SM[oa.stage]?.lt||oa.stage)+"» desde otra sesión: no se registró nada."} cancelLabel="Entendido" onClose={cerrar}/>;
-        return <ComoAutorizoVentana key={oa.id} order={oa} orders={orders} destino={salirDiseno.destino} modo={desde==="proof_client"?"prueba":"diseno"} laLlevaAntes={desde==="proof_client"?(comoVaLaPrueba(oa)?.laLleva||null):null}
+        return <ComoAutorizoVentana key={oa.id} order={oa} orders={orders} destino={salirDiseno.destino} modo={desde==="proof_client"?"prueba":"diseno"} laLlevaAntes={desde==="proof_client"?(comoVaLaPrueba(oa)?.laLleva||null):null} delCliente={decisionDelClientePorRegistrar(oa)} conCelular={canExecuteAction("agregar_evidencia",oa,user,userLogin)}
           onConfirm={async r=>{escudoDeClics();setSalirDiseno(x=>x&&x.id===oa.id?{...x,registrada:true}:x);const res=await registrarAutorizacion(oa.id,salirDiseno.destino,r,desde);if(!res?.ok)cerrar();return res}}
           onTerminado={t=>{cerrar();terminoLaEvidencia(oa,{...t,hacia:SM[salirDiseno.destino]?.lt})}} onClose={cerrar}/>})()}
       {/* v10.84.203 — «Enviar Prueba al Cliente» pregunta con quién va, sobre la orden viva */}
@@ -26102,7 +26482,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
         return <EnviarPruebaVentana key={oa.id} order={oa} onConfirm={async r=>{escudoDeClics();setEnvioPrueba(x=>x&&x.id===oa.id?{...x,registrada:true}:x);const res=await registrarEnvio(oa.id,r);cerrar();return res}} onClose={cerrar}/>})()}
       {/* v10.84.203 — «Agregar evidencia» (el detalle o «Evidencias») */}
       {agregarEvidencia&&(()=>{const oa=orders.find(x=>x.id===agregarEvidencia.id);if(!oa)return null;const cerrar=()=>setAgregarEvidencia(null);
-        return <AgregarEvidenciaVentana key={oa.id} order={oa} tlId={agregarEvidencia.tlId} onTerminado={t=>{cerrar();terminoLaEvidencia(oa,{...t,desdeElDetalle:true})}} onClose={cerrar}/>})()}
+        return <AgregarEvidenciaVentana key={oa.id} order={oa} tlId={agregarEvidencia.tlId} conCelular={canExecuteAction("agregar_evidencia",oa,user,userLogin)} onTerminado={t=>{cerrar();terminoLaEvidencia(oa,{...t,desdeElDetalle:true})}} onClose={cerrar}/>})()}
+      {/* v10.84.204 — «Mandar enlace al cliente» (el detalle), sobre la orden viva */}
+      {mandarEnlace&&(()=>{const oa=orders.find(x=>x.id===mandarEnlace.id);if(!oa)return null;const cerrar=()=>setMandarEnlace(null);
+        return <MandarEnlaceVentana key={oa.id} order={oa} onHecho={refrescarCliente} onClose={cerrar}/>})()}
       {devolverModal&&<DevolverModal onConfirm={async(reason)=>{try{const o=orders.find(x=>x.id===devolverModal);await doAdv(devolverModal,"design");await db.addComment(devolverModal,"↩️ Devuelto a Diseño: "+reason,user);await db.notify("preprensa",devolverModal,"order_edit","↩️ Orden devuelta a Diseño — "+(o?.client||"")+" · "+(o?.product_type||"")+": "+reason,null,user);if(user==="admin")await db.addNotification("produccion",devolverModal,"order_edit","↩️ Orden devuelta a Diseño — "+(o?.client||"")+" · "+(o?.product_type||"")+": "+reason,null,user);setDevolverModal(null)}catch(e){console.error("[DevolverModal] Error:",e);showToast("❌ No se pudo devolver: "+(e?.message||"error desconocido"),"error");reload()}}} onClose={()=>setDevolverModal(null)}/>}
       {/* v10.38.0 — Modal regresar orden a CTP (legacy, conservado por compat — sin botón en UI) */}
       {returnToCtpModal&&<ReturnToCtpModal order={returnToCtpModal} onConfirm={async(reason)=>{await returnToCtp(returnToCtpModal.id,reason);setReturnToCtpModal(null)}} onClose={()=>setReturnToCtpModal(null)}/>}
@@ -26798,7 +27181,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       {printModal&&<PrintOrder order={printModal} role={user} userLogin={userLogin} onClose={()=>setPrintModal(null)} onPrintError={(msg)=>showToast(msg,"warning")}/>}
       {clientHistory&&<ClientHistory clientName={clientHistory} orders={viewOrders} role={user} userLogin={userLogin} onClose={()=>setClientHistory(null)}/>}
       {flowDiagram&&<FlowDiagram currentStage={flowDiagram.stage} orderType={flowDiagram.type} onClose={()=>setFlowDiagram(null)}/>}
-      {detailModalId&&orders.find(x=>x.id===detailModalId)&&<DetailModal order={orders.find(x=>x.id===detailModalId)} role={user} userLogin={userLogin} onClose={()=>setDetailModalId(null)} onPrint={o=>setPrintModal(o)} onAction={handleAction} evidencia={{faltan:faltanSet,version:evidenciaVersion,refrescar:refrescarFaltan}}
+      {detailModalId&&orders.find(x=>x.id===detailModalId)&&<DetailModal order={orders.find(x=>x.id===detailModalId)} role={user} userLogin={userLogin} onClose={()=>setDetailModalId(null)} onPrint={o=>setPrintModal(o)} onAction={handleAction} evidencia={{faltan:faltanSet,version:evidenciaVersion,refrescar:refrescarFaltan,cliente:clienteVersion,refrescarCliente}}
         relacion={ETAPAS_SIN_RELACION.includes(orders.find(x=>x.id===detailModalId)?.stage)?(relacionDe[detailModalId]||"leyendo"):undefined} onReintentarRelacion={()=>leerRelacionDe(detailModalId)}
         oc={(purchaseOrders||[]).find(p=>p.id===orders.find(x=>x.id===detailModalId)?.purchase_order_id)||null}/>}
       {/* ☀️ v10.58.51 — Despertador (encima de todo; solo se cierra con SI ENTIENDO) */}
