@@ -5259,7 +5259,8 @@ await caso("ses-658-enviar-prueba-doble-clic-un-renglon", async ({ p, s }) => {
   await dlg.getByRole("button", { name: /Enviar Prueba al Cliente/ }).click();
   const v = ventanaEnvio(p); await v.waitFor({ timeout: 6000 });
   await v.getByRole("radio", { name: /^Por WhatsApp/ }).check(); await p.waitForTimeout(200);
-  await v.getByRole("button", { name: /^Registrar y pasar a / }).dblclick();
+  // los dos clics sobre el MISMO botón y en seguida (con .dblclick() el segundo caía fuera: el botón cambia a «Registrando…» y se mueve, y su sabotaje no caía)
+  await v.getByRole("button", { name: /^Registrar y pasar a / }).evaluate(b => { b.click(); b.click(); });
   await esperarQue(() => escritoEn(s, "order_timeline").length > 0, 6000); await p.waitForTimeout(1200);
   ok("ses-658-enviar-prueba-doble-clic-un-renglon", escritoEn(s, "orders", "PATCH").length === 1 && escritoEn(s, "order_timeline").length === 1 && escritoEn(s, "order_timeline")[0]?.cuerpo?.action === "📤 Prueba al cliente: por WhatsApp · 🖨️ Prueba → 👤 Aprobación",
     `escrituras ${escritoEn(s, "orders", "PATCH").length} · renglones ${escritoEn(s, "order_timeline").length} · «${escritoEn(s, "order_timeline")[0]?.cuerpo?.action}»`);
