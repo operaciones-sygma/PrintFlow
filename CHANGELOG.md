@@ -12,6 +12,29 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.204b — La pastilla «desde ayer» de una máquina en mantenimiento ya se lee (AA) — 14-dic-2026
+
+**Qué pasaba.**
+- El segundo candado de la 204 empezó el 14-dic a las 00:06, ya pasada la medianoche, y lo frenó una regresión en `tablero/tab-153`, el barrido de contraste con la PM52 y la GTO en mantenimiento. Fallaba «desde ayer 22:25», con 4.4:1 (AA pide 4.5 a 10 px).
+- Era un bug que ya estaba en la app y que destapó la hora: el banco pone el trabajo de la PM52 «hace 2 h». A las 23:11 la pastilla del reloj era la azul (pasaba); de las 00:00 a las 02:00 es la ámbar de «desde ayer» (`LiveTimer` con `desde`).
+- Su tinta, `tintaAA(C.wnInk, 5.6)`, se calcula contra blanco. Dentro de «Activa» de una máquina en mantenimiento lleva tres fondos encima de la columna (`C.sf`): el ámbar 08 de la máquina, el verde 12 de «Activa» y su propio ámbar 1c. Ahí daba 4.36.
+- En la planta: una máquina que entra a mantenimiento con un trabajo que empezó ayer.
+
+**Qué se cambió.**
+- `LiveTimer` con `desde`: `tintaAA(C.wnInk, 7)`, el mismo tope que ya usan los demás textos ámbar de una máquina en mantenimiento. Da 5.55 en el peor caso: el mismo tono, sólo más oscuro.
+- La pastilla también sale en el detalle, en la ficha, en el CTP y en «Así va la planta»; ahí sólo se oscurece sobre fondos claros.
+
+**Cómo se probó.**
+- **tab-161** (nueva, escrita antes del arreglo) pone el trabajo de la PM52 30 h atrás, así que reproduce el caso a cualquier hora. Contra la 204 cayó: «desde el sáb 18:52» con 4.4:1. Con el arreglo pasa, y tab-153 también.
+- La numeré 161 porque tab-157 ya existía (la Foil).
+- El candado completo mide el contraste de las otras pantallas donde sale la pastilla. Las cifras van en «En producción».
+
+**Las inestables del segundo candado.**
+- `plan/pl-21`: ERR_NO_BUFFER_SPACE al abrir el banco (127.0.0.1:5190) y el caso ni empezó (NO_EMPEZO). No hubo eventos 4231/4266 en toda la corrida. Era la PC; revisada.
+- `sesion/ses-14-contrasena-equivocada`: el fill se pasó de 10 s. No trae `ERR_*`, así que se mide (en «En producción»).
+
+**Qué NO se tocó.** La base, la función pública y las páginas públicas.
+
 ## v10.84.204 — El cliente autoriza su prueba desde el celular (un enlace, sin contraseña) y Pre-prensa manda las fotos de la evidencia con el suyo (un código de 10 minutos) — 13-dic-2026
 
 La parte 2 de la evidencia de cada autorización del cliente (ISO 9001 8.2.3 y 8.6; la parte 1 es la 203). Marcelo, 13-dic, por Central (18:08): «sí, van todas las recomendadas»; de las tres demos escogió la C, «primero la decisión». Y en esta conversación (22:49:51): «Sí aplica la v10.84.204, despliega la función, la a y padhnos». Lo que se decidió y cómo funciona: `docs/autorizacion-por-enlace.md`.
