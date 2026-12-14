@@ -592,7 +592,10 @@ await caso("ses-13-entrar-sin-red-a-auth", async ({ p, s }) => {
 });
 
 await caso("ses-14-contrasena-equivocada", async ({ p, s }) => {
-  await abrir(p);
+  // v10.84.204b — si al abrir no sale la pantalla de entrar, lo dice con el estado de la página (el 14-dic, en el arranque del candado, se cayó
+  //   sin decir por qué: 30 s sin pantalla de entrar y luego un fill de 10 s; sola, 6 de 6 en 6-7 s cada una)
+  const e0 = await abrir(p);
+  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar en 30 s (" + e0 + "): «" + (await texto(p)).slice(0, 100) + "»");
   const e = await entrar(p, s, "karla", "mala");
   const t = await texto(p);
   ok("ses-14-contrasena-equivocada", e === "login" && /Usuario o contraseña incorrectos/.test(t) && s.salidas.length === 0,
