@@ -62,6 +62,12 @@ ${ANTES}
   ${intento("visor_ve_el_mes", "visor", `perform public.indicadores_del_mes_en_curso()`)}
   ${intento("admin_ve_el_mes", "admin", `perform public.indicadores_del_mes_en_curso()`)}
   ${intento("visor_calcula_un_mes", "visor", `perform public.indicadores_calcular('2026-11-01')`)}
+  -- v10.84.203 — la evidencia de cada autorización: quién la registra y la marca (la base vuelve a revisar; a quien sí puede, una orden que no existe le contesta P0002)
+  ${intento("visor_agrega_evidencia", "visor", `perform public.evidencia_agregar('OP-NO-EXISTE', 'x', 'x', 'x', 'image/jpeg', 1, 'foto', null)`)}
+  ${intento("gerardo_agrega_evidencia", "gerardo", `perform public.evidencia_agregar('OP-NO-EXISTE', 'x', 'x', 'x', 'image/jpeg', 1, 'foto', null)`)}
+  ${intento("secretaria_agrega_evidencia", "secretaria", `perform public.evidencia_agregar('OP-NO-EXISTE', 'x', 'x', 'x', 'image/jpeg', 1, 'foto', null)`)}
+  ${intento("secretaria_ve_las_que_faltan", "secretaria", `perform count(*) from public.evidencias_que_faltan()`)}
+  ${intento("visor_marca_evidencia", "visor", `perform public.evidencia_no_es_de_esta_orden(gen_random_uuid(), 'no es de esta orden')`)}
   perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-4000-8000-0000000000ff', 'role', 'authenticated')::text, true);   -- una cuenta que no es de PrintFlow
   begin perform public.nc_detectar(); v_estado := 'pasó'; exception when others then v_estado := sqlstate; end;
   r := r || jsonb_build_object('ajeno_detecta_nc', v_estado);
@@ -69,6 +75,11 @@ ${ANTES}
   r := r || jsonb_build_object('anon_ejecuta_nc_detectar', has_function_privilege('anon', 'public.nc_detectar()', 'execute'),
     'sesion_ejecuta_calcular', has_function_privilege('authenticated', 'public.indicadores_calcular(date)', 'execute'),
     'sesion_cambia_lo_medido', has_column_privilege('authenticated', 'public.indicadores_mes', 'valores', 'update'));
+  r := r || jsonb_build_object('anon_agrega_evidencia', has_function_privilege('anon', 'public.evidencia_agregar(text, text, text, text, text, bigint, text, bigint)', 'execute'),   -- v10.84.203
+    'anon_ve_las_que_faltan', has_function_privilege('anon', 'public.evidencias_que_faltan()', 'execute'),
+    'sesion_escribe_evidencias', has_table_privilege('authenticated', 'public.evidencias_autorizacion', 'insert') or has_table_privilege('authenticated', 'public.evidencias_autorizacion', 'update') or has_table_privilege('authenticated', 'public.evidencias_autorizacion', 'delete'),
+    'deposito_cambiar_borrar', (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and cmd in ('UPDATE', 'DELETE', 'ALL') and (coalesce(qual, '') like '%evidencias-autorizacion%' or coalesce(with_check, '') like '%evidencias-autorizacion%')),
+    'deposito_privado', (select not public from storage.buckets where id = 'evidencias-autorizacion'));
   r := r || jsonb_build_object(
     'precios_quien', (select updated_by from public.app_config where key = 'chemical_prices'),
     'impresion_quien', (select last_printed_by from public.orders where id = '${ORDEN}'),
@@ -106,6 +117,15 @@ const CASOS = [
   // (Central) la rama de «sin sesión» de nc_detectar es segura sólo porque anon no la ejecuta
   ["perm-iso-sin-sesion-no-ejecuta-la-deteccion", r => r.anon_ejecuta_nc_detectar === false, r => `anon ejecuta nc_detectar: ${r.anon_ejecuta_nc_detectar}`],
   ["perm-iso-nadie-cambia-lo-medido", r => r.sesion_cambia_lo_medido === false, r => `authenticated puede cambiar indicadores_mes.valores: ${r.sesion_cambia_lo_medido}`],
+  // v10.84.203 — la evidencia de cada autorización (ISO 9001; Marcelo, 13-dic): sólo la registran Pre-prensa, Secretaría, el vendedor (lo suyo) y Dirección; nadie cambia ni borra
+  ["perm-ev-el-visor-no-registra", r => r.visor_agrega_evidencia === "42501", r => `el visor registra evidencia: ${r.visor_agrega_evidencia}`],
+  ["perm-ev-produccion-no-registra", r => r.gerardo_agrega_evidencia === "42501", r => `Producción registra evidencia: ${r.gerardo_agrega_evidencia}`],
+  ["perm-ev-secretaria-pasa-el-permiso", r => r.secretaria_agrega_evidencia === "P0002", r => `Secretaría, con una orden que no existe (pasa el permiso y la base no la encuentra): ${r.secretaria_agrega_evidencia}`],
+  ["perm-ev-secretaria-ve-las-que-faltan", r => r.secretaria_ve_las_que_faltan === "pasó", r => `Secretaría lee las que les falta la evidencia: ${r.secretaria_ve_las_que_faltan}`],
+  ["perm-ev-el-visor-no-marca", r => r.visor_marca_evidencia === "42501", r => `el visor marca «No es de esta orden»: ${r.visor_marca_evidencia}`],
+  ["perm-ev-sin-sesion-no-ejecuta", r => r.anon_agrega_evidencia === false && r.anon_ve_las_que_faltan === false, r => `anon: registra ${r.anon_agrega_evidencia}, lee la lista ${r.anon_ve_las_que_faltan}`],
+  ["perm-ev-la-tabla-solo-por-las-funciones", r => r.sesion_escribe_evidencias === false, r => `authenticated escribe evidencias_autorizacion directo: ${r.sesion_escribe_evidencias}`],
+  ["perm-ev-el-deposito-privado-y-sin-cambiar-ni-borrar", r => r.deposito_privado === true && r.deposito_cambiar_borrar === 0, r => `el depósito privado ${r.deposito_privado} · políticas para cambiar o borrar ${r.deposito_cambiar_borrar}`],
 ];
 
 async function correr() {

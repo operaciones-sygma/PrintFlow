@@ -44,7 +44,8 @@ const LECTURAS = new Set(["client_credit_balance", "get_app_config", "get_client
 // Las vistas del menú (title del botón sin el conteo). Una vista nueva que no esté aquí sale en el reporte como «sin recorrer».
 const VISTAS = ["Torre", "Dashboard", "Pendientes", "En espera", "Datos Pendientes", "Nueva", "Órdenes de Compra", "Pedidos Web",
   "Tablero", "Folios", "Entregas", "Todas", "Archivo", "Analytics", "Dinero en Proceso", "Salud Operativa", "Auditoría",
-  "Devoluciones", "Cancelaciones", "Archivos", "Químicos", "Planta"];   // v10.84.119: «Planta» (Producción y Dirección)
+  "Devoluciones", "Cancelaciones", "Archivos", "Químicos", "Planta",   // v10.84.119: «Planta» (Producción y Dirección)
+  "No conformidades", "Indicadores del mes", "Evidencias"];   // v10.84.203: las dos de la ISO (194 y 195) no se recorrían, y «Evidencias» (la evidencia de las autorizaciones)
 const sinConteo = t => t.replace(/\s*\(\d+\)\s*$/, "").trim();
 const NO_VISTAS = ["Notificaciones", "Exportar CSV", "Ver detalle"];   // botones con título que no son vistas del menú
 // Escrituras de fondo que la app hace A PROPÓSITO (se cortan igual; salen como «conocidas», no como hallazgo):

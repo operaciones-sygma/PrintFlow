@@ -196,9 +196,9 @@ a las dos apps**: `grep` en los dos repos antes de tocar una RPC compartida.
 - **CTP:** `ctp_placas` (cruda cuenta ~2×; usar `v_ctp_placas`), `ctp_maintenance`, `chemical_log`,
   `plate_log`, `maintenance_log`.
 - **Realtime:** canal `orders-realtime` (orders, timeline, comments, waste, machine_log,
-  notifications, notes, purchase_orders, **order_invoice_splits**). Una tabla nueva debe entrar a la
+  notifications, notes, purchase_orders, **order_invoice_splits**, y desde v10.84.203 **evidencias_autorizacion**). Una tabla nueva debe entrar a la
   publicación `supabase_realtime`.
-- **Storage:** bucket `order-files` **privado** desde 18-ago (lectura firmada).
+- **Storage:** bucket `order-files` **privado** desde 18-ago (lectura firmada). 🔑 **Desde v10.84.203, `evidencias-autorizacion`**: la evidencia de cada autorización del cliente (la foto de la prueba firmada, el PDF o la captura del correo o del WhatsApp). Privado, **sólo se agrega** (sin política para cambiar ni borrar; un archivo equivocado se marca «No es de esta orden»), el nombre de cada archivo es su huella SHA-256 y lo registra `evidencia_agregar` en `public.evidencias_autorizacion` (un disparador la cuida también por fuera). **Nunca en order-files** (ahí las imágenes se achican a los 30 días y el archivo se va con la orden). La lista de las que faltan es `evidencias_que_faltan` (desde `evidencia_desde()`, el 14-dic-2026).
 - 🔑 **Lo que Almacén lee o liga de PrintFlow** (medido en la base el 31-oct; si cambia, avisar ANTES a la conversación de Almacén): las listas de
   Almacén se quedan cortas sin avisar.
   - `public.maquinas_fichas`: la leen `almacen.fichas_de_planta()` y `almacen._pieza_planta_que_frena` (el equipo con la ficha de «Planta»).

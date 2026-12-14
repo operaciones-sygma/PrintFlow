@@ -5150,7 +5150,7 @@ await caso("ses-641-esc-con-la-foto-puesta-pregunta", async ({ p, s }) => {
 });
 for (const [id, archivo, re] of [
   ["ses-642-un-archivo-de-0-bytes-se-dice", { name: "vacio.png", mimeType: "image/png", buffer: Buffer.alloc(0) }, /vacío/],
-  ["ses-643-una-foto-heic-del-iphone-se-dice", { name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic"), Buffer.alloc(4000, 7)]) }, /HEIC/],
+  ["ses-643-una-foto-heic-del-iphone-se-dice", { name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic"), Buffer.alloc(4000, 7)]) }, /las fotos HEIC del iPhone no se abren en esta computadora.*Tomar foto/],
   ["ses-644-un-pdf-de-mas-de-10-mb-se-dice", { name: "correo-enorme.pdf", mimeType: "application/pdf", buffer: pdfDe(11 * 1024) }, /10 MB/],
   ["ses-645-un-archivo-que-no-es-foto-ni-pdf-se-dice", { name: "contrato.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.alloc(3000, 9) }, /no es foto ni PDF/],
 ]) await caso(id, async ({ p, s }) => {
