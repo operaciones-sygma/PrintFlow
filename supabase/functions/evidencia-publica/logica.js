@@ -148,3 +148,20 @@ export function codigoParaElCelular(r) {
 
 // el archivo ya estaba en el depósito (el mismo, por su huella): no es error
 export const esDuplicado = e => String(e?.statusCode ?? e?.status ?? "") === "409" || /already exists|duplicate/i.test(String(e?.message || ""));
+
+// v10.84.204 — lo que se rechaza ANTES de leer el cuerpo (por su content-length, o porque no es POST) lo lee y lo tira primero: la plataforma no entrega la
+// respuesta mientras el cuerpo siga sin leer (medido en producción el 13-dic, ya desplegada: con 700 KB la función contestó el 413 en 0 ms y curl esperó 45 s
+// sin respuesta). Se lee por pedazos, sin guardarlo; si la subida se corta a media lectura, se contesta igual. Devuelve cuántos bytes leyó.
+export async function descartarCuerpo(req) {
+  let n = 0;
+  try {
+    const r = req?.body?.getReader?.();
+    if (!r) return 0;
+    for (;;) {
+      const { done, value } = await r.read();
+      if (done) break;
+      n += value?.length || 0;
+    }
+  } catch { /* se cortó: ya no hay nada que esperar */ }
+  return n;
+}

@@ -87,7 +87,8 @@ async function codigo(body: any, ip: string | null, h: Record<string, string>) {
 }
 
 async function foto(req: Request, ip: string | null, nav: string | null, h: Record<string, string>) {
-  if (Number(req.headers.get("content-length") || 0) > L.TOPE_FOTO + 64 * 1024) return { r: json({ estado: "invalido", mensaje: "La foto pesa demasiado." }, 413, h), estado: "invalido" };
+  // (lo que se rechaza sin leer se lee y se tira primero: si no, la plataforma no entrega la respuesta y el celular se queda «subiendo»; logica.js)
+  if (Number(req.headers.get("content-length") || 0) > L.TOPE_FOTO + 64 * 1024) { await L.descartarCuerpo(req); return { r: json({ estado: "invalido", mensaje: "La foto pesa demasiado." }, 413, h), estado: "invalido" }; }
   const form = await req.formData();
   const archivo = form.get("archivo");
   if (!(archivo instanceof File)) return { r: json({ estado: "invalido", mensaje: "No llegó la foto." }, 400, h), estado: "invalido" };
@@ -114,7 +115,7 @@ async function foto(req: Request, ip: string | null, nav: string | null, h: Reco
 Deno.serve(async (req: Request) => {
   const h = L.cors(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
-  if (req.method !== "POST") return json({ estado: "invalido" }, 405, h);
+  if (req.method !== "POST") { await L.descartarCuerpo(req); return json({ estado: "invalido" }, 405, h); }
   const t0 = Date.now();
   let accion = "?", estado: string | undefined = "?";
   try {
@@ -125,7 +126,7 @@ Deno.serve(async (req: Request) => {
       estado = x.estado;
       return x.r;
     }
-    if (Number(req.headers.get("content-length") || 0) > L.TOPE_JSON) { estado = "invalido"; return json({ estado: "invalido", mensaje: "Lo que mandaste pesa demasiado." }, 413, h); }
+    if (Number(req.headers.get("content-length") || 0) > L.TOPE_JSON) { estado = "invalido"; await L.descartarCuerpo(req); return json({ estado: "invalido", mensaje: "Lo que mandaste pesa demasiado." }, 413, h); }
     const texto = await req.text();
     if (texto.length > L.TOPE_JSON) { estado = "invalido"; return json({ estado: "invalido", mensaje: "Lo que mandaste pesa demasiado." }, 413, h); }
     let body: any = null;

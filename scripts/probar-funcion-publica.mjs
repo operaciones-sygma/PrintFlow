@@ -97,6 +97,28 @@ ok("fp-36", L.codigoParaElCelular({ estado: "cerrado", orden: { folio: "P-1288",
 ok("fp-37", L.esDuplicado({ statusCode: "409" }) && L.esDuplicado({ message: "The resource already exists" }) && !L.esDuplicado({ statusCode: "403", message: "new row violates row-level security policy" })
   && !L.esDuplicado(null), "el mismo archivo otra vez no es error; un rechazo sí");
 
+// ── lo que se rechaza por su tamaño se lee (y se tira) ANTES de contestar ── (13-dic, ya desplegada: con 700 KB la función contestó el 413 en 0 ms y la
+// plataforma no entregó la respuesta: curl esperó 45 s sin nada. La respuesta sólo sale cuando el cuerpo se leyó.)
+const PEDAZO = new Uint8Array(64 * 1024);
+let entregados = 0;
+const flujo = new ReadableStream({ pull(c) { if (entregados >= 11) { c.close(); return; } entregados++; c.enqueue(PEDAZO); } });
+let leidos = -1, errDescartar = "";
+try { leidos = await L.descartarCuerpo(new Request("https://x.test/", { method: "POST", body: flujo, duplex: "half" })); } catch (e) { errDescartar = e.message; }
+ok("fp-38", leidos === 11 * 64 * 1024 && entregados === 11, "un cuerpo de 704 KB se lee completo antes de contestar el 413", `leídos ${leidos}, pedazos ${entregados} ${errDescartar}`);
+let sinCuerpo = -1;
+try { sinCuerpo = (await L.descartarCuerpo(new Request("https://x.test/"))) + (await L.descartarCuerpo(null)); } catch (e) { errDescartar = e.message; }
+ok("fp-39", sinCuerpo === 0, "sin cuerpo (un GET) no hay nada que leer y no truena", `${sinCuerpo} ${errDescartar}`);
+let cortados = 0, trueno = "";
+const roto = new ReadableStream({ pull(c) { if (++cortados > 2) c.error(new Error("se cortó la señal")); else c.enqueue(PEDAZO); } });
+try { await L.descartarCuerpo({ body: roto }); } catch (e) { trueno = e.message; }
+ok("fp-40", !trueno && cortados >= 3, "si la subida se corta a media lectura, se contesta igual (no truena)", trueno);
+// y en index.ts: toda respuesta que sale ANTES de leer el cuerpo (por su content-length, o porque no es POST) lo lee primero
+const fs = await import("node:fs");
+const indexTs = fs.readFileSync(new URL("../supabase/functions/evidencia-publica/index.ts", import.meta.url), "utf8").split(/\r?\n/);
+const sinLeer = indexTs.map((l, i) => [i + 1, l]).filter(([, l]) => (/content-length/.test(l) && /return/.test(l)) || /,\s*405\s*,/.test(l));
+ok("fp-41", sinLeer.length >= 3 && sinLeer.every(([, l]) => /descartarCuerpo\(req\)/.test(l)),
+  "index.ts: el 413 por el tamaño (la foto y lo demás) y el 405 leen el cuerpo antes de contestar", sinLeer.filter(([, l]) => !/descartarCuerpo\(req\)/.test(l)).map(([n]) => "renglón " + n).join(", ") || `sólo ${sinLeer.length} renglones`);
+
 for (const r of res) console.log(r);
 const mal = res.filter(r => r.startsWith("FALLA")).length;
 console.log(mal ? `${mal} de ${res.length} FALLAN` : `${res.length} de ${res.length} pasan`);
