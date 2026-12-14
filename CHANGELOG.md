@@ -12,6 +12,59 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.207 — El punto final, una sola vez: la hora y el porqué de la base ya no salen con dos puntos («03:37 a.m..», «no se desliga..») — 14-dic-2026
+
+La ronda de cierre de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36). A mano y sin agentes: **la calificación es propia**. Por la regla de la noche, lo P3 iba al reporte de la mañana; éste se ve en la app, y Central dio el sí (04:48) para un último candado chico, con una condición: arreglarlo donde nace y probar cada lugar que lo use, o decir cuáles no.
+
+**La crítica** (`.impeccable/critique/`, la ronda de cierre):
+- `/autoriza/`, pasada 3 de 3: **34/40**, sin P1 ni P2. Se cierra por el tope de pasadas.
+- `/foto/`, pasada 2: **33/40**, sin P1 ni P2.
+- Las piezas de la app de la 204, pasada 2: **32/40**, sin P1 ni P2.
+- La evidencia de la 203 («¿Cómo autorizó el cliente?», «Agregar evidencia», el detalle y «Evidencias»), pasada 1: **32/40**, sin P1 ni P2.
+- **[P3, se ve] Un punto doble después de la hora:**
+  - el enlace apagado: «El enlace de la versión 1 se apagó a mano el 14-dic, 03:37 a.m..»;
+  - «Agregar evidencia»: «… · 14-dic, 04:34 a.m.. Queda a tu nombre…».
+  - `fDT` escribe la hora con «a.m.» o «p.m.», que ya terminan en punto, y esas dos frases le pegaban otro.
+- **[P3]** Por otro enlace o por otra versión, «se apagó porque se mandó otro el 14-dic, …»: el porqué partía la frase de la fecha.
+- **Buscando dónde nace:**
+  - Ningún otro de los 44 usos de `fDT`, ni los 3 de `fmtDate`, le pega un punto.
+  - **El porqué de la base sí:** once frases le pegaban un punto a `motivoDeLaBase`, y 153 de los 420 RAISE de `docs/migrations` ya traen el suyo («No se desligó F-169: … no se desliga..»).
+  - Las páginas públicas no lo tienen: sus fechas con hora no cierran frase.
+
+**Qué se cambió.**
+- `conPunto`, junto a `fDT`: cierra una frase con un punto sólo si no termina ya en «.», «?», «!» o «…» (también con el punto antes de «»» o «)»).
+- Lo usan las 2 frases con hora y las 11 uniones con el porqué de la base:
+  - cancelar: la orden, la orden facturada, la línea y la factura del plan, y la excepción de la ventana;
+  - desligar, y ligar la factura hecha por adelantado;
+  - el folio, con y sin cobro;
+  - crear y guardar la orden (en App y en la forma) y el vendedor nuevo de la forma.
+- El enlace apagado dice la hora primero y el porqué al final:
+  - «se apagó el 14-dic, 03:37 a.m., porque se mandó otro.»;
+  - a mano, «se apagó a mano el 14-dic, 03:37 a.m.».
+- El banco del detalle copia `conPunto`, porque copia `EnlaceDelCliente` renglón por renglón.
+- La base simulada de la tanda de sesión puede rechazar con el mensaje de una regla (`rpcFallaMensaje`: 400, P0001).
+
+**Cómo se probó.**
+- **Vuelta 1, escrita antes del arreglo:**
+  - ses-660: «Agregar evidencia».
+  - ses-745 y ses-746: el enlace apagado, a mano y por otro.
+  - ses-747: desligar con un porqué que ya trae su punto.
+  - ses-748, el guardián: lee `App.jsx` y falla si una frase le pega un punto a `fDT`, `fmtDate` o `motivoDeLaBase`.
+  - Contra la 206 cayeron las 5: ses-660 («… 03:02 a.m.. Queda a tu nombre»), ses-745 («se apagó a mano el 14-dic, 03:02 a.m..»), ses-746 («se apagó porque se mandó otro el 14-dic, 03:02 a.m..»), ses-747 («No se desligó F-169: F-169 ya tiene un pago aplicado: no se desliga..») y ses-748 (13 lugares: 2 con `fDT` y 11 con `motivoDeLaBase`). Con el arreglo pasan las 5.
+- **Vuelta 2, por donde no se diseñó:**
+  - ses-749: por otra versión.
+  - ses-750: sin porqué conocido.
+  - ses-751: el porqué con «?», con «S.A.» y sin punto, uno tras otro en la misma ventana.
+  - Sabotajes: contra la 206 caen las 3 (ses-749, «se apagó porque hay otra versión el 13-dic, 07:04 p.m..»; ses-750, «… 03:04 p.m..»; ses-751, «¿Ya la cobraste?.» y «S.A..»); con `conPunto` saboteada para que siempre pegue el punto, caen ses-660, ses-745, ses-750 y ses-751.
+- **Probadas con la app:** el enlace apagado, «Agregar evidencia» y el plan de la OC (desligar; la misma frase dice «No se canceló la línea» y «No se canceló F-…»).
+- **Sin prueba propia con la app:** las otras 10 uniones con el porqué de la base.
+  - Cuáles son: crear la orden y guardar sus cambios (en App y en la forma), el vendedor nuevo de la forma, cancelar la orden, cancelar la orden facturada, la excepción de la ventana de cancelar, ligar la factura hecha por adelantado, asignar el folio, y cobrar y asignarlo.
+  - Las vigila ses-748, que lee el código, y comparten `conPunto` con las probadas.
+  - Las tandas que pasan por esas puertas (orden, folio, cancelar, plan) corren completas en el candado.
+- **Las tandas:** los casos nuevos con `SOLO`: 8 de 8 con el arreglo. Las tandas completas, en el candado. El banco del detalle se genera con `conPunto`.
+
+**Qué NO se tocó.** La base, la función pública, las páginas públicas, las 8 decisiones, los avisos de privacidad, y lo que dice cada mensaje de la base (sólo cómo cierra la frase).
+
 ## v10.84.206 — La segunda pasada: «Ver en grande» de verdad en el celular, las decisiones como un grupo de opciones, y en la app el enlace que se manda y no se apaga sin preguntar — 14-dic-2026
 
 La segunda pasada de `/impeccable critique` de la noche (Marcelo, 14-dic ~01:36). A mano y sin agentes: **la calificación es propia**. Sólo pantalla: no cambian la base, la función pública, las 8 decisiones ni el texto de los avisos.

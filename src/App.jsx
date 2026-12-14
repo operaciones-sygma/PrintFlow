@@ -1220,6 +1220,8 @@ const medidaCm=o=>{const w=o?.width_cm,h=o?.height_cm;return w&&h?w+"×"+h+" cm"
 // v10.23.0 — Fix timezone bug: strings ISO YYYY-MM-DD se parsean como mediodía local (no UTC midnight)
 const fD=d=>{if(!d)return"";const s=typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d+"T12:00:00":d;return new Date(s).toLocaleDateString("es-MX",{day:"2-digit",month:"short"})};
 const fDT=d=>{if(!d)return"";const s=typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d+"T12:00:00":d;return new Date(s).toLocaleDateString("es-MX",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})};
+// v10.84.207 — el punto final de una frase, una sola vez: la hora de fDT termina en «a.m.» o «p.m.», y muchos mensajes de la base (los de motivoDeLaBase: 153 de los 420 RAISE de docs/migrations) traen el suyo; pegarles otro dejaba «03:37 a.m..» (el enlace apagado, «Agregar evidencia») y «no se desliga..» (cancelar, ligar, el folio, la forma de la orden). Toda frase que acaba con una hora o con el porqué de la base cierra con conPunto; ses-748 lee el código para que nadie vuelva a pegarle el punto a mano. Los signos de cierre («?», «!», «…», y el punto antes de «»» o «)») ya cierran
+const conPunto=t=>{const s=String(t??"").replace(/\s+$/,"");return /[.!?…]["»”)\]]*$/.test(s)?s:s+"."};
 const parseDate=d=>{if(!d)return null;const s=typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d+"T12:00:00":d;return new Date(s)};
 // v10.64.3 — "vencida" = pasó el FIN del día de entrega (no el mediodía que da parseDate). Una
 // orden que entrega HOY no está vencida hasta que el día termina. Consistente con el chip Retrasos.
@@ -6099,7 +6101,7 @@ function AgregarEvidenciaVentana({order,tlId,conCelular=false,onTerminado,onClos
     <div onClick={e=>e.stopPropagation()} onPaste={!ocupado&&!fallo?ev.alPegar:undefined} role="dialog" aria-modal="true" aria-labelledby="agregar-ev-titulo" aria-describedby="agregar-ev-desc" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,maxWidth:520,width:"100%",maxHeight:"calc(100vh - 32px)",display:"flex",flexDirection:"column",boxSizing:"border-box",overflow:"hidden"}}>
       <div style={{padding:"22px 22px 8px",overflowY:"auto",overflowX:"hidden",minHeight:0}}>
         <h3 id="agregar-ev-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",color:C.tx,overflowWrap:"anywhere"}}>Agregar evidencia a {num}</h3>
-        <p id="agregar-ev-desc" style={{fontSize:12,color:C.t2,margin:"0 0 6px",lineHeight:1.45,overflowWrap:"anywhere"}}>{aut?"Cliente autorizó: "+(comoAutorizo(aut)||"sin decir cómo")+" · "+fDT(aut.cuando)+".":"La autorización de la orden."} Queda a tu nombre, con la fecha y la hora de ahora.</p>
+        <p id="agregar-ev-desc" style={{fontSize:12,color:C.t2,margin:"0 0 6px",lineHeight:1.45,overflowWrap:"anywhere"}}>{aut?"Cliente autorizó: "+(comoAutorizo(aut)||"sin decir cómo")+" · "+conPunto(fDT(aut.cuando)):"La autorización de la orden."} Queda a tu nombre, con la fecha y la hora de ahora.</p>
         {!fallo&&firmaDelEnlace&&!ev.archivos.some(a=>a.huella===firmaDelEnlace.firma_huella)&&<div role="note" style={{margin:"10px 0 0",padding:"8px 10px",borderRadius:9,border:"1px dashed "+C.bdSt,fontSize:12,color:C.tx,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
           <span style={{flex:"1 1 200px",overflowWrap:"anywhere"}}>{"La firma de "+firmaDelEnlace.nombre+" por el enlace ("+fDT(firmaDelEnlace.decidida_en)+") todavía no está en la evidencia."}</span>
           <button type="button" disabled={ocupado} onClick={()=>ev.agregarListo(firmaComoEvidencia(firmaDelEnlace))} style={{...bt(C.bg,C.tx),fontSize:12,padding:"5px 10px",border:"1px solid "+C.bdSt}}>Agregarla</button>
@@ -6201,6 +6203,7 @@ function EvidenciaDeLaOrden({o,role,userLogin,evidencia,onAgregar}){
 // En el detalle: cómo va el enlace (enviado, abierto, vencido, apagado) y lo que decidió el cliente, con su firma y la versión que vio. «Mandar enlace al
 //   cliente» mientras la orden espera al cliente (Diseño o «Aprobación»): Pre-prensa, Secretaría, Dirección y el vendedor, lo suyo (la decisión 5). Sin lectura no
 //   dice nada falso (regla 12): «No se pudo leer el enlace al cliente · Reintentar».
+// v10.84.207 — la hora primero y el porqué al final («se apagó el 14-dic, 03:37 a.m., porque se mandó otro»; en medio partía la fecha), y el punto, uno (conPunto)
 const motivoDelApagado=m=>({nuevo_enlace:"porque se mandó otro",nueva_version:"porque hay otra versión",a_mano:"a mano"})[m]||"";
 function EnlaceDelCliente({o,role,userLogin,evidencia,onMandar}){
   const [lect,setLect]=useState({estado:"leyendo",enlaces:[],decisiones:[],pruebas:[]});
@@ -6256,7 +6259,7 @@ function EnlaceDelCliente({o,role,userLogin,evidencia,onMandar}){
     {lect.estado==="ok"&&ultimo&&!dec&&<div style={{fontSize:12,color:C.tx,marginTop:4,overflowWrap:"anywhere",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
       <span style={{flex:"1 1 220px"}}>{vivo?"Enviado el "+fDT(ultimo.creado_en)+" por "+quien+" · versión "+(prueba?.version||"?")+" · vale hasta el "+fDT(ultimo.vence_en)+" · "+(ultimo.aperturas?"lo abrió "+(ultimo.aperturas===1?"1 vez":ultimo.aperturas+" veces")+" (la última, "+fDT(ultimo.ultima_apertura)+")":"todavía no lo abre")
         :vencido?"El enlace de la versión "+(prueba?.version||"?")+" venció el "+fDT(ultimo.vence_en)+" sin respuesta."
-        :"El enlace de la versión "+(prueba?.version||"?")+" se apagó "+motivoDelApagado(ultimo.anulado_motivo)+" el "+fDT(ultimo.anulado_en)+"."}</span>
+        :conPunto("El enlace de la versión "+(prueba?.version||"?")+" se apagó "+(ultimo.anulado_motivo==="a_mano"?"a mano el "+fDT(ultimo.anulado_en):"el "+fDT(ultimo.anulado_en)+(motivoDelApagado(ultimo.anulado_motivo)?", "+motivoDelApagado(ultimo.anulado_motivo):"")))}</span>
       {vivo&&canExecuteAction("mandar_enlace",o,role,userLogin)&&!confirmar&&<button ref={botonApagar} onClick={()=>{setErr("");setConfirmar(true)}} style={{...chico,color:C.dnInk}}>Apagar el enlace</button>}
     </div>}
     {confirmar&&vivo&&<div role="alert" style={{marginTop:6,padding:"8px 10px",borderRadius:8,background:C.bg,border:"1px solid "+C.bd,fontSize:12,color:C.tx,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
@@ -8880,7 +8883,7 @@ function useEnvioDeCancelar(){
     if(ocupado.current)return;
     ocupado.current=true; setTrabajando(true); setError(""); escudoDeClics(500);
     try{ const r=await fn(); if(r&&r.error)setError(r.error); }
-    catch(e){ console.warn("[cancelar]",e); setError(siFalla+": "+motivoDeLaBase(e)+"."); }
+    catch(e){ console.warn("[cancelar]",e); setError(siFalla+": "+conPunto(motivoDeLaBase(e))); }
     finally{ ocupado.current=false; setTrabajando(false); }
   };
   return {trabajando,error,enviar};
@@ -15513,7 +15516,7 @@ function OrderForm({role,onSubmit,editOrder,onCancel,clients,orders=[],showToast
     // v10.84.77 — y el rechazo se dice en el pie de la forma (errGuardar), no en un aviso: App lo manda ya en palabras (_enLaForma)
     }catch(e){
       if(e?._enLaForma)setErrGuardar(e.message);
-      else if(!e?._toasted)setErrGuardar((editOrder?.id?"No se guardaron los cambios: ":"No se creó la orden: ")+motivoDeLaBase(e)+". Lo que capturaste sigue aquí; vuelve a intentar.");
+      else if(!e?._toasted)setErrGuardar((editOrder?.id?"No se guardaron los cambios: ":"No se creó la orden: ")+conPunto(motivoDeLaBase(e))+" Lo que capturaste sigue aquí; vuelve a intentar.");
     }
     // v10.84.81 — si el foco se perdió (el botón se desactiva mientras se revisa la factura o se guarda, y una pregunta cerrada no tiene a
     //   dónde regresarlo), vuelve al botón de guardar; lo que sí lo tomó (el renglón «creada», el rechazo del pie) se queda con él
@@ -15879,7 +15882,7 @@ function OrderForm({role,onSubmit,editOrder,onCancel,clients,orders=[],showToast
               s("client_agent",newAgent.name.trim());
               setNewAgentOpen(false);
               showToast?.("Agente de compras registrado: "+newAgent.name.trim());
-            }catch(e){setNewAgentErr("No se pudo registrar a "+newAgent.name.trim()+": "+motivoDeLaBase(e)+". Vuelve a intentar.")}
+            }catch(e){setNewAgentErr("No se pudo registrar a "+newAgent.name.trim()+": "+conPunto(motivoDeLaBase(e))+" Vuelve a intentar.")}
           }} style={{flex:1,padding:11,borderRadius:10,border:"none",background:C.ac,color:"#fff",fontWeight:700,cursor:"pointer"}}>Registrar</button>
         </div>
       </div>
@@ -23688,7 +23691,7 @@ export default function PrintFlow() {
     //   forma (`_enLaForma`: lo pinta en su pie y conserva lo capturado). Antes, si la base no daba el número, aquí había un `return`
     //   callado y la forma lo tomaba por éxito: se VACIABA (Lupita perdía la orden entera); y si fallaba el INSERT salían dos avisos
     //   rojos, el segundo en inglés crudo encima del primero.
-    const noSeCreo=(e,porque)=>Object.assign(new Error("No se creó la orden: "+(porque||motivoDeLaBase(e))+". Lo que capturaste sigue aquí; vuelve a intentar."),{_enLaForma:true});
+    const noSeCreo=(e,porque)=>Object.assign(new Error("No se creó la orden: "+conPunto(porque||motivoDeLaBase(e))+" Lo que capturaste sigue aquí; vuelve a intentar."),{_enLaForma:true});
     // v10.64.0 — corte híbrido: el folio de producción SIEMPRE lo genera el RPC atómico
     // (next_production_number: advisory-lock + UNIQUE INDEX). Ya NO se respeta ningún folio
     // tecleado — la serie es 100% consecutiva generada por PrintFlow desde P-0001.
@@ -24435,7 +24438,7 @@ export default function PrintFlow() {
     }catch(e){console.error("[update] Error al guardar:",e);reload();
       // v10.84.77 — el rechazo va a la forma, en palabras y una vez (antes: un aviso rojo crudo de App y otro de la forma encima)
       if(e?._toasted||e?._enLaForma)throw e;
-      throw Object.assign(new Error("No se guardaron los cambios: "+motivoDeLaBase(e)+". Lo que cambiaste sigue aquí; vuelve a intentar."),{_enLaForma:true});}
+      throw Object.assign(new Error("No se guardaron los cambios: "+conPunto(motivoDeLaBase(e))+" Lo que cambiaste sigue aquí; vuelve a intentar."),{_enLaForma:true});}
   },[user,userLogin,orders,showToast,reload]);
 
   // v10.84.67 — opts.jalada: la pasó Karla a Salidas (la bitácora lo dice y a Gerardo le llega aviso); opts.silencioso: quien llama
@@ -25129,7 +25132,7 @@ export default function PrintFlow() {
     }catch(e){
       // v10.84.73 — el rechazo vuelve a la ventana, con el motivo intacto (antes: un aviso abajo, reload y la ventana cerrada)
       console.error("[cancelOrder] Error:",e);
-      return {error:"No se canceló "+(o.production_number||"la orden")+": "+motivoDeLaBase(e)+"."};
+      return {error:"No se canceló "+(o.production_number||"la orden")+": "+conPunto(motivoDeLaBase(e))};
     }
     // v10.84.73 — YA ESTÁ CANCELADA en la base. Lo optimista va después del UPDATE (si la base rechazaba, la tarjeta parpadeaba
     //   «cancelada» y regresaba con el reload) y la ventana se cierra. Lo que sigue (sacarla de la fila, la bitácora, los avisos) va
@@ -25371,7 +25374,7 @@ export default function PrintFlow() {
       return null;
     }catch(e){
       console.error("[ligarAdelantada]",e);
-      return {error:"No se ligó "+cand.doc_number+": "+motivoDeLaBase(e)+"."};
+      return {error:"No se ligó "+cand.doc_number+": "+conPunto(motivoDeLaBase(e))};
     }
   },[user,userLogin,reload,showToast]);
 
@@ -26672,7 +26675,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
               // v10.84.70 (segunda revisión) — con efectivo, dice que no se cobró ni se creó el vale (al pasar a ligar, el diálogo lo repite)
               return /emitida por adelantado/i.test(ce?.message||"")
                 ? {error:"La base no dejó emitir otro folio: ya hay una factura por adelantado del mismo importe. No se cobró ni se creó el vale. Se vuelve a revisar para ofrecer ligarla.",codigo:"adelantada"}
-                : {error:"No se cobró ni se asignó el folio: "+motivoDeLaBase(ce)+"."};
+                : {error:"No se cobró ni se asignó el folio: "+conPunto(motivoDeLaBase(ce))};
             }
             return;
           }
@@ -26782,7 +26785,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
           if(billTo&&!billTo.incomplete){ try{ await db.setOrderBillTo(invoiceModal.id, null, userLogin||user); }catch(_){} }
           reload();
           // v10.84.70 — dentro del diálogo, en palabras, y con lo capturado (era un aviso abajo de 7 s con el mensaje crudo)
-          return {error:"No se asignó el folio: "+motivoDeLaBase(e)+". Lo capturado sigue aquí para reintentar."};
+          return {error:"No se asignó el folio: "+conPunto(motivoDeLaBase(e))+" Lo capturado sigue aquí para reintentar."};
         }
       }} onClose={()=>{setInvoiceModal(null);setAllowNoPriceForOrder(null)}}/>}
       {/* 🆕 v10.58.36 — Modal plan matriz por OC (KFC) */}
@@ -26837,7 +26840,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
             reload();
           } catch(e) {
             console.error("[cancelMatrix] Error:", e);
-            return {error:(matrixCancelModal.kind==="line"?"No se canceló la línea":(desliga?"No se desligó ":"No se canceló ")+doc)+": "+motivoDeLaBase(e)+"."};
+            return {error:(matrixCancelModal.kind==="line"?"No se canceló la línea":(desliga?"No se desligó ":"No se canceló ")+doc)+": "+conPunto(motivoDeLaBase(e))};
           }
         }}
         onClose={()=>setMatrixCancelModal(null)}/>}
@@ -27097,7 +27100,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
         }catch(e){
           console.error("[cancelInvoicedOrder] Error:",e);
           reload();
-          return {error:"No se canceló "+quien+": "+motivoDeLaBase(e)+"."};
+          return {error:"No se canceló "+quien+": "+conPunto(motivoDeLaBase(e))};
         }
         // v10.84.76 — el archivo de impresión se queda (antes se borraba aquí, v10.73.50)
         const newStage=co.order_type==="maquila"?"maq_cancelled":"cancelled";
