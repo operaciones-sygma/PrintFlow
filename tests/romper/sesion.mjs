@@ -5425,7 +5425,9 @@ await caso("ses-706-el-enlace-vivo-dice-como-va-y-se-apaga", async ({ p, s }) =>
   s.filas = enDiseno("P-1706", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1706", 1)], enlaces: [ENLACE204("P-1706", "en-1", { aperturas: 2, abierto_en: haceH(3), ultima_apertura: haceH(2) })] });
   const dlg = await abrirOrden(p, s, "P-1706");
   const g = grupoEnlace(dlg), antes = await leerTexto(g);
-  await g.getByRole("button", { name: "Apagar el enlace" }).click(); await p.waitForTimeout(1200);
+  await g.getByRole("button", { name: "Apagar el enlace" }).click();
+  { const si = g.getByRole("button", { name: /Sí, apagarlo/ }); await si.waitFor({ timeout: 1500 }).catch(() => {}); if (await si.count()) await si.click(); }   // (v10.84.206: pregunta antes)
+  await p.waitForTimeout(1200);
   const an = llamadasA(s, "enlace_anular").map(x => x.cuerpo), despues = await leerTexto(g);
   ok("ses-706-el-enlace-vivo-dice-como-va-y-se-apaga", /Enviado el .+ por Noemí · versión 1 · vale hasta el .+ · lo abrió 2 veces/.test(antes) && an.length === 1 && an[0].p_enlace_id === "en-1" && /se apagó a mano/.test(despues),
     `antes «${antes.slice(0, 200)}» · anular ${JSON.stringify(an)} · después «${despues.slice(0, 160)}»`);
@@ -5758,6 +5760,73 @@ await caso("ses-739-el-doble-clic-al-registrar-por-el-enlace-registra-una-vez", 
   await esperarQue(() => llamadasA(s, "evidencia_agregar").length > 0, 15000); await p.waitForTimeout(800);
   ok("ses-739-el-doble-clic-al-registrar-por-el-enlace-registra-una-vez", escritoEn(s, "orders", "PATCH").length === 1 && llamadasA(s, "evidencia_agregar").length === 1,
     `PATCH ${escritoEn(s, "orders", "PATCH").length} · evidencia ${llamadasA(s, "evidencia_agregar").length}`);
+});
+
+// ── v10.84.206: la segunda pasada de /impeccable critique en las piezas de la app. Vuelta 1, escrita ANTES del arreglo: tiene que caer contra la 205 ──
+await caso("ses-740-con-el-enlace-listo-lo-lleno-es-mandarlo", async ({ p, s }) => {
+  s.filas = enDiseno("P-1740", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1740", 1)] });
+  const dlg = await abrirOrden(p, s, "P-1740");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.getByRole("button", { name: "Crear el enlace" }).click();
+  await esperarLiga(v);
+  await p.waitForTimeout(600);   // (los botones cambian de fondo con una transición: React reusa «Cancelar» como «Listo»; se mide ya quieto)
+  const r = await v.evaluate(d => {
+    const lum = c => { const n = (c.match(/[\d.]+/g) || []).map(Number), f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(n[0]) + 0.7152 * f(n[1]) + 0.0722 * f(n[2]); };
+    const ctrls = [...d.querySelectorAll("button, a")].filter(e => e.offsetParent).map(e => { const bg = getComputedStyle(e).backgroundColor, a = (bg.match(/[\d.]+/g) || [])[3]; return { t: e.textContent.trim(), bg, lleno: a !== "0" && lum(bg) < 0.5 }; });
+    return { llenos: ctrls.filter(c => c.lleno).map(c => c.t), todos: ctrls.map(c => c.t + " = " + c.bg) };
+  });
+  ok("ses-740-con-el-enlace-listo-lo-lleno-es-mandarlo", r.llenos.length === 1 && /WhatsApp al cliente/.test(r.llenos[0]),
+    `lo lleno: ${JSON.stringify(r.llenos)} de ${JSON.stringify(r.todos)} (con el enlace listo, lo que falta es mandarlo: «Listo» sólo cierra)`);
+});
+await caso("ses-741-el-reloj-del-codigo-no-se-anuncia-cada-3-segundos", async ({ p, s }) => {
+  s.filas = enDiseno("P-1741", CON_CONTACTO); conLaBaseDelCliente(s);
+  const dlg = await abrirOrden(p, s, "P-1741");
+  await autorizar(p, dlg);
+  const v = ventanaAut(p);
+  await responder(p, { como: "aprobo", quien: "Ana Pérez", canal: "WhatsApp", evidencia: null });
+  await seccionEvidencia(v).getByRole("button", { name: "Con el celular" }).click();
+  const panel = v.getByRole("group", { name: "Fotos con el celular" });
+  await panel.getByText(/de 5 fotos/).waitFor({ timeout: 8000 });
+  const vivos = await panel.evaluate(g => [...g.querySelectorAll("[aria-live]")].map(e => e.textContent.trim()));
+  ok("ses-741-el-reloj-del-codigo-no-se-anuncia-cada-3-segundos", vivos.length >= 1 && vivos.every(t => !/Vence en/.test(t)) && vivos.some(t => /de 5 fotos/.test(t)),
+    `lo que se anuncia: ${JSON.stringify(vivos)} (el reloj cambia cada 3 s y el lector de pantalla lo repetiría sin parar; sólo las fotos que llegan)`);
+});
+await caso("ses-742-apagar-el-enlace-pregunta-antes", async ({ p, s }) => {
+  s.filas = enDiseno("P-1742", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1742", 1)], enlaces: [ENLACE204("P-1742", "en-1")] });
+  const dlg = await abrirOrden(p, s, "P-1742");
+  const g = grupoEnlace(dlg);
+  await g.getByRole("button", { name: "Apagar el enlace" }).click(); await p.waitForTimeout(700);
+  const sinPreguntar = llamadasA(s, "enlace_anular").length;
+  const si = g.getByRole("button", { name: /Sí, apagarlo/ }), pregunta = await si.count();
+  if (pregunta) { await si.click(); await p.waitForTimeout(900); }
+  ok("ses-742-apagar-el-enlace-pregunta-antes", sinPreguntar === 0 && pregunta === 1 && llamadasA(s, "enlace_anular").length === 1,
+    `al tocar «Apagar»: ${sinPreguntar} llamadas sin preguntar · pregunta ${pregunta} · después ${llamadasA(s, "enlace_anular").length} (apagarlo deja al cliente sin poder decidir)`);
+});
+
+await caso("ses-743-al-decir-no-el-foco-regresa-a-apagar", async ({ p, s }) => {
+  s.filas = enDiseno("P-1743", CON_CONTACTO); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1743", 1)], enlaces: [ENLACE204("P-1743", "en-1")] });
+  const dlg = await abrirOrden(p, s, "P-1743");
+  const g = grupoEnlace(dlg);
+  await g.getByRole("button", { name: "Apagar el enlace" }).click();
+  const no = g.getByRole("button", { name: "No", exact: true });
+  await no.waitFor({ timeout: 3000 });
+  const enNo = await no.evaluate(b => b === document.activeElement);
+  await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => ({ foco: document.activeElement === document.body ? "BODY" : (document.activeElement.textContent || "").trim().slice(0, 30) }));
+  ok("ses-743-al-decir-no-el-foco-regresa-a-apagar", enNo && r.foco === "Apagar el enlace" && llamadasA(s, "enlace_anular").length === 0,
+    `el foco en «No» al preguntar ${enNo} · después de «No», en «${r.foco}» · llamadas ${llamadasA(s, "enlace_anular").length}`);
+});
+await caso("ses-744-sin-telefono-lo-lleno-es-copiar", async ({ p, s }) => {
+  s.filas = enDiseno("P-1744", { ...CON_CONTACTO, client_phone: "" }); conLaBaseDelCliente(s, { pruebas: [PRUEBA204("P-1744", 1)] });
+  const dlg = await abrirOrden(p, s, "P-1744");
+  const v = await mandarEnlaceDesde(p, dlg);
+  await v.getByRole("button", { name: "Crear el enlace" }).click();
+  await esperarLiga(v); await p.waitForTimeout(600);
+  const llenos = await v.evaluate(d => {
+    const lum = c => { const n = (c.match(/[\d.]+/g) || []).map(Number), f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(n[0]) + 0.7152 * f(n[1]) + 0.0722 * f(n[2]); };
+    return [...d.querySelectorAll("button, a")].filter(e => e.offsetParent).filter(e => { const bg = getComputedStyle(e).backgroundColor; return (bg.match(/[\d.]+/g) || [])[3] !== "0" && lum(bg) < 0.5; }).map(e => e.textContent.trim());
+  });
+  ok("ses-744-sin-telefono-lo-lleno-es-copiar", llenos.length === 1 && /Copiar/.test(llenos[0]), `lo lleno sin teléfono: ${JSON.stringify(llenos)}`);
 });
 
 

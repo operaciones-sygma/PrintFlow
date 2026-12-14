@@ -168,7 +168,11 @@ await caso("pla-18-con-el-teclado-de-principio-a-fin", "", async p => {
 await caso("pla-19-desde-la-oc-el-foco-sigue", "vista=oc&oc=OC-0657", async p => {
   // desde el aviso de la OC: pasadas las que faltan, el aviso se va; el foco no puede quedar en la nada
   await p.getByRole("button", { name: /pasar las 2 a Salidas/i }).focus(); await p.keyboard.press("Enter"); await espera(p, 300);
-  await p.keyboard.press("Tab"); await p.keyboard.press("Enter"); await espera(p, 900);
+  await p.keyboard.press("Tab"); await p.keyboard.press("Enter");
+  // v10.84.206 — espera a que se haga y a que el foco llegue (hasta 6 s), no 900 ms fijos: bajo la carga del candado de la 205 la acción tardó más y la prueba
+  //   midió antes de que el foco llegara (INESTABLE; sola, 6 de 6 con el foco en «Asignar folio»). Si el foco de verdad se pierde, sigue cayendo.
+  { const t0 = Date.now(); while (Date.now() - t0 < 6000 && !/jalar:/.test(await log(p))) await espera(p, 100); }
+  await p.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => {});
   const foco = await p.evaluate(() => { const a = document.activeElement; return !a || a === document.body ? "BODY (perdido)" : a.tagName + " «" + (a.textContent || a.getAttribute("aria-label") || "").trim().slice(0, 40) + "»"; });
   ok("pla-19-desde-la-oc-el-foco-sigue", !/BODY/.test(foco) && /jalar:/.test(await log(p)), "el foco queda en: " + foco);
 });

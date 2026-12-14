@@ -151,8 +151,8 @@ async function rutear(ctx, s) {
       "access-control-allow-headers": req.headers()["access-control-request-headers"] || "*", "access-control-max-age": "600" } });
     if (url.pathname.startsWith("/storage/v1/object/sign/")) {
       if (url.pathname.includes("/pruebas-cliente/") && s.imagenFalla > 0) { s.imagenFalla--; return route.fulfill({ status: 403, headers: cors, body: "" }); }
-      const pdf = url.pathname.endsWith(".pdf");
-      return route.fulfill({ status: 200, headers: { ...cors, "content-type": pdf ? "application/pdf" : "image/png" }, body: pdf ? PDF_MINIMO : PNG_1x1 });
+      const pdf = url.pathname.endsWith(".pdf"), img = url.pathname.includes("/pruebas-cliente/") && s.imagenPrueba;   // (v10.84.206: una prueba de verdad)
+      return route.fulfill({ status: 200, headers: { ...cors, "content-type": pdf ? "application/pdf" : img ? "image/jpeg" : "image/png" }, body: pdf ? PDF_MINIMO : img || PNG_1x1 });
     }
     if (url.origin + url.pathname !== FUNCION) return route.fulfill({ status: 404, headers: cors, body: "" });
     const J = (status, obj) => route.fulfill({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(obj) });
@@ -635,7 +635,7 @@ await caso("pub-68-con-el-teclado-se-escoge-y-se-palomea", async page => {
   await page.waitForSelector(".tarjeta");
   await page.focus(".tarjeta.av");
   await page.keyboard.press("Enter");
-  const escogida = await page.getAttribute(".tarjeta.av", "aria-pressed");
+  const escogida = await page.getAttribute(".tarjeta.av", "aria-checked");   // (v10.84.206: un grupo de radio; era aria-pressed)
   await page.focus("#b-revisar .check input");
   await page.keyboard.press("Space");
   const palomeada = await page.locator("#b-revisar .check input").first().isChecked();
@@ -867,6 +867,61 @@ await caso("pub-101-con-cambios-la-lista-no-cuenta-lo-que-falta", async page => 
   const b = (await page.textContent("#ayuda-revisar")).trim();
   return (/sí está bien/.test(a) && a === b && !/faltan/i.test(a)) || `«${a}» → «${b}»`;
 });
+
+// ── v10.84.206: la segunda pasada de /impeccable critique. Vuelta 1, escrita ANTES del arreglo: tiene que caer contra la 205 ──
+await caso("pub-102-una-prueba-horizontal-se-ve-en-grande-de-verdad", async page => {
+  await page.waitForFunction(() => { const i = document.getElementById("img-prueba"); return i && i.complete && i.naturalWidth > 1; }, null, { timeout: 5000 });
+  await page.click("#zoom");
+  await page.waitForFunction(() => { const i = document.querySelector(".visor img"); return i && i.complete && i.naturalWidth > 1; }, null, { timeout: 5000 });
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => { const i = document.querySelector(".visor img").getBoundingClientRect(); return { alto: Math.round(i.height), ancho: Math.round(i.width), vista: window.innerHeight, vw: window.innerWidth }; });
+  return r.alto >= r.vista * 0.5 || `en el celular vertical, la prueba horizontal abre de ${r.ancho}×${r.alto} px en una pantalla de ${r.vw}×${r.vista}: «en grande» es del mismo tamaño que en la página`;
+}, { s: sim({ imagenPrueba: IMG.chica }) });
+await caso("pub-103-las-tres-decisiones-son-un-grupo-de-opciones", async page => {
+  await page.waitForSelector(".tarjeta");
+  const r = await page.evaluate(() => ({ grupo: document.querySelectorAll('[role="radiogroup"] .tarjeta[role="radio"]').length, paradas: [...document.querySelectorAll(".tarjeta")].filter(t => t.tabIndex >= 0).length }));
+  await page.focus(".tarjeta.ok"); await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowDown");
+  const d = await page.evaluate(() => ({ marcada: (document.querySelector('.tarjeta[aria-checked="true"]') || { dataset: {} }).dataset.d || null, foco: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.d : null }));
+  return (r.grupo === 3 && r.paradas === 1 && d.marcada === "con_cambios" && d.foco === "con_cambios")
+    || `grupo de radio ${r.grupo} de 3 · paradas de Tab ${r.paradas} (una) · con la flecha: marcada «${d.marcada}», foco «${d.foco}»`;
+});
+await caso("pub-104-el-titulo-de-la-lista-cabe-en-un-renglon", async page => {
+  await page.click(".tarjeta.ok");
+  const r = await page.evaluate(() => { const h = document.getElementById("t-revisar"); const lh = parseFloat(getComputedStyle(h).lineHeight) || 24; return { alto: h.getBoundingClientRect().height, lh }; });
+  return r.alto < r.lh * 1.5 || `«Palomea lo que revisaste» mide ${Math.round(r.alto)} px (${Math.round(r.alto / r.lh)} renglones): el botón de al lado lo parte`;
+});
+
+// ── v10.84.206, vuelta 2: por donde no se diseñó (escritas después del arreglo: cada una con su sabotaje) ──
+await caso("pub-105-las-flechas-dan-la-vuelta-y-tab-sale-del-grupo", async page => {
+  await page.waitForSelector(".tarjeta");
+  await page.focus(".tarjeta.ok"); await page.keyboard.press("ArrowUp");
+  const d = await page.evaluate(() => ({ marcada: (document.querySelector('.tarjeta[aria-checked="true"]') || { dataset: {} }).dataset.d || null, foco: document.activeElement.dataset.d || null }));
+  await page.keyboard.press("Tab");
+  const fuera = await page.evaluate(() => !document.activeElement.classList.contains("tarjeta"));
+  return (d.marcada === "no_autorizo" && d.foco === "no_autorizo" && fuera) || `flecha arriba desde la primera: marcada «${d.marcada}», foco «${d.foco}» · Tab sale del grupo ${fuera}`;
+});
+await caso("pub-106-una-prueba-vertical-abre-al-ancho", async (page, s) => {
+  const b64 = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 300; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "#335"; x.fillRect(0, 0, 300, 600); return c.toDataURL("image/jpeg", 0.9).split(",")[1]; });
+  s.imagenPrueba = Buffer.from(b64, "base64");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => { const i = document.getElementById("img-prueba"); return i && i.complete && i.naturalWidth > 1; }, null, { timeout: 5000 });
+  await page.click("#zoom");
+  await page.waitForFunction(() => { const i = document.querySelector(".visor img"); return i && i.complete && i.naturalWidth > 1; }, null, { timeout: 5000 });
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => ({ ancho: Math.round(document.querySelector(".visor img").getBoundingClientRect().width), vw: window.innerWidth, boton: document.querySelector(".visor [data-z]").textContent }));
+  return (Math.abs(r.ancho - r.vw) <= 2 && r.boton === "Acercar") || `la prueba vertical abre de ${r.ancho} px en ${r.vw} · el botón dice «${r.boton}»`;
+});
+await caso("pub-107-acercar-desde-lo-alto-sube-a-3-y-luego-ajusta", async page => {
+  await page.waitForFunction(() => { const i = document.getElementById("img-prueba"); return i && i.complete && i.naturalWidth > 1; }, null, { timeout: 5000 });
+  await page.click("#zoom");
+  await page.waitForFunction(() => { const i = document.querySelector(".visor img"); return i && i.complete && i.naturalWidth > 1; }, null, { timeout: 5000 });
+  await page.waitForTimeout(300);
+  const ancho = () => page.evaluate(() => Math.round(document.querySelector(".visor img").getBoundingClientRect().width / document.querySelector(".visor .lienzo").clientWidth * 100));
+  const boton = () => page.evaluate(() => document.querySelector(".visor [data-z]").textContent);
+  const a0 = await ancho(); await page.click(".visor [data-z]"); const a1 = await ancho(), b1 = await boton(); await page.click(".visor [data-z]"); const a2 = await ancho(), b2 = await boton();
+  return (a0 > 100 && a0 < 300 && a1 === 300 && b1 === "Ajustar" && a2 === 100 && b2 === "Acercar") || `ancho al abrir ${a0} % → «Acercar» ${a1} % («${b1}») → ${a2} % («${b2}»)`;
+}, { s: sim({ imagenPrueba: IMG.chica }) });
 
 await navegador.close();
 await new Promise(r => servidor.httpServer.close(r));
