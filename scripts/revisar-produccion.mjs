@@ -7,7 +7,10 @@
 //   4. los encabezados de seguridad (vercel.json, v10.84.200; los de tests/encabezados.mjs) en todo lo que contesta: el 401, la página, cada JS, el CSS,
 //      el logo, lo que no existe, un HEAD y la página con algo después del «?»;
 //   5. cada archivo llega con su tipo: con nosniff el navegador ya no adivina, y un JS que llegara como texto no correría;
-//   6. con un navegador de verdad, otra página no puede meter PrintFlow en un marco (X-Frame-Options: DENY).
+//   6. con un navegador de verdad, otra página no puede meter PrintFlow en un marco (X-Frame-Options: DENY);
+//   7. v10.84.204 — las páginas públicas (/autoriza/, /foto/ y lo suyo en /publico/) abren SIN la contraseña, sin caché y sin Referer, y no traen nada de la
+//      app; config.js apunta a la función pública, que deja llamar sólo a la página de producción y rechaza sin llegar a la base una petición sin acción,
+//      una decisión que no es ninguna, otro método y lo que pesa de más (esto último sin quedarse esperando: el arreglo del 13-dic). Nada de esto escribe.
 // Uso: node scripts/revisar-produccion.mjs [https://produccion.sygma.mx …] [--sin-navegador]
 //      sin dirección, los dos dominios (la planta entra por print-flow-eosin.vercel.app); --sin-navegador se salta el 6
 // La contraseña de sitio sale de donde la leen los recorridos (tests/recorrido/sitio.mjs: credencial-sitio.json o SITIO_CREDENCIAL) y nunca se imprime.
@@ -24,6 +27,10 @@ const conNavegador = !args.includes("--sin-navegador");
 const resultados = [];
 const ok = (cond, texto, detalle = "") => { resultados.push(`${cond ? "✅" : "❌"} ${texto}${cond || !detalle ? "" : "  · " + detalle}`); return cond; };
 const TIPOS = { js: /javascript/i, css: /^text\/css/i, png: /^image\/png/i, html: /^text\/html/i };
+// la función pública con tope de espera: si se queda callada, la revisión lo dice y sigue (13-dic: el 413 sin leer el cuerpo se quedaba colgado)
+const aLaFuncion = (url, init, seg = 30) => fetch(url, { ...init, signal: AbortSignal.timeout(seg * 1000) })
+  .catch(e => ({ status: 0, error: e.name === "TimeoutError" ? `se quedó esperando ${seg} s` : e.message, headers: new Headers(), json: async () => null }));
+let funcionRevisada = false;
 
 for (const base of DOMINIOS) {
   resultados.push("", base);
@@ -84,6 +91,49 @@ for (const base of DOMINIOS) {
     const conPregunta = await pedir("/?orden=P-0001&vista=todas", true);
     ok(conPregunta.status === 200, "la página con algo después del «?» abre", `contestó ${conPregunta.status}`);
     encabezados(conPregunta, "la página con «?»");
+
+    // 7. v10.84.204 — las páginas públicas: abren SIN la contraseña de sitio (middleware.js), con los encabezados de siempre salvo Referrer-Policy, que es
+    //   «no-referrer», y sin caché (vercel.json); no traen nada de la app. La función pública: el permiso del navegador (OPTIONS) sólo para la página de
+    //   producción, y una petición sin acción contesta «invalido» sin llegar a la base (nada de esto escribe: ni un intento fallido)
+    for (const [ruta, clase] of [["/autoriza/", "html"], ["/foto/", "html"], ["/publico/comun.js", "js"], ["/publico/autoriza.js", "js"], ["/publico/foto.js", "js"],
+      ["/publico/config.js", "js"], ["/publico/publico.css", "css"], ["/publico/privacidad.html", "html"]]) {
+      const r = await pedir(ruta, false);
+      if (!ok(r.status === 200, `${ruta} abre sin la contraseña`, `contestó ${r.status}`)) continue;
+      tipo(r, ruta, clase);
+      const f = faltan(k => r.h.get(k)).filter(m => !m.startsWith("referrer-policy"));
+      ok(!f.length && r.h.get("referrer-policy") === "no-referrer", `${ruta}: los encabezados, con Referrer-Policy no-referrer`, [...f, "referrer-policy «" + (r.h.get("referrer-policy") || "(nada)") + "»"].join(", "));
+      ok(/no-store/.test(r.h.get("cache-control") || ""), `${ruta}: sin caché`, `cache-control «${r.h.get("cache-control") || "(nada)"}»`);
+    }
+    const pagina = await pedir("/autoriza/", false);
+    ok(/Autorización de prueba/.test(pagina.cuerpo) && !/\/assets\//.test(pagina.cuerpo), "/autoriza/ es la página del cliente, sin nada de la app", pagina.cuerpo.slice(0, 120));
+    const parecida = await pedir("/autorizacion", false);
+    ok(parecida.status === 401, "una dirección que se parece (/autorizacion) sigue pidiendo la contraseña", `contestó ${parecida.status}`);
+    const cfg = await pedir("/publico/config.js", false), fn = (/PF_FUNCION = "([^"]+)"/.exec(cfg.cuerpo) || [])[1] || "";
+    if (ok(/^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/evidencia-publica$/.test(fn), "config.js apunta a la función pública", fn || cfg.cuerpo.slice(0, 120))) {
+      const pre = await aLaFuncion(fn, { method: "OPTIONS", headers: { origin: "https://produccion.sygma.mx", "access-control-request-method": "POST", "access-control-request-headers": "content-type" } });
+      ok(pre.status === 204 && pre.headers.get("access-control-allow-origin") === "https://produccion.sygma.mx", "la función deja llamar a la página de producción", pre.error || `${pre.status} «${pre.headers.get("access-control-allow-origin") || "(nada)"}»`);
+      const otra = await aLaFuncion(fn, { method: "OPTIONS", headers: { origin: "https://otro-sitio.example", "access-control-request-method": "POST" } });
+      ok(!otra.error && !otra.headers.get("access-control-allow-origin"), "y no a otra página", otra.error || `«${otra.headers.get("access-control-allow-origin")}»`);
+      const sinAccion = await aLaFuncion(fn, { method: "POST", headers: { "content-type": "application/json", origin: "https://produccion.sygma.mx" }, body: "{}" });
+      const j = await sinAccion.json().catch(() => null);
+      ok(sinAccion.status === 400 && j?.estado === "invalido", "una petición sin acción contesta «invalido» (no llega a la base)", sinAccion.error || `${sinAccion.status} ${JSON.stringify(j)}`);
+      // lo que se rechaza antes de llegar a la base, una vez (no por dominio: es la misma función). 13-dic: con un cuerpo de más la función contestaba el 413
+      // sin leerlo y la plataforma nunca entregaba la respuesta (curl esperó 45 s); la foto de más dejaría el celular «subiendo».
+      if (!funcionRevisada) {
+        funcionRevisada = true;
+        const grande = await aLaFuncion(fn, { method: "POST", headers: { "content-type": "application/json", origin: "https://produccion.sygma.mx" }, body: JSON.stringify({ accion: "decidir", relleno: "x".repeat(700 * 1024) }) });
+        ok(grande.status === 413, "la función: un cuerpo de más de 600 KB contesta 413, no se queda esperando", grande.error || `contestó ${grande.status}`);
+        const fd = new FormData(); fd.append("c", "x".repeat(32)); fd.append("archivo", new Blob([new Uint8Array(8 * 1024 * 1024 + 200 * 1024)], { type: "image/jpeg" }), "foto.jpg");
+        const foto = await aLaFuncion(fn, { method: "POST", headers: { origin: "https://produccion.sygma.mx" }, body: fd }, 90);
+        const jf = await foto.json().catch(() => null);
+        ok(foto.status === 413 && jf?.mensaje === "La foto pesa demasiado.", "la función: una foto de más de 8 MB dice «La foto pesa demasiado.»", foto.error || `${foto.status} ${JSON.stringify(jf)}`);
+        const put = await aLaFuncion(fn, { method: "PUT", headers: { "content-type": "application/json", origin: "https://produccion.sygma.mx" }, body: JSON.stringify({ relleno: "x".repeat(100 * 1024) }) });
+        ok(put.status === 405, "la función: otro método con cuerpo contesta 405", put.error || `contestó ${put.status}`);
+        const quiza = await aLaFuncion(fn, { method: "POST", headers: { "content-type": "application/json", origin: "https://produccion.sygma.mx" }, body: JSON.stringify({ accion: "decidir", decision: "quiza" }) });
+        const jq = await quiza.json().catch(() => null);
+        ok(quiza.status === 400 && jq?.mensaje === "No sé qué decidiste.", "la función: decidir sin decisión dice qué falta, sin llegar a la base", quiza.error || `${quiza.status} ${JSON.stringify(jq)}`);
+      }
+    }
 
     // 6. otra página no puede meter PrintFlow en un marco: un «otro sitio» en esta PC con PrintFlow en un <iframe>, con la contraseña de sitio puesta en el
     //   navegador (sin X-Frame-Options se veía la pantalla de entrar dentro del marco)

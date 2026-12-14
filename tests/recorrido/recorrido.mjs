@@ -39,7 +39,8 @@ const LECTURAS = new Set(["client_credit_balance", "get_app_config", "get_client
   "list_linkable_invoices_for_order", "list_linkable_invoices_for_split", "list_stock_clients", "load_credit_ledger",
   "oc_shared_folio_is_cancelled", "ordenes_saldo_consumido", "order_folio_is_cancelled", "pf_archivos_del_bucket", "resolve_client_for_order",
   "search_clients_typeahead", "search_pantone", "sugerencia_folios", "validate_production_number",
-  "conceptos_para_ligar_en_oc", "a_nombre_de_quien"]);   // v10.84.111: STABLE (provolatile 's', medido el 14-oct), las lecturas del plan matriz
+  "conceptos_para_ligar_en_oc", "a_nombre_de_quien",   // v10.84.111: STABLE (provolatile 's', medido el 14-oct), las lecturas del plan matriz
+  "evidencias_que_faltan", "indicadores_del_mes_en_curso"]);   // v10.84.204: STABLE (medido el 13-dic); el recorrido de la 203 las marcó «ESCRIBE al abrir» y ninguna escribió
 
 // Las vistas del menú (title del botón sin el conteo). Una vista nueva que no esté aquí sale en el reporte como «sin recorrer».
 const VISTAS = ["Torre", "Dashboard", "Pendientes", "En espera", "Datos Pendientes", "Nueva", "Órdenes de Compra", "Pedidos Web",
@@ -52,7 +53,8 @@ const NO_VISTAS = ["Notificaciones", "Exportar CSV", "Ver detalle"];   // botone
 //  · la limpieza de archivos del admin (v10.73.51): una vez por sesión de admin borra archivos viejos y recomprime imágenes
 //  · los avisos de fondo de la sesión del admin (órdenes estancadas cada 30 min, pedidos web nuevos)
 //  · el registro del «Buenos días» (log_wakeup_ack): lo provoca el propio recorrido al escribir «SI ENTIENDO»
-const ESCRITURA_CONOCIDA = (rol, c) => c === "POST rpc/log_wakeup_ack"
+//  · v10.84.204: nc_detectar (VOLATILE): «No conformidades» detecta las nuevas al abrir su lista, desde la 194 (la de la noche, 00:15, hace lo mismo)
+const ESCRITURA_CONOCIDA = (rol, c) => c === "POST rpc/log_wakeup_ack" || c === "POST rpc/nc_detectar"
   || (rol === "admin" && /^(POST|PUT|DELETE) \/storage\/v1\/object\/order-files|^PATCH orders$|^POST notifications$/.test(c));
 // Errores que ya se conocen y no son del cambio que se prueba (cada uno con su porqué y SÓLO en su paso):
 //  · la app pregunta por el emisor ANTES de entrar, sin sesión, y la base contesta 401 (existía antes del 5-oct; inofensivo)
