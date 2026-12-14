@@ -3211,6 +3211,9 @@ function useDevolverFoco(){
 const FOCOS_DIALOGO='button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])';
 function atraparTab(e){
   if(e.key!=="Tab")return;
+  // v10.84.208 — el Tab de una ventana en un portal llega aquí por React aunque en la página esté fuera de este diálogo: ése lo atrapa ella (el del
+  //   detalle se llevaba el foco de «No es de esta orden» a su primer botón, detrás). Sin portales adentro, el blanco siempre está adentro y nada cambia
+  if(!e.currentTarget.contains(e.target))return;
   const dlg=e.currentTarget, atras=e.shiftKey;
   const f=[...dlg.querySelectorAll(FOCOS_DIALOGO)].filter(el=>!el.disabled&&el.getClientRects().length>0);
   if(!f.length){e.preventDefault();return}
@@ -5379,6 +5382,9 @@ function DetailModal({order:o,onClose,onPrint,role,userLogin,onAction,oc=null,re
 
   return <><div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:998}} onClick={cerrarConCuidado}>
     <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={"Detalle de orden "+(o.production_number||o.id)} onKeyDown={e=>{
+        // v10.84.208 — una ventana en un portal («No es de esta orden») está fuera de este diálogo en la página pero adentro en React, y React le pasa
+        //   sus teclas: Ctrl+Enter en uno de sus botones apretaba el principal de atrás («Imprimir», o el que pasa la orden). Ésas son de ella
+        if(!e.currentTarget.contains(e.target))return;
         if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){
           if(e.target.closest&&e.target.closest("input,textarea,select"))return;   // nunca escribiendo
           if(masAbierto){e.preventDefault();return}   // con «Más» abierto, Ctrl+Enter no aprieta la opción enfocada
@@ -6128,23 +6134,33 @@ function MarcarNoEsDeEstaOrden({f,onHecho,onClose}){
   const [porque,setPorque]=useState("");
   const [saving,setSaving]=useState(false);
   const [err,setErr]=useState("");
-  const enviando=useRef(false);
-  const salir=()=>{if(saving)return;onClose()};
+  const [preguntaSalir,setPreguntaSalir]=useState(false);
+  const enviando=useRef(false),pulsoEnFondo=useRef(false),casillaRef=useRef(null);
+  const p=porque.trim(),corto=Array.from(p).length<5;
+  // v10.84.208 — con el porqué escrito, Esc o un clic en el fondo preguntan antes de salir, como sus hermanas («¿Cómo le llega la prueba?» y «Agregar evidencia»):
+  //   se iba sin decir nada y lo escrito se perdía. «Cancelar» sale sin preguntar (es lo que dice). Y el fondo cierra sólo si el clic EMPEZÓ en él: escoger
+  //   lo escrito arrastrando y soltar afuera también la cerraba (el navegador le da ese clic al fondo)
+  const salir=()=>{if(saving)return;if(p&&!preguntaSalir){setPreguntaSalir(true);return}onClose()};
   useEscClose(salir);
   useDevolverFoco();
-  const p=porque.trim(),corto=Array.from(p).length<5;
-  const marcar=async()=>{if(corto||enviando.current)return;enviando.current=true;setSaving(true);setErr("");
+  const seguirAqui=()=>{setPreguntaSalir(false);casillaRef.current?.focus()};
+  const marcar=async()=>{if(corto||enviando.current)return;enviando.current=true;setSaving(true);setErr("");setPreguntaSalir(false);
     try{const {error}=await supabase.rpc("evidencia_no_es_de_esta_orden",{p_id:f.id,p_motivo:p});if(error)throw error;onHecho()}
     catch(e){setErr("No se marcó: "+porQueNoSeSubio(e)+".")}finally{enviando.current=false;setSaving(false)}};
-  return createPortal(<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1200,padding:16}} onClick={salir}>
+  return createPortal(<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1200,padding:16}} onMouseDown={e=>{pulsoEnFondo.current=e.target===e.currentTarget}} onClick={e=>{if(e.target!==e.currentTarget||!pulsoEnFondo.current)return;pulsoEnFondo.current=false;salir()}}>
     <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="no-es-titulo" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:16,maxWidth:440,width:"100%",padding:20,boxSizing:"border-box"}}>
       <h3 id="no-es-titulo" style={{fontSize:15,fontWeight:800,margin:"0 0 6px",color:C.tx,overflowWrap:"anywhere"}}>No es de esta orden: «{f.nombre}»</h3>
       <p style={{fontSize:12,color:C.t2,margin:"0 0 10px",lineHeight:1.45}}>No se borra: se queda en el historial, marcada, y deja de contar como evidencia. Queda a tu nombre.</p>
       <label htmlFor="no-es-porque" style={{display:"block",fontSize:11,fontWeight:700,color:C.t2,margin:"0 0 6px"}}>¿Por qué no es de esta orden?</label>
-      <textarea id="no-es-porque" autoFocus value={porque} maxLength={500} rows={3} onChange={e=>{setPorque(e.target.value);setErr("")}} placeholder="Por ejemplo: es la prueba de otra orden" style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box",resize:"vertical"}}/>
+      <textarea ref={casillaRef} id="no-es-porque" autoFocus value={porque} maxLength={500} rows={3} onChange={e=>{setPorque(e.target.value);setErr("");setPreguntaSalir(false)}} placeholder="Por ejemplo: es la prueba de otra orden" style={{...inp,fontSize:12,width:"100%",boxSizing:"border-box",resize:"vertical"}}/>
       {err&&<div role="alert" style={{fontSize:12,color:C.dnInk,fontWeight:600,marginTop:6,overflowWrap:"anywhere"}}>{err}</div>}
+      {preguntaSalir&&<div role="alert" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8,marginTop:10,padding:"10px 12px",borderRadius:10,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx}}>
+        <span style={{flex:"1 1 200px",minWidth:0,overflowWrap:"anywhere"}}>¿Salir sin marcarla? Lo que escribiste se pierde.</span>
+        <button onClick={seguirAqui} style={{...bt(C.ac),fontSize:12,padding:"6px 12px"}}>Seguir aquí</button>
+        <button onClick={onClose} style={{...bt(C.bg,C.tx),fontSize:12,padding:"6px 12px",border:"1px solid "+C.bdSt}}>Salir sin marcar</button>
+      </div>}
       <div style={{display:"flex",gap:8,justifyContent:"flex-end",marginTop:12,flexWrap:"wrap"}}>
-        <button onClick={salir} disabled={saving} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd}}>Cancelar</button>
+        <button onClick={onClose} disabled={saving} style={{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"0.5px solid "+C.bd}}>Cancelar</button>
         <button onClick={marcar} disabled={corto||saving} style={!corto?{...bt(tintaAA(C.dn,5)),fontSize:12,padding:"8px 14px",opacity:saving?.6:1}:{...bt(C.sf,C.t2),fontSize:12,padding:"8px 14px",border:"1px solid "+C.bd,cursor:"not-allowed"}}>{saving?"Marcando…":"Marcar «No es de esta orden»"}</button>
       </div>
     </div>
