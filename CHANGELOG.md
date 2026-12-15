@@ -12,6 +12,46 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.214 — Al ligar, la factura toma el vendedor de su orden («Facturar por partes» y «Folio de Alpha»; sólo la base) — 15-dic-2026
+
+Marcelo, 15-dic (~14:14, por CobranzaFlow Impeccable): «sí, pásale a PrintFlow el arreglo». Y a las ~16:05, en la conversación de PrintFlow: «sí, aplica la 214 y arregla también Folio de Alpha».
+
+**Qué pasaba.**
+- Karla ligó F-386 y F-420 a la P-0908 (BRANDING) a las 09:52:44 por «Facturar por partes» → «Ya tiene factura: ligarla». El ligado quedó bien, pero F-420 se quedó sin vendedor, con la orden diciendo «Manuel». La invariante 50 de CobranzaFlow la enseñaba sola.
+- La rama de ligar de `public.assign_invoice_splits` sólo ponía `source_order_id`; no resolvía el vendedor.
+- Lo leído en la base viva el 15-dic, en las 15 funciones que escriben `source_order_id`:
+  - copian el vendedor: `link_invoice_to_order`, `link_invoice_to_oc`, `facturar_siguiente_parte`, el plan de la OC y la venta de inventario;
+  - `corregir_factura_timbrada` lo copia de la vieja a la nueva;
+  - `assign_historic_folio` («Folio de Alpha») tenía el mismo hueco;
+  - `revert_order_cancellation` la regresa como estaba.
+- Hoy sólo F-420 estaba así. Su vendedor lo pone CobranzaFlow (Marcelo, 16:19): las migraciones no tocan datos.
+
+**Qué se cambió (sólo la base).**
+- **Las dos funciones:** `assign_invoice_splits` (214) y `assign_historic_folio` (214b, la rama que liga la de Alpha que ya existía). A la factura recién ligada que no trae vendedor propio le ponen el de `resolve_seller(orders.agent)`, por `cobranza.set_invoice_seller`.
+- **Un error al poner el vendedor sube.** Las dos puertas son sólo de admin y karla, los mismos que acepta `set_invoice_seller`. Por eso, como en `facturar_siguiente_parte`, el error no se traga y no queda una ligada sin vendedor a escondidas. Karla lee el rechazo dentro de la ventana (ses-806).
+- **Sin agente, o con uno que no es vendedor,** se liga sin vendedor, como antes; la 50 lo seguirá diciendo.
+- **Parches de texto a las funciones vivas,** con el ancla contada (regla 7) y sin begin/commit. Si la función viva no es la que se leyó, no hacen nada y lo dicen.
+- **Las copias legibles y sus vueltas atrás,** en `docs/migrations/v10.84.214*`. Siempre en LF (`.gitattributes`): con CRLF el ancla no cuadra.
+
+**Cómo se probó** (la tanda nueva `vendedor-al-ligar`, 10 casos contra la base).
+- **Cómo corre:** como Karla y como Dirección, en una transacción que termina en RAISE y se deshace. Los datos son propios: un cliente, órdenes, facturas F-99xxxx y huecos D- y R- de Alpha por debajo del piso del corte. `ref_cobro` va a mano. El pago de la timbrada entra por `apply_payment_manual` como Karla.
+- **Vuelta 1, contra las funciones de antes:**
+  - caían vnd-01 (Karla liga dos y quedan sin vendedor) y vnd-02 (la timbrada y pagada de Genaro, sin vendedor ni comisión);
+  - luego, con la 214 ya aplicada, caían vnd-07 y vnd-08 (un D- y una R- de Alpha por «Folio de Alpha»).
+- **Los ensayos** (`--ensayar` cada migración): pasaron todos los casos.
+- **Sabotaje sin «AND seller IS NULL»:** cae la que ya trae su vendedor (vnd-05 con la 214, vnd-10 con la 214b).
+- **La migración y su vuelta atrás,** en la misma transacción, quedaron como la vuelta 1.
+- **Sin gastar nada de verdad:**
+  - `invoice_counters` tomado de 65 a 126 ms;
+  - ni las secuencias (`ref_cobro`, folio web, carrito, cobros de Alpha) ni los contadores de folios se movieron;
+  - 0 datos de prueba al final.
+- **Aplicadas por la API, con el ENTRA de Central:**
+  - la 214 a las 16:18:12: `20261215221813` y su `…_definiciones_vivas`, `20261215221814`; huella `dd93c1fa…` → `f09f5cec…`;
+  - la 214b a las 16:21:36: `20261215222137` y `20261215222138`; huella `549f59de…` → `7e5ad23d…`;
+  - los permisos, iguales: `authenticated` sí, `anon` y `PUBLIC` no; una sola función cada una.
+- **Contra la base viva, después:** 10 de 10.
+- **Vuelta atrás:** `docs/migrations/v10.84.214b_…_vuelta_atras.sql` y luego `v10.84.214_…_vuelta_atras.sql`, cada una con su OK. Quitan el bloque exacto y lo ya ligado conserva su vendedor. Después se registra la definición que quede.
+
 ## v10.84.213 — La comprobación de la sesión tiene tope: no más «Cargando...» sin salida — 15-dic-2026
 
 Lo destapó la búsqueda de la «cargando» de la tanda `sesion` (Central, 15-dic; la 212 no la arregló). ses-812 tomó el candado de Auth del navegador antes de que arrancara la app, y la app seguía en «⏳ Cargando...» a los 30 s.
