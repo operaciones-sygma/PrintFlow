@@ -6348,6 +6348,25 @@ await caso("ses-808-esc-sin-tocar-lo-lleno-cierra-y-no-liga", async ({ p, s }) =
   ok(n, cerro && pregunta === 0 && veces === 0, `Esc sin tocar nada: la ventana ${cerro ? "se cierra" : "SIGUE"} · pregunta ${pregunta} · se llamó a la base ${veces} veces`);
 });
 
+// (vuelta 2) la otra puerta del detalle: antes de Salidas, «Facturar por partes» va en «Más» (v10.84.114). Llega vacía y anticipada, y el importe de
+// una parte ligada sale de su factura (la ventana lee las facturas sin orden del cliente en cualquier puerta)
+await caso("ses-809-mas-del-detalle-antes-de-salidas-el-importe-sale-de-la-factura", async ({ p, s }) => {
+  const n = "ses-809-mas-del-detalle-antes-de-salidas-el-importe-sale-de-la-factura";
+  base209(s, undefined, EN_MAQUINA_209);
+  await abrirYEntrar(p, s, "karla");
+  await esperarMenu(p, /^Pendientes/); await despertar(p);
+  await p.locator('button[title="Todas"]').first().click(); await p.waitForTimeout(800);
+  await p.locator('[role="button"][aria-label^="Orden P-0908"]').first().focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
+  await p.getByRole("button", { name: /Más acciones/ }).first().click(); await p.waitForTimeout(300);
+  await p.getByRole("menuitem", { name: /^Facturar por partes/ }).first().click({ timeout: 4000 }).catch(() => {}); await p.waitForTimeout(1500);
+  const v = dlgPartes209(p), vacia = await lasPartes209(p);
+  const anticipada = await v.getByRole("checkbox").first().isChecked().catch(() => false);
+  await v.getByRole("button", { name: "Ya tiene factura: ligarla" }).first().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(200);
+  await v.getByLabel("Folio de la parte 1").fill("F-386").catch(() => {}); await v.getByLabel("Cantidad de la parte 1").fill("17456").catch(() => {}); await p.waitForTimeout(400);
+  const sub = await v.getByLabel("Subtotal sin IVA de la parte 1").inputValue().catch(() => "");
+  ok(n, /^0?·/.test(vacia) && anticipada && Number(sub) === 4713, `«Más» → «Facturar por partes» antes de Salidas: llega vacía («${vacia}») y anticipada (${anticipada}) · F-386 con 17,456 pzas: subtotal ${sub}`);
+});
+
 
 await browser.close();
 await servidor.close();
