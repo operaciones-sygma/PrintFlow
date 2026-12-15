@@ -60,7 +60,7 @@ a las dos apps**: `grep` en los dos repos antes de tocar una RPC compartida.
   estaciones (las cuentas son por área) y en Almacén, que usa las mismas (`grep -n "signOut("` antes de subir). Desde v10.84.71 la
   sesión se porta como la de CobranzaFlow (v3.7.999f/o): la que se cierra sola (`SIGNED_OUT`) lleva a entrar diciendo por qué; al
   abrir, la sesión guardada se le confirma a Auth y la entrada la vuelve a mirar antes de abrir (si se cerró a media entrada, la app
-  abría como anónima); una falla al comprobar (red, 503) **no saca a nadie**: «Reintentar». Tanda `tests/romper/sesion.mjs`.
+  abría como anónima); una falla al comprobar (red, 503) **no saca a nadie**: «Reintentar». 🔑 **Desde v10.84.213 la comprobación tiene tope**: a los 10 s sin respuesta (el candado de Auth del navegador, `lock:sb-…-auth-token`, tomado por otra pestaña: antes, «Cargando...» sin salida) la pantalla de entrar dice qué hacer y «Reintentar» recarga; lo que conteste tarde, de un intento vencido, ya no cambia nada. Tanda `tests/romper/sesion.mjs`.
 - **Marcelo** es dueño y único desarrollador; **Karla** factura (y desde v10.84.112 corrige el precio de lo que todavía no se factura; desde v10.84.118 también de lo ya foliado sin timbrar, por la puerta de la base de
   CobranzaFlow v3.7.1010: `corregir_precio_revisar`/`_orden`, que también avisan; el precio de lo facturado, POR FUERA, sólo lo cambia Dirección: desde v10.84.174, lo que falta de una orden por partes, con «Corregir precio»); **Lupita** captura; **Gerardo/Noemí/
   Germán** producción/pre-prensa/CTP (desde v10.84.119 **Gerardo acomoda la planta en «Planta»**: el plano de la planta baja con las máquinas,
@@ -148,7 +148,7 @@ a las dos apps**: `grep` en los dos repos antes de tocar una RPC compartida.
 21. Antes de dar algo por listo: `npx vite build` + `bash scripts/probar-alcance.sh` (+
     `node scripts/probar-cuadrar-partes.mjs` si tocaste el reparto). Y las **invariantes**
     (`cobranzaflow/supabase/invariantes.sql`, 34, corren en segundos) si tocaste la base.
-    🔒 **Y `npm run probar`: TODAS las tandas «tratando de romperlo»** (`tests/romper/`, hoy 4116 pruebas, ~25 min de a 4 tandas en la PC de casa (`PROBAR_PARALELO=4`; de a 2, ~27, y con Parsec conectado ~41); ver
+    🔒 **Y `npm run probar`: TODAS las tandas «tratando de romperlo»** (`tests/romper/`, hoy 4123 pruebas, ~25 min de a 4 tandas en la PC de casa (`PROBAR_PARALELO=4`; de a 2, ~27, y con Parsec conectado ~41); ver
     `tests/LEEME.md`). Compara cada prueba con la última corrida en verde y marca **REGRESIÓN** lo que pasaba y ahora falla.
     El **candado de git** (`.githooks/pre-push`) corre build + `probar` antes de cada subida y **no deja subir** si algo
     falla; un push de puros documentos pasa directo. Las tandas con banco van de a 7 a la vez (`PROBAR_PARALELO`; con 11 juntas,

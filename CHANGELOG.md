@@ -12,6 +12,50 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.213 — La comprobación de la sesión tiene tope: no más «Cargando...» sin salida — 15-dic-2026
+
+Lo destapó la búsqueda de la «cargando» de la tanda `sesion` (Central, 15-dic; la 212 no la arregló). ses-812 tomó el candado de Auth del navegador antes de que arrancara la app, y la app seguía en «⏳ Cargando...» a los 30 s.
+
+**Qué pasaba (lo que veía la persona).**
+- Al abrir PrintFlow, la app comprueba la sesión guardada: `restaurarSesion` espera a `supabase.auth.getSession()`, y ésa espera el candado de Auth del navegador (`lock:sb-…-auth-token`), que comparten todas las pestañas de PrintFlow.
+- Si otra pestaña lo tiene tomado —por ejemplo, una renovación de la sesión trabada porque la red se cayó, como a las 10:56 del 15-dic—, la comprobación no regresa. La persona ve «Σ PrintFlow ⏳ Cargando...» para siempre, sin aviso ni botón.
+- Para salir había que cerrar las otras pestañas de PrintFlow y recargar.
+- La librería (auth-js 2.106) no lo roba: a los 30 s seguía igual.
+
+**Qué se cambió.**
+- **El tope.** A los 10 s sin respuesta, el intento vence y la pantalla de entrar dice «No se pudo comprobar tu sesión: no contestó en 10 segundos. Si tienes PrintFlow abierto en otra pestaña, ciérrala y dale «Reintentar».». Si había sesión, agrega «Tu sesión sigue guardada en este equipo.».
+- **«Reintentar» recarga la página**, y así suelta lo que se haya trabado en esa pestaña.
+- **Lo que conteste tarde, de un intento vencido, no cambia nada:** no abre la app ni cierra la sesión. Sin esto, alguien que ya escribió su contraseña podía quedar fuera por la comprobación vieja.
+- **Sigue la regla de la v10.84.71:** una falla al comprobar no saca a nadie.
+- **Las pruebas dicen qué había** (commit 47f5041, sólo pruebas). Cuando la app no enseña la pantalla de entrar, el mensaje dice:
+  - la página (la raíz de React vacía quiere decir que la app ni arrancó);
+  - lo que no bajó;
+  - la consola;
+  - los candados del navegador;
+  - lo que la app le pidió a la base simulada y lo que sigue sin respuesta.
+  `entrar()` sin la casilla dice lo mismo, en vez de «locator.fill: Timeout». Así, la próxima «cargando» de un candado dice su causa.
+
+**Cómo se probó** (15-dic, con la bitácora de inestables aparte).
+- **La vuelta 1 del diagnóstico:**
+  - ses-810 (el JS de la app cortado a propósito) y ses-811 caían contra el código de antes, con «(cargando)» a secas y «locator.fill: Timeout»;
+  - con el diagnóstico pasan y dicen «raíz 0 · no bajó: assets/index-….js net::ERR_FAILED»;
+  - sabotaje: sin `queHabia`, ses-810 cae.
+- **La vuelta 1 del tope:** contra el código de antes caen ses-812 (a los 30 s seguía en «Cargando...», sin aviso ni «Reintentar»), ses-813 y ses-816 (no salió la pantalla de entrar; el diagnóstico ya lo dice: «raíz 1 · «Σ PrintFlow ⏳ Cargando...» · candados tomados [lock:sb-simulada-auth-token] en espera [lock:sb-simulada-auth-token]») y ses-814 (a los 12 s la app se abrió sola, sin aviso); ses-815 pasa (todavía no había tope).
+- **Con el tope:** pasan las 5. ses-812: el aviso a los 10.1 s, con «Reintentar». ses-813: «Reintentar» entra en 109 ms. ses-814: con la sesión guardada, a los 16 s sigue el mismo aviso aunque el candado ya se soltó, y «Reintentar» abre la app sin cerrar ninguna sesión. ses-816: con el candado todavía tomado, «Reintentar» recarga y a los 10.1 s vuelve el mismo aviso (el caso de Central, por donde no se diseñó). ses-815: sin candado, sin aviso a los 12 s.
+- **Sabotajes en código:** sin vencer el intento, cae ses-814 (a los 16 s la app se abrió sola); sin `clearTimeout` en el `finally` de `restaurarSesion`, cae ses-815 (el aviso salió aunque la comprobación ya había terminado). El primer intento de ese segundo sabotaje no se aplicó: «clearTimeout(tope); » está 6 veces en App.jsx y la verificación lo frenó; se repitió con el ancla del `finally`, contada una vez.
+- **La vuelta 2, `sesion` completa:** 562 de 562 en 605 s, sin inestables; pasan las 7 nuevas.
+- **El candado de las 14:36 (la 211 y la 212) frenó por la red de Windows.**
+  - folio/inv-140 pasó lo que mide, pero un recurso del banco no bajó (`net::ERR_NO_BUFFER_SPACE` en su consola). La tanda es de dinero: sin segunda oportunidad.
+  - Sola, 3 de 3 (15:23), sin eventos 4231/4266.
+  - Central: se anota como la red, y el candado va al final, uno solo con la 211, la 212 y la 213.
+
+**Lo que queda abierto.** La «cargando» de ses-123, ses-312, ses-189 y ses-503 todavía no tiene causa.
+- Lo que se sabe:
+  - no era la carga de las nueve compilaciones (la 212);
+  - un candado de Auth tomado la produce (ses-812);
+  - pero en las pruebas cada caso abre su propio contexto, sin otra pestaña que lo tome.
+- Con el diagnóstico, la próxima dirá qué había.
+
 ## v10.84.212 — La app de la tanda `sesion` se compila una vez para sus 9 partes (sólo pruebas) — 15-dic-2026
 
 Central, 15-dic (13:13): ses-189 fue la tercera «cargando» de la tanda `sesion` en dos días (ses-123 y ses-312, el 14-dic), un patrón que pide arreglo y no sólo la marca. Las tres cayeron con «al abrir no salió la pantalla de entrar (cargando)»: en 30 s la app no enseñó la pantalla de entrar. Solas pasaban.
