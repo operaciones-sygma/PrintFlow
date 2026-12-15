@@ -176,7 +176,9 @@ await caso("pla-19-desde-la-oc-el-foco-sigue", "vista=oc&oc=OC-0657", async p =>
   // v10.84.206 — espera a que se haga y a que el foco llegue (hasta 6 s), no 900 ms fijos: bajo la carga del candado de la 205 la acción tardó más y la prueba
   //   midió antes de que el foco llegara (INESTABLE; sola, 6 de 6 con el foco en «Asignar folio»). Si el foco de verdad se pierde, sigue cayendo.
   { const t0 = Date.now(); while (Date.now() - t0 < 6000 && !/jalar:/.test(await log(p))) await espera(p, 100); }
-  await p.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => {});
+  // v10.84.211 — y que la pregunta ya se haya ido: con el foco todavía en «Sí» (no es <body>) la espera se daba por cumplida y medía un instante después,
+  //   a veces justo cuando React quitaba la pregunta y el foco aún no llegaba a «Asignar folio» (un cuadro): BODY. 2 de 41 con la 210; la app ya no lo pierde.
+  await p.waitForFunction(() => !document.querySelector('[aria-labelledby="dlg-confirm-titulo"]') && document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => {});
   const foco = await p.evaluate(() => { const a = document.activeElement; return !a || a === document.body ? "BODY (perdido)" : a.tagName + " «" + (a.textContent || a.getAttribute("aria-label") || "").trim().slice(0, 40) + "»"; });
   ok("pla-19-desde-la-oc-el-foco-sigue", !/BODY/.test(foco) && /jalar:/.test(await log(p)), "el foco queda en: " + foco);
 });
@@ -449,7 +451,8 @@ const focoAhora = p => p.evaluate(() => { const a = document.activeElement; if (
   const f = a.closest("[data-orden]"); if (f) return f.getAttribute("data-orden") + " · " + a.textContent.trim();
   return a.tagName + (a.getAttribute("aria-label") ? "[" + a.getAttribute("aria-label") + "]" : "") + (a.hasAttribute("data-en-la-planta") ? "{en-la-planta}" : "") + " «" + (a.textContent || "").trim().slice(0, 50) + "»"; });
 const esperarPase = async (p, pn) => { const t0 = Date.now(); while (Date.now() - t0 < 6000 && !new RegExp("jalar:" + pn).test(await log(p))) await espera(p, 100); };
-const esperarFoco = p => p.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => {});
+// (v10.84.211) que la pregunta ya se haya ido y el foco esté fuera de ella: con el foco todavía en «Sí» la espera se daba por cumplida antes de tiempo (pla-19)
+const esperarFoco = p => p.waitForFunction(() => !document.querySelector('[aria-labelledby="dlg-confirm-titulo"]') && document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => {});
 await caso("pla-90-enter-enter-pasa-una-vez-y-el-foco-sigue", "", async p => {
   await botonDe(p, "P-0721").focus(); await p.keyboard.press("Enter"); await espera(p, 300);
   await p.keyboard.press("Tab"); await p.keyboard.press("Enter"); await p.keyboard.press("Enter");
