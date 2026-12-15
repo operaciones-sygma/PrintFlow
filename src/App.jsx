@@ -401,6 +401,12 @@ const AVISO_SIN_ACCESO="Esa cuenta no tiene acceso a PrintFlow (es de otra app d
 // v10.84.196 — ya no hay «usuario de siempre» al que mandarla.
 const AVISO_SIN_LIGAR="Tu contraseña está bien, pero esa cuenta no tiene PrintFlow. Si debería, pídele a Marcelo que te dé acceso.";
 const AVISO_ABRIR_SIN_RED="No se pudo comprobar tu sesión: falló la conexión o el servidor no contestó. Tu sesión sigue guardada en este equipo: «Reintentar» la abre sin escribir la contraseña.";
+// v10.84.213 — LA COMPROBACIÓN DE LA SESIÓN TIENE TOPE. Al abrir, restaurarSesion espera a supabase.auth.getSession(), y ésa espera el candado
+//   de Auth del navegador (lock:sb-…-auth-token). Si otra pestaña de PrintFlow lo tiene tomado (una renovación de la sesión trabada por la red),
+//   getSession no regresa y la app se quedaba en «⏳ Cargando...» sin salida: ses-812, a los 30 s seguía ahí (la librería no lo roba). A los 10 s
+//   se deja de esperar: la pantalla de entrar dice qué hacer y «Reintentar» recarga (suelta lo que se haya trabado en esta pestaña).
+const TOPE_COMPROBAR_MS=10000;
+const avisoComprobarTarda=()=>"No se pudo comprobar tu sesión: no contestó en 10 segundos. Si tienes PrintFlow abierto en otra pestaña, ciérrala y dale «Reintentar»."+(HABIA_SESION_AL_CARGAR?" Tu sesión sigue guardada en este equipo.":"");
 const AVISO_ENTRAR_SIN_RED="No se pudo conectar para entrar: falló la conexión o el servidor no contestó. Revisa el internet y vuelve a intentar.";
 const AVISO_CUENTA_SIN_RED="No se pudo comprobar tu cuenta: falló la conexión o el servidor no contestó. Vuelve a intentar.";
 const ROLES_PF=["admin","karla","secretaria","vendedor","produccion","preprensa","german","visor"];   // v10.77.6 (lista blanca; ver db.login)
@@ -3271,7 +3277,7 @@ function Login({onLogin,aviso,onReintentar,onIntentar}) {
         <p style={{fontSize:11,color:C.t2,textTransform:"uppercase",margin:"0 0 32px"}}>Sistema de Producción</p>
         {aviso&&<div data-aviso-sesion={aviso.tipo} role="status" style={{textAlign:"left",background:C.wn+"14",border:"1px solid "+C.wn+"40",borderRadius:10,padding:"10px 12px",margin:"-12px 0 20px",fontSize:13,lineHeight:1.45,color:C.tx}}>
           {aviso.texto}
-          {aviso.tipo==="sin-red"&&onReintentar&&<div style={{marginTop:8}}><button onClick={onReintentar} disabled={!!aviso.comprobando} style={{...bs(C.sf,C.tx),border:"0.5px solid "+C.bdSt,fontSize:13,padding:"8px 14px",cursor:aviso.comprobando?"wait":"pointer"}}>{aviso.comprobando?"Comprobando…":"Reintentar"}</button></div>}
+          {aviso.tipo==="sin-red"&&onReintentar&&<div style={{marginTop:8}}><button onClick={aviso.tope?()=>window.location.reload():onReintentar} disabled={!!aviso.comprobando} style={{...bs(C.sf,C.tx),border:"0.5px solid "+C.bdSt,fontSize:13,padding:"8px 14px",cursor:aviso.comprobando?"wait":"pointer"}}>{aviso.comprobando?"Comprobando…":"Reintentar"}</button></div>}
         </div>}
         <div style={{textAlign:"left",marginBottom:12}}>
           <label style={lbl}>Correo</label>
@@ -23425,11 +23431,15 @@ export default function PrintFlow() {
   const userRef=useRef(null); userRef.current=user;      // para el aviso de Auth (SIGNED_OUT), que llega fuera de React
   const saliendoRef=useRef(false);                        // «Salir» de la persona: su SIGNED_OUT no es «la sesión se cerró sola»
   const restaurandoRef=useRef(null);
+  const intentoSesionRef=useRef(0);   // v10.84.213 — el intento de comprobar vigente: el que venció por el tope ya no cambia la pantalla
   const restaurarSesion=useCallback(()=>{
     if(restaurandoRef.current) return restaurandoRef.current;   // un doble clic en «Reintentar» es UNA comprobación
+    const intento=++intentoSesionRef.current, vigente=()=>intento===intentoSesionRef.current;   // v10.84.213
+    let tope=null;
     const p=(async()=>{
-      const sinRed=()=>{ setAvisoEntrada({tipo:"sin-red",texto:AVISO_ABRIR_SIN_RED}); setAuthChecked(true); };
+      const sinRed=()=>{ if(!vigente()) return; setAvisoEntrada({tipo:"sin-red",texto:AVISO_ABRIR_SIN_RED}); setAuthChecked(true); };
       const fuera=async(tipo,texto)=>{
+        if(!vigente()) return;   // v10.84.213 — el intento que venció no cierra nada
         try{localStorage.removeItem("pf-session")}catch(e){}
         try{ await supabase.auth.signOut({scope:"local"}); }catch(e){}   // SÓLO la de aquí
         setAvisoEntrada({tipo,texto}); setAuthChecked(true);
@@ -23444,6 +23454,7 @@ export default function PrintFlow() {
           try{localStorage.removeItem("pf-session")}catch(e){}
           // había una y Auth ya no la quiso renovar (ahora, o la librería al arrancar: HABIA_SESION_AL_CARGAR): se dice; sin sesión
           // guardada, la pantalla de entrar a secas
+          if(!vigente()) return;
           setAvisoEntrada(sesErr||HABIA_SESION_AL_CARGAR?{tipo:"cerrada",texto:AVISO_SESION_CERRADA}:null); setAuthChecked(true); return;
         }
         // v10.58.0 — Re-verificación via RPC server-side (acceso directo a public.users
@@ -23461,6 +23472,7 @@ export default function PrintFlow() {
         if(!ROLES_PF.includes(dbUser.role)) return fuera("sin-acceso",AVISO_SIN_ACCESO);
         const {data:{session:viva},error:vErr}=await supabase.auth.getSession();
         if(!viva&&!esFallaDeRed(vErr)) return fuera("cerrada",AVISO_SESION_CERRADA);
+        if(!vigente()) return;   // v10.84.213 — el que venció no abre la app: «Reintentar» empieza de nuevo
         // Sesión válida → usar SIEMPRE los datos de la DB (no los de localStorage)
         userRef.current=dbUser.role;
         setAvisoEntrada(null);
@@ -23475,7 +23487,10 @@ export default function PrintFlow() {
         console.error("[auth restore] Error:",err);
         sinRed();
       }
-    })().finally(()=>{ restaurandoRef.current=null; });
+    })().finally(()=>{ clearTimeout(tope); if(restaurandoRef.current===p) restaurandoRef.current=null; });
+    // v10.84.213 — el tope: a los 10 s sin respuesta, este intento vence (lo que conteste después no cambia nada) y la pantalla de entrar dice qué hacer
+    tope=setTimeout(()=>{ if(!vigente()) return; intentoSesionRef.current++; if(restaurandoRef.current===p) restaurandoRef.current=null;
+      setAvisoEntrada({tipo:"sin-red",texto:avisoComprobarTarda(),tope:true}); setAuthChecked(true); },TOPE_COMPROBAR_MS);
     restaurandoRef.current=p;
     return p;
   },[]);

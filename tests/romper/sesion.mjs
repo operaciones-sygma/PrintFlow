@@ -6418,6 +6418,76 @@ await caso("ses-811-entrar-sin-la-pantalla-de-entrar-lo-dice", async ({ p, s, ct
     `entrar sin la casilla dice qué había, no «locator.fill: Timeout»: «${msg.slice(0, 300)}»`);
 });
 
+// ── v10.84.213 — el candado de Auth tomado (Central, 15-dic): ses-812 destapó que la app se quedaba en «⏳ Cargando...» sin salida si otro tiene
+//   tomado lock:sb-…-auth-token (otra pestaña con una renovación trabada por la red; la librería no lo roba). Desde la 213, a los 10 s la pantalla de
+//   entrar dice qué hacer, lo que conteste tarde ya no cambia nada y «Reintentar» recarga. El candado lo toma un guion que corre antes que la app.
+const CANDADO_AUTH = "lock:sb-simulada-auth-token";
+// para siempre; o sólo en la primera carga (`unaVez`); o en la carga siguiente a la que deja la marca «candado-ms» en sessionStorage, por esos ms
+const tomarCandado = (ctx, modo) => ctx.addInitScript(([nombre, modo]) => {
+  try {
+    let ms = 0;
+    if (modo === "unaVez") { if (sessionStorage.getItem("candado-ya")) return; sessionStorage.setItem("candado-ya", "1"); }
+    else if (modo === "marca") { const m = sessionStorage.getItem("candado-ms"); if (!m) return; sessionStorage.removeItem("candado-ms"); ms = Number(m); }
+    navigator.locks.request(nombre, () => new Promise(r => { if (ms) setTimeout(r, ms); }));
+  } catch { /* sin navigator.locks */ }
+}, [CANDADO_AUTH, modo]);
+const avisoDelTope = p => p.evaluate(() => { const a = document.querySelector('[data-aviso-sesion]'); return a ? a.innerText.replace(/\s+/g, " ") : ""; });
+const botonReintentar = p => p.locator('[data-aviso-sesion] button', { hasText: "Reintentar" });
+await caso("ses-812-el-candado-de-auth-tomado-no-la-deja-en-cargando", async ({ p, ctx }) => {
+  const n = "ses-812-el-candado-de-auth-tomado-no-la-deja-en-cargando";
+  await tomarCandado(ctx, "siempre");
+  const t0 = Date.now(); const e0 = await abrir(p); const ms = Date.now() - t0;
+  const aviso = await avisoDelTope(p), reintentar = await botonReintentar(p).isVisible().catch(() => false);
+  ok(n, e0 === "login" && /otra pestaña/.test(aviso) && /Reintentar/.test(aviso) && reintentar && ms >= 9000 && ms < 16000,
+    `con el candado de Auth tomado desde antes de arrancar: ${e0} a los ${ms} ms · «${aviso.slice(0, 160)}» · «Reintentar» ${reintentar ? "a la vista" : "NO está"}`);
+});
+await caso("ses-813-reintentar-recarga-y-sin-el-candado-entra-como-siempre", async ({ p, s, ctx }) => {
+  const n = "ses-813-reintentar-recarga-y-sin-el-candado-entra-como-siempre";
+  await tomarCandado(ctx, "unaVez");
+  const e0 = await abrir(p);
+  if (e0 !== "login") throw new Error("a los 30 s no salió la pantalla de entrar (" + e0 + ")" + await queHabia(p, s));
+  const t0 = Date.now();
+  await Promise.all([p.waitForEvent("load", { timeout: 10000 }).catch(() => {}), botonReintentar(p).click({ timeout: 3000 })]);
+  const e1 = await esperarEntrada(p, 10000), ms = Date.now() - t0, aviso = await avisoDelTope(p);
+  ok(n, e1 === "login" && aviso === "" && ms < 8000, `«Reintentar» recarga y, sin el candado, la pantalla de entrar sale como siempre: ${e1} en ${ms} ms · aviso «${aviso.slice(0, 100)}»`);
+});
+await caso("ses-814-con-la-sesion-guardada-lo-que-contesta-tarde-no-cambia-nada", async ({ p, s, ctx }) => {
+  const n = "ses-814-con-la-sesion-guardada-lo-que-contesta-tarde-no-cambia-nada";
+  await tomarCandado(ctx, "marca");
+  await abrirYEntrar(p, s);
+  await p.evaluate(() => sessionStorage.setItem("candado-ms", "12000"));   // la carga siguiente arranca con el candado tomado 12 s
+  const salidas0 = s.salidas.length, t0 = Date.now();
+  await p.reload();
+  const e1 = await esperarEntrada(p, 20000), ms1 = Date.now() - t0, aviso = await avisoDelTope(p);
+  await p.waitForTimeout(Math.max(0, 16000 - (Date.now() - t0)));   // el candado se suelta a los 12 s: lo que conteste después ya no cuenta
+  const e2 = await estado(p), aviso2 = await avisoDelTope(p);
+  await Promise.all([p.waitForEvent("load", { timeout: 10000 }).catch(() => {}), botonReintentar(p).click({ timeout: 3000 }).catch(() => {})]);
+  const e3 = await esperarEntrada(p, 15000);
+  ok(n, e1 === "login" && /otra pestaña/.test(aviso) && /sigue guardada/.test(aviso) && ms1 < 16000 && e2 === "login" && aviso2 === aviso && e3 === "app" && s.salidas.length === salidas0,
+    `con la sesión guardada y el candado tomado 12 s: a los ${ms1} ms ${e1} («${aviso.slice(0, 120)}»); a los 16 s sigue ${e2} con el mismo aviso (${aviso2 === aviso}); «Reintentar» → ${e3}; salidas ${s.salidas.length - salidas0}`);
+});
+await caso("ses-816-con-el-candado-todavia-tomado-reintentar-vuelve-a-avisar", async ({ p, s, ctx }) => {
+  // (Central, 15:39) por donde no se diseñó: la otra pestaña sigue con el candado; «Reintentar» recarga y a los 10 s da el mismo aviso, no la pantalla
+  //   en blanco ni otra cosa
+  const n = "ses-816-con-el-candado-todavia-tomado-reintentar-vuelve-a-avisar";
+  await tomarCandado(ctx, "siempre");
+  const e0 = await abrir(p);
+  if (e0 !== "login") throw new Error("a los 30 s no salió la pantalla de entrar (" + e0 + ")" + await queHabia(p, s));
+  const aviso0 = await avisoDelTope(p), t0 = Date.now();
+  await Promise.all([p.waitForEvent("load", { timeout: 10000 }).catch(() => {}), botonReintentar(p).click({ timeout: 3000 })]);
+  const e1 = await esperarEntrada(p, 20000), ms = Date.now() - t0, aviso1 = await avisoDelTope(p), reintentar = await botonReintentar(p).isVisible().catch(() => false);
+  ok(n, e1 === "login" && aviso1 === aviso0 && /otra pestaña/.test(aviso1) && reintentar && ms >= 9000 && ms < 16000,
+    `con el candado todavía tomado, «Reintentar» recarga y a los ${ms} ms: ${e1} · el mismo aviso: ${aviso1 === aviso0} («${aviso1.slice(0, 100)}») · «Reintentar» ${reintentar ? "a la vista" : "NO está"}`);
+});
+await caso("ses-815-sin-candado-el-tope-no-sale", async ({ p, s }) => {
+  const n = "ses-815-sin-candado-el-tope-no-sale";
+  const e0 = await abrir(p);
+  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar (" + e0 + ")" + await queHabia(p, s));
+  await p.waitForTimeout(12000);
+  const aviso = await avisoDelTope(p);
+  ok(n, aviso === "", `la pantalla de entrar sin candado, 12 s después: ${aviso ? "salió «" + aviso.slice(0, 100) + "»" : "sin aviso"}`);
+});
+
 
 await browser.close();
 await servidor.close();
