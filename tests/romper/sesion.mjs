@@ -25,14 +25,14 @@ import { chromium } from "playwright";
 import { casosDeContrasena, nuevoServidor, instalar } from "./contrasena-casos.mjs";   // v10.84.197 — los mismos casos en las cinco apps
 import { faltan } from "../encabezados.mjs";   // v10.84.200 — los encabezados de seguridad que se piden (ses-540 y ses-541)
 import { encabezadosDeVercel } from "../../scripts/encabezados-vercel.mjs";   // v10.84.200 — y el servidor de la app los manda, como Vercel
+import { SIMULADA, ANON, carpetaLista, compilarSesion } from "../sesion-compilada.mjs";   // v10.84.212 — la app compilada una vez para las 9 partes
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = process.argv[2] || path.join(RAIZ, "tests", "salida", "sesion");
 const PARTE = process.env.SESION_PARTE || "";
 const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" || PARTE === "7" || PARTE === "8" || PARTE === "9" ? "-" + PARTE : ""));
 fs.mkdirSync(OUT, { recursive: true });
-const SIMULADA = "https://simulada.supabase.co";
-const ANON = "llave-anon-simulada";
+// (SIMULADA y ANON vienen de tests/sesion-compilada.mjs: la misma base simulada para la compilación compartida y para esta tanda)
 // v10.84.203 — lo que contesta el depósito al bajar una imagen firmada (un PNG de 1×1)
 const PNG_1x1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 // v10.84.203 — la parte del archivo de un multipart/form-data (la de «cacheControl» no trae nombre ni tipo); sin multipart, el cuerpo tal cual
@@ -57,13 +57,20 @@ const res = [];
 const ok = (n, c, x = "") => res.push((c ? "PASA  " : "FALLA ") + n + (x ? "  · " + x : ""));
 const fin = () => { for (const r of res) console.log(r); };
 
-// ── compilar la app de hoy contra la simulada, y servirla ──
-const { build, preview } = await import("vite");
-try {
-  await build({ root: RAIZ, logLevel: "error", build: { outDir: DIST, emptyOutDir: true } });
-} catch (e) { ok("ses-00-compila", false, String(e.message).split("\n")[0]); fin(); process.exit(0); }
+// ── la app de hoy contra la simulada, y servirla ──
+// v10.84.212 — la que compiló probar.mjs UNA vez para las 9 partes (SESION_DIST_COMUN), si está lista (completa y de hoy: tests/sesion-compilada.mjs);
+//   si no (corrida sola, o la carpeta a medias o de otra versión), la suya, como antes. Antes cada parte compilaba la suya, las nueve a la vez al empezar
+//   el candado, y ses-123, ses-312 y ses-189 se quedaron «cargando».
+const { preview } = await import("vite");
+const COMUN = process.env.SESION_DIST_COMUN || "";
+const SERVIDA = COMUN && carpetaLista(COMUN, RAIZ) ? COMUN : DIST;
+if (SERVIDA === DIST) {
+  if (COMUN) console.log("sesion: la compilación compartida no está lista (a medias o de otra versión): compilo la mía");
+  try { await compilarSesion(RAIZ, DIST); }
+  catch (e) { ok("ses-00-compila", false, String(e.message).split("\n")[0]); fin(); process.exit(0); }
+} else console.log("sesion: uso la compilación compartida (" + path.relative(RAIZ, COMUN) + ")");
 {
-  const dir = path.join(DIST, "assets");
+  const dir = path.join(SERVIDA, "assets");
   const js = fs.readdirSync(dir).filter(f => f.endsWith(".js")).map(f => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
   if (js.includes("uvhardaeooaxjrrgdjwa") || !js.includes("simulada.supabase.co")) {
     ok("ses-00-sin-produccion", false, "el compilado trae la base de producción o no trae la simulada: no se corre nada");
@@ -72,7 +79,7 @@ try {
 }
 // (16-oct, la auditoría del candado: era el 5190, el del banco de «plan»; de a 6 tandas corrieron juntas y «plan» no pudo servir su banco. Ahora un
 //   puerto fuera de los de los bancos, 5183-5199; can-g10 lo vigila)
-const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "9" ? { port: 5478 } : PARTE === "8" ? { port: 5477 } : PARTE === "7" ? { port: 5476 } : PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
+const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: SERVIDA }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "9" ? { port: 5478 } : PARTE === "8" ? { port: 5477 } : PARTE === "7" ? { port: 5476 } : PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
 const BASE = String(servidor.resolvedUrls?.local?.[0] || "http://127.0.0.1:5470/").replace(/\/$/, "");
 const ORIGEN = new URL(BASE).origin;
 

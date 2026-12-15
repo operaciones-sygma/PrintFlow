@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { faltan } from "../encabezados.mjs";   // v10.84.200 — los encabezados de seguridad que se piden (can-g14)
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -262,6 +262,43 @@ try {
   ok("can-g10 ningún puerto de banco se repite y ningún servidor propio de una tanda usa el de un banco", bancos.length >= 15 && !repetidos.length && !chocan.length,
     `${bancos.length} bancos; repetidos: ${repetidos.map(b => b.tanda + " " + b.puerto).join(", ") || "ninguno"}; servidores propios en puerto de banco: ${chocan.map(c => c.archivo + " " + c.puerto).join(", ") || "ninguno"} (de ${propios.length} propios)`);
 } catch (e) { ok("can-g10 los puertos se pudieron revisar", false, e?.message || String(e)); }
+// v10.84.212 — can-g17: la app de la tanda `sesion` se compila UNA vez para sus 9 partes (tests/sesion-compilada.mjs; ses-123, ses-312 y ses-189 se quedaron
+//   «cargando» con las nueve compilando a la vez). Una carpeta compartida a medias (sin la marca, que se escribe al final), vieja (cambió lo que entra a la
+//   compilación: otra huella) o con la marca rota NO se usa: la parte compila la suya. La de hoy, completa, sí. Con un repo de mentira.
+try {
+  const { huellaDeLaApp, carpetaLista, MARCA } = await import(pathToFileURL(path.join(RAIZ, "tests", "sesion-compilada.mjs")).href);
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), "sesion-comun-"));
+  try {
+    fs.mkdirSync(path.join(r, "src"), { recursive: true });
+    fs.writeFileSync(path.join(r, "src", "App.jsx"), "export default 1;\n");
+    fs.writeFileSync(path.join(r, "index.html"), "<!doctype html>");
+    fs.writeFileSync(path.join(r, "package.json"), "{}");
+    const dist = path.join(r, "dist");
+    fs.mkdirSync(dist);
+    fs.writeFileSync(path.join(dist, "index.html"), "<!doctype html>");
+    const sinMarca = carpetaLista(dist, r), h1 = huellaDeLaApp(r);
+    fs.writeFileSync(path.join(dist, MARCA), JSON.stringify({ huella: h1 }));
+    const lista = carpetaLista(dist, r);
+    fs.writeFileSync(path.join(r, "src", "App.jsx"), "export default 2;\n");   // cambió la app: la compilada ya es vieja
+    const h2 = huellaDeLaApp(r), vieja = carpetaLista(dist, r);
+    fs.writeFileSync(path.join(dist, MARCA), "{ a medias");
+    const rota = carpetaLista(dist, r);
+    ok("can-g17 la app de sesion compilada una vez: una carpeta a medias, vieja o con la marca rota no se usa; la de hoy, completa, sí",
+      !sinMarca && lista && h1 !== h2 && !vieja && !rota, JSON.stringify({ sinMarca, lista, cambiaLaHuella: h1 !== h2, vieja, rota }));
+  } finally { fs.rmSync(r, { recursive: true, force: true }); }
+} catch (e) { ok("can-g17 la compilación compartida de sesion se pudo probar", false, e?.message || String(e)); }
+// can-g18: probar.mjs la compila una vez antes de arrancar las partes (en un proceso aparte y en tests/salida, fuera de git: la huella de la carpeta del
+//   candado no cambia) y sesion.mjs la sirve sólo si está lista; si no, compila la suya, como antes
+try {
+  const probar = fs.readFileSync(path.join(RAIZ, "scripts", "probar.mjs"), "utf8"), ses = fs.readFileSync(path.join(RAIZ, "tests", "romper", "sesion.mjs"), "utf8");
+  const enProbar = /correrNode\(path\.join\(RAIZ, "tests", "sesion-compilada\.mjs"\)/.test(probar) && /process\.env\.SESION_DIST_COMUN = /.test(probar)
+    && /"tests", "salida", "sesion-dist-comun"/.test(probar);
+  const enSesion = /carpetaLista\(COMUN, RAIZ\) \? COMUN : DIST/.test(ses) && /compilarSesion\(RAIZ, DIST\)/.test(ses) && /outDir: SERVIDA/.test(ses);
+  let ignorada = false;
+  try { execFileSync("git", ["check-ignore", "-q", "tests/salida/sesion-dist-comun/index.html"], { cwd: RAIZ, env: SIN_GIT, stdio: "pipe" }); ignorada = true; } catch { ignorada = false; }
+  ok("can-g18 probar.mjs compila la app de sesion una vez (aparte y fuera de git) y cada parte la sirve sólo si está lista; si no, compila la suya",
+    enProbar && enSesion && ignorada, JSON.stringify({ enProbar, enSesion, ignorada }));
+} catch (e) { ok("can-g18 se pudo revisar", false, e?.message || String(e)); }
 // v10.84.163 — can-g11: con el GIT_DIR (y compañía) de OTRO repo en el ambiente —como dentro de un gancho lanzado desde un git worktree, que pasa la ruta
 //   ABSOLUTA de su carpeta de git con GIT_COMMON_DIR, GIT_INDEX_FILE y GIT_WORK_TREE—, lo de git de esta prueba tiene que pasar igual y no tocar ese
 //   repo. En Almacén, la prueba de su candado heredó esas variables al subir desde un worktree y sus commits de prueba cayeron en el repo de verdad

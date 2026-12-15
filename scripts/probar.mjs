@@ -279,6 +279,17 @@ async function tanda(t, { solo = null, intento = 1 } = {}) {
 }
 
 const inicio = performance.now();
+// v10.84.212 — la app de la tanda `sesion` se compila UNA vez para sus 9 partes. Antes cada parte compilaba la suya, las nueve a la vez al empezar (no
+//   tienen banco: corren juntas con las demás tandas sin banco), y ses-123, ses-312 y ses-189 se quedaron «cargando» (Central, 15-dic: «tres en dos días
+//   es un patrón»). En un proceso aparte, para que las variables de la base simulada no lleguen a las demás tandas; cada parte la usa sólo si está lista
+//   (completa y de hoy) y si no, compila la suya. La carpeta va en tests/salida (fuera de git: la huella de la carpeta del candado no cambia).
+//   PROBAR_SESION_COMUN=0 lo apaga (cada parte compila la suya, como antes).
+if (process.env.PROBAR_SESION_COMUN !== "0" && elegidas.some(t => t.romper === "tests/romper/sesion.mjs")) {
+  const comun = path.join(RAIZ, "tests", "salida", "sesion-dist-comun");
+  const r = await correrNode(path.join(RAIZ, "tests", "sesion-compilada.mjs"), [comun]);
+  if (r.codigo === 0) process.env.SESION_DIST_COMUN = comun;
+  else console.log("probar: no se pudo compilar la app de sesion una vez; cada parte compila la suya:\n" + r.salida.trim().split("\n").slice(-3).join("\n"));
+}
 // v10.84.81 — las tandas CON banco (vite + navegador) van de a lo más PARALELO a la vez (PROBAR_PARALELO, 7): con 11 juntas Windows se
 //   quedaba sin puertos (net::ERR_NO_BUFFER_SPACE: cada caso abre una página que le pide 10-20 archivos al banco) y el candado frenó dos
 //   veces seguidas el 12-oct por pruebas que no habían fallado (folio/inv-58 y detalle/det-134, las dos sin segunda oportunidad). Con 10
