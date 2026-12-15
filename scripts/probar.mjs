@@ -36,6 +36,7 @@ const TANDAS = [
   { nombre: "ctp", romper: "tests/romper/ctp.mjs" },
   // sin banco: quién puede escribir con las RPC que no pasaban por pf_puede_escribir() (v10.84.39); cada caso se deshace
   { nombre: "permisos", romper: "tests/romper/permisos.mjs" },
+  { nombre: "vendedor-al-ligar", romper: "tests/romper/vendedor-al-ligar.mjs" },   // v10.84.214: el vendedor al ligar, contra la base (se deshace)
   // sin banco: cómo se firman las fotos (el código vivo de App.jsx contra un Storage simulado que cuenta peticiones)
   { nombre: "firmas", romper: "tests/romper/firmas.mjs" },
   // sin banco: que las consultas grandes lleguen completas aunque el servidor conteste máximo 1,000 renglones (v10.84.61)

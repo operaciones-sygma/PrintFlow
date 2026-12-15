@@ -1,2 +1,4 @@
 # El candado de git es un script de sh: con CRLF falla («/bin/sh^M»). Siempre LF.
 .githooks/* text eol=lf
+# v10.84.214 — las migraciones de texto llevan su ancla tal cual en pg_get_functiondef: con CRLF no cuadra (no hacen nada y lo dicen).
+docs/migrations/v10.84.214*.sql text eol=lf
