@@ -6568,12 +6568,19 @@ function preguntaJalar(lista,todas,alConfirmar){
   const vivo=x=>x&&x.isConnected&&typeof x.focus==="function";
   return {...textoJalar(lista,todas),confirmColor:lista.every(recibeDeMaquila)?tintaAA(C.maqin,5):tintaAA(C.sal,5),
     jalar:lista.map(o=>({id:o.id,pn:nombreDeOrden(o),stage:o.stage,maq:o.current_machine||null})),
-    onConfirm:async()=>{await alConfirmar();requestAnimationFrame(()=>{if(!doc)return;
+    // v10.84.210 — el foco se decide cuando React ya quitó la pregunta, que se va en el mismo render que el renglón que se pasó. Con un solo cuadro, a
+    //   veces el cuadro llegaba antes que ese render: el botón que preguntó todavía existía, el foco iba a él y se perdía con su renglón (al <body>).
+    //   Lo destapó pla-18, inestable en el candado de la 209 (15-dic) y 2 de 6 sola. Si la pregunta no se va en 1 s, se decide como antes.
+    onConfirm:async()=>{await alConfirmar();const t0=Date.now();
       const deLaPregunta=x=>!!(x&&x.closest&&x.closest('[aria-labelledby="dlg-confirm-titulo"]'));
-      const a=doc.activeElement;if(a&&a!==doc.body&&a.isConnected&&!deLaPregunta(a))return;   // el foco ya está en algún lado
-      if([...doc.querySelectorAll('[role="dialog"]')].some(d=>!deLaPregunta(d)))return;   // otra ventana abierta (el detalle): ella cuida su foco
-      const s=vivo(b)?b:despues.find(vivo)||doc.querySelector('[data-accion="asignar-folio-oc"]')||doc.querySelector('section[aria-label="En la planta"]');
-      if(s){if(s.tagName==="SECTION")s.setAttribute("tabindex","-1");s.focus()}})},
+      const enfocar=()=>{if(!doc)return;
+        const a=doc.activeElement;if(a&&a!==doc.body&&a.isConnected&&!deLaPregunta(a))return;   // el foco ya está en algún lado
+        if([...doc.querySelectorAll('[role="dialog"]')].some(d=>!deLaPregunta(d)))return;   // otra ventana abierta (el detalle): ella cuida su foco
+        // v10.84.210 — y si se pasó la última de la lista, al aviso de la lista vacía (`data-en-la-planta`, como la <section>): se perdía al <body>
+        const s=vivo(b)?b:despues.find(vivo)||doc.querySelector('[data-accion="asignar-folio-oc"]')||doc.querySelector('[data-en-la-planta]');
+        if(s){if(s.matches("[data-en-la-planta]")&&!s.hasAttribute("tabindex"))s.setAttribute("tabindex","-1");s.focus()}};
+      const esperar=()=>{if(!doc||!doc.querySelector('[aria-labelledby="dlg-confirm-titulo"]')||Date.now()-t0>1000)enfocar();else requestAnimationFrame(esperar)};
+      requestAnimationFrame(esperar)},
     onCancel:()=>requestAnimationFrame(()=>{if(vivo(b))b.focus()})};
 }
 // si una orden de la pregunta cambió de lugar con ella abierta (otra persona la movió), qué decir; si no, null
@@ -6630,7 +6637,8 @@ function EnLaPlanta({orders,todas,buscando,onJalar,onDetalle,ocupada}){
   const ATRAS=["ready","placas_listas","ctp","proof_client","proof_printing","design","draft"];
   const atras=resto.filter(o=>!sePuedeJalar(o)&&!ETAPAS_MAQUILA.includes(o.stage)).sort((a,b)=>{const ia=ATRAS.indexOf(a.stage),ib=ATRAS.indexOf(b.stage);return (ia<0?99:ia)-(ib<0?99:ib)||prioSort(a,b)});
   const maquila=resto.filter(o=>ETAPAS_MAQUILA.includes(o.stage)&&!sePuedeJalar(o)).sort(prioSort);
-  if(!lista.length)return <div role="status" style={{textAlign:"center",padding:"36px 20px"}}>
+  // v10.84.210 — con el último renglón pasado, la lista vacía es este aviso (no la <section>): el foco viene aquí, no al <body>
+  if(!lista.length)return <div role="status" data-en-la-planta tabIndex={-1} style={{textAlign:"center",padding:"36px 20px"}}>
     <div style={{fontSize:15,fontWeight:700,color:C.tx}}>{buscando?"Ninguna orden en la planta con «"+buscando+"»":"Nada en la planta"}</div>
     <div style={{fontSize:12,color:C.t2,marginTop:4}}>{buscando?"Puede estar en «Por foliar» o ya entregada.":"Todo lo que va a salir ya está en «Por foliar»."}</div>
   </div>;
@@ -6639,7 +6647,7 @@ function EnLaPlanta({orders,todas,buscando,onJalar,onDetalle,ocupada}){
   const titulo={fontSize:14,fontWeight:800,letterSpacing:"-0.005em",color:C.tx,margin:"18px 0 8px",display:"flex",alignItems:"baseline",gap:6,flexWrap:"wrap"};
   const plegable={marginTop:14,background:C.card,border:"1px solid "+C.bd,borderRadius:14,overflow:"hidden"};
   const resumen={cursor:"pointer",fontSize:13.5,fontWeight:700,color:C.tx,display:"flex",alignItems:"center",gap:8,listStyle:"none",padding:"0 12px",minHeight:44,flexWrap:"wrap"};
-  return <section aria-label="En la planta">
+  return <section aria-label="En la planta" data-en-la-planta>
     <p style={{fontSize:12,color:C.t2,margin:"0 0 4px",maxWidth:720}}>Lo que todavía no llega a Salidas y dónde va. Si una ya está lista y Gerardo no la ha pasado, pásala tú: a él le llega aviso. Si una maquila ya llegó del proveedor, recíbela tú: le llega aviso a quien la lleva.</p>
     {ocs.length>0&&<>
       <h3 style={titulo}>OC que esperan a alguna orden <span style={{fontSize:12,fontWeight:600,color:C.t2}}>({ocs.length}) · para foliar la OC entera, todas tienen que estar en Salidas</span></h3>

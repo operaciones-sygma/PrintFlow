@@ -159,7 +159,11 @@ await caso("pla-18-con-el-teclado-de-principio-a-fin", "", async p => {
   // Enter en «Pasar a Salidas», Tab al sí, Enter: se pasa, y el foco no se pierde: va al «Pasar a Salidas» que seguía (P-0723)
   await botonDe(p, "P-0721").focus(); await p.keyboard.press("Enter"); await espera(p, 300);
   await p.keyboard.press("Tab"); const enSi = await p.evaluate(() => (document.activeElement?.textContent || "").trim());
-  await p.keyboard.press("Enter"); await espera(p, 900);
+  await p.keyboard.press("Enter");
+  // v10.84.209 — como pla-19 (v10.84.206): espera a que se haga y a que el foco llegue a una orden (hasta 6 s y 3 s), no 900 ms fijos. Bajo la carga del
+  //   candado de la 209 (15-dic, de a 2 con Parsec) midió antes de que el foco llegara («BODY»; INESTABLE). Si el foco de verdad se pierde, sigue cayendo.
+  { const t0 = Date.now(); while (Date.now() - t0 < 6000 && !/jalar:P-0721/.test(await log(p))) await espera(p, 100); }
+  await p.waitForFunction(() => { const a = document.activeElement; return !!(a && a !== document.body && a.closest("[data-orden]")); }, null, { timeout: 3000 }).catch(() => {});
   const l = await log(p);
   const foco = await p.evaluate(() => { const a = document.activeElement; const f = a && a.closest("[data-orden]"); return f ? f.getAttribute("data-orden") + " · " + a.textContent.trim() : (a ? a.tagName + (a.getAttribute("aria-label") ? "[" + a.getAttribute("aria-label") + "]" : "") : "nada"); });
   ok("pla-18-con-el-teclado-de-principio-a-fin", /Sí, ya está lista/.test(enSi) && /jalar:P-0721/.test(l) && /OP-P-0723 · .*Pasar a Salidas/.test(foco),
@@ -437,6 +441,54 @@ await caso("pla-89-sin-enviar-y-sin-proveedor", "caso=maquila", async p => {
   catch (e) { t = "(" + e.message.split("\n")[0] + ")"; }
   ok("pla-89-sin-enviar-y-sin-proveedor", /no la marcó como enviada/.test(t) && !/null|undefined|\(\)/.test(t), `pregunta «${t.slice(0, 220)}»`);
 });
+
+// ── v10.84.210 — el foco después de «Pasar a Salidas» (pla-18 salió inestable en el candado de la 209: el cuadro que decide el foco llegaba antes que el
+//   render que quita el renglón). Vuelta 2, por donde no se diseñó (Central, 15-dic 11:53): Enter-Enter, la base que no la pasa, el último renglón de la
+//   lista, el clic afuera con la pregunta abierta, y 1366 y 1920.
+const focoAhora = p => p.evaluate(() => { const a = document.activeElement; if (!a || a === document.body) return "BODY";
+  const f = a.closest("[data-orden]"); if (f) return f.getAttribute("data-orden") + " · " + a.textContent.trim();
+  return a.tagName + (a.getAttribute("aria-label") ? "[" + a.getAttribute("aria-label") + "]" : "") + (a.hasAttribute("data-en-la-planta") ? "{en-la-planta}" : "") + " «" + (a.textContent || "").trim().slice(0, 50) + "»"; });
+const esperarPase = async (p, pn) => { const t0 = Date.now(); while (Date.now() - t0 < 6000 && !new RegExp("jalar:" + pn).test(await log(p))) await espera(p, 100); };
+const esperarFoco = p => p.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => {});
+await caso("pla-90-enter-enter-pasa-una-vez-y-el-foco-sigue", "", async p => {
+  await botonDe(p, "P-0721").focus(); await p.keyboard.press("Enter"); await espera(p, 300);
+  await p.keyboard.press("Tab"); await p.keyboard.press("Enter"); await p.keyboard.press("Enter");
+  await esperarPase(p, "P-0721"); await espera(p, 400); await esperarFoco(p);
+  const l = await log(p), foco = await focoAhora(p);
+  ok("pla-90-enter-enter-pasa-una-vez-y-el-foco-sigue", cuenta(l, "jalar:P-0721") === 1 && /OP-P-0723 · .*Pasar a Salidas/.test(foco),
+    `Enter-Enter en «Sí, ya está lista»: la pasó ${cuenta(l, "jalar:P-0721")} ${cuenta(l, "jalar:P-0721") === 1 ? "vez" : "veces"} · el foco queda en: ${foco}`);
+});
+await caso("pla-91-si-la-base-no-la-pasa-el-foco-regresa", "falla=1", async p => {
+  await botonDe(p, "P-0721").focus(); await p.keyboard.press("Enter"); await espera(p, 300);
+  await p.keyboard.press("Tab"); await p.keyboard.press("Enter");
+  { const t0 = Date.now(); while (Date.now() - t0 < 6000 && !/la base rechazó/.test(await log(p))) await espera(p, 100); }
+  await espera(p, 400); await esperarFoco(p);
+  const foco = await focoAhora(p), sigue = await botonDe(p, "P-0721").count();
+  ok("pla-91-si-la-base-no-la-pasa-el-foco-regresa", sigue === 1 && /OP-P-0721 · .*Pasar a Salidas/.test(foco), `P-0721 ${sigue ? "sigue en la lista" : "SE FUE"} · el foco queda en: ${foco}`);
+});
+await caso("pla-92-la-ultima-de-la-lista-el-foco-no-se-pierde", "buscar=P-0721", async p => {
+  await botonDe(p, "P-0721").focus(); await p.keyboard.press("Enter"); await espera(p, 300);
+  await p.keyboard.press("Tab"); await p.keyboard.press("Enter");
+  await esperarPase(p, "P-0721"); await espera(p, 400); await esperarFoco(p);
+  const foco = await focoAhora(p), t = ((await p.evaluate(() => document.activeElement?.innerText || "")) || "").replace(/\s+/g, " ");
+  ok("pla-92-la-ultima-de-la-lista-el-foco-no-se-pierde", /\{en-la-planta\}/.test(foco) && /Ninguna orden en la planta con «P-0721»/.test(t),
+    `con sólo P-0721 en la lista (el buscador), pasada: el foco queda en: ${foco}`);
+});
+await caso("pla-93-clic-afuera-con-la-pregunta-no-pasa-y-el-foco-no-se-pierde", "", async p => {
+  await botonDe(p, "P-0721").focus(); await p.keyboard.press("Enter"); await espera(p, 300);
+  await p.mouse.click(6, 6); await espera(p, 600);
+  const l = await log(p), abierta = await p.getByRole("dialog").count(), foco = await focoAhora(p);
+  ok("pla-93-clic-afuera-con-la-pregunta-no-pasa-y-el-foco-no-se-pierde", !/jalar:P-0721/.test(l) && (abierta ? foco !== "BODY" : /OP-P-0721 · .*Pasar a Salidas/.test(foco)),
+    `clic afuera con la pregunta abierta: ${/jalar:P-0721/.test(l) ? "LA PASÓ" : "no la pasa"} · la pregunta ${abierta ? "sigue" : "se cerró"} · el foco queda en: ${foco}`);
+});
+for (const [an, al] of [[1366, 768], [1920, 1080]])
+  await caso("pla-94-a-" + an + "-el-foco-sigue-y-se-ve", "", async p => {
+    await botonDe(p, "P-0721").focus(); await p.keyboard.press("Enter"); await espera(p, 300);
+    await p.keyboard.press("Tab"); await p.keyboard.press("Enter");
+    await esperarPase(p, "P-0721"); await espera(p, 400); await esperarFoco(p);
+    const foco = await focoAhora(p), r = await p.evaluate(() => { const a = document.activeElement; if (!a || a === document.body) return null; const b = a.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, vh: innerHeight }; });
+    ok("pla-94-a-" + an + "-el-foco-sigue-y-se-ve", /OP-P-0723 · .*Pasar a Salidas/.test(foco) && !!r && r.top >= 0 && r.bottom <= r.vh, `a ${an}: el foco queda en: ${foco} · ${JSON.stringify(r)}`);
+  }, { width: an, height: al });
 
 await browser.close();
 for (const r of res) console.log(r);
