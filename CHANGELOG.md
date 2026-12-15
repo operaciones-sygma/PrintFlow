@@ -56,6 +56,11 @@ Lo destapó la búsqueda de la «cargando» de la tanda `sesion` (Central, 15-di
   - pero en las pruebas cada caso abre su propio contexto, sin otra pestaña que lo tome.
 - Con el diagnóstico, la próxima dirá qué había.
 
+**En producción.** 15-dic, READY a las 16:45:45, `dpl_D9YE4WRgeVSz2fSv4EjdqrBfW1pV` (9edda9d), en un solo push con la 211, la 212 y los documentos de «En producción» de la 210. Los dos dominios sirven `index-CgQO17pK.js`, el de la compilación del candado, con el aviso del tope.
+- **El candado** (16:03:41): 4123 de 4123 (9 nuevas: 2 de la 212 y 7 de la 213), de a 2, en 2489 s, a la primera y sin inestables; 0 eventos 4231/4266. El de las 14:36 (la 211 y la 212) frenó por folio/inv-140, la red (arriba).
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152.
+- **Vuelta atrás:** promover `dpl_LtbMdh7ALT6K5VV1vQFNXmyAQBT7` (05c7ae4, la app de la 210), o `git revert --no-edit 5265d94`, luego `git checkout 47f5041 -- tests/LEEME.md` con su commit, y subir (ensayada en una copia aparte, sin conflictos: deja todo lo que prueba el candado como 47f5041). La base no cambió con ella.
+
 ## v10.84.212 — La app de la tanda `sesion` se compila una vez para sus 9 partes (sólo pruebas) — 15-dic-2026
 
 Central, 15-dic (13:13): ses-189 fue la tercera «cargando» de la tanda `sesion` en dos días (ses-123 y ses-312, el 14-dic), un patrón que pide arreglo y no sólo la marca. Las tres cayeron con «al abrir no salió la pantalla de entrar (cargando)»: en 30 s la app no enseñó la pantalla de entrar. Solas pasaban.
@@ -100,6 +105,8 @@ Central, 15-dic (13:13): ses-189 fue la tercera «cargando» de la tanda `sesion
   - un tope con «Reintentar» en la app.
 - La otra inestable, ses-192, fue la red de Windows: `net::ERR_NO_BUFFER_SPACE` al abrir.
 
+**En producción.** 15-dic, con la 213 (READY a las 16:45:45, `dpl_D9YE4WRgeVSz2fSv4EjdqrBfW1pV`, 9edda9d): son sólo pruebas y documentos; el candado, en la entrada de la 213.
+
 ## v10.84.211 — pla-19 ya no mide el foco a media transición (sólo pruebas) — 15-dic-2026
 
 Central dejó pla-19 abierta al subir la 210 (12:11): con el código de antes caía 2 de 10, con el arreglo 2 de 41, y no se le encontraba causa. Se pidió seguir buscándola después del candado.
@@ -127,6 +134,8 @@ Central dejó pla-19 abierta al subir la 210 (12:11): con el código de antes ca
   - sola dio 4 de 4; se marcó revisada, la carga del candado;
   - es la tercera de la tanda `sesion` en dos días (ses-123 y ses-312 el 14-dic): un patrón;
   - las 9 partes de `sesion` compilan cada una la misma app. El arreglo propuesto, compilarla una vez para las 9, queda por decidir con Central.
+
+**En producción.** 15-dic, con la 213 (READY a las 16:45:45, `dpl_D9YE4WRgeVSz2fSv4EjdqrBfW1pV`, 9edda9d): son sólo pruebas y documentos; el candado, en la entrada de la 213.
 
 ## v10.84.210 — «Pasar a Salidas» con el teclado ya no pierde el foco — 15-dic-2026
 
