@@ -12,6 +12,36 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.210 — «Pasar a Salidas» con el teclado ya no pierde el foco — 15-dic-2026
+
+Lo destapó el candado de la v10.84.209 (15-dic): planta/pla-18 pasó a la segunda. Central pidió la 210 completa (11:53): la verificación, una vuelta 2 corta alrededor de `preguntaJalar`, el sabotaje y un solo push con su candado, junto con los documentos de «En producción» de la 209 (así la vuelta atrás de un clic de la 210 es la app de la 209).
+
+**Qué pasaba.**
+- En «En la planta» (Karla), al confirmar «Pasar a Salidas», `preguntaJalar` decide a dónde va el foco en el cuadro siguiente (`requestAnimationFrame`). Lo normal es que vaya al «Pasar a Salidas» que seguía.
+- La pregunta y el renglón que se pasa se quitan en el mismo render de React. A veces ese cuadro llegaba ANTES que el render: el botón que preguntó todavía existía, el foco se iba a él y se perdía con su renglón (al `<body>`). Con el teclado, había que volver a empezar.
+- Es de antes: el mismo código desde la v10.84.116. Sólo afecta el foco; nada de dinero ni de datos.
+- La prueba (pla-18) esperaba 900 ms fijos. Bajo la carga del candado salió inestable. Ya esperando la acción y el foco, sola falló 2 de 6: no era la espera.
+
+**Qué se cambió.**
+- `preguntaJalar`: el foco se decide cuando la pregunta ya no está en la página (se quita en el mismo render que el renglón), con un tope de 1 s. Si la orden no se pasó (la base la rechazó), el foco regresa al botón que preguntó, como antes.
+- **El último renglón** (lo encontró la vuelta 2, por la pregunta de Central). Con la lista vacía, «En la planta» pinta su aviso («Nada en la planta», o «Ninguna orden en la planta con «…»» al buscar), no la `<section>`, y el foco, que la buscaba, se perdía al `<body>`. Ahora el aviso y la sección llevan `data-en-la-planta` y el foco va ahí.
+- pla-18 espera la acción (hasta 6 s) y que el foco llegue a una orden (hasta 3 s), como pla-19 desde la 206. Si el foco de verdad se pierde, sigue cayendo.
+
+**Cómo se probó.**
+- **La verificación**: pla-18 sola, 10 de 10 con el arreglo, y la tanda planta completa, 55 de 55.
+- **Vuelta 2** (pla-90 a pla-94, 6 casos), 10 veces cada uno, todos en verde:
+  - Enter-Enter en «Sí, ya está lista»: la pasa una vez y el foco sigue;
+  - la base que no la pasa: el foco regresa al botón;
+  - el último renglón (con el buscador): el foco va al aviso de la lista vacía;
+  - el clic afuera con la pregunta abierta: no la pasa y el foco no se pierde;
+  - a 1366 y a 1920: el foco sigue y se ve.
+  - Ya los cuidaban de antes Esc (pla-11 y pla-82), el doble clic en «Sí» (pla-13) y el de «Pasar» (pla-14).
+- **Los sabotajes**, con todo en commit:
+  - con el foco otra vez en el primer cuadro, pla-18 cayó 1 de 10;
+  - sin el aviso de la lista vacía como lugar del foco, pla-92 cayó 10 de 10;
+  - después, `git diff --quiet HEAD` salió limpio.
+- **pla-19** (la misma pregunta desde el aviso de la OC, inestable el 14-dic) tiene además algo propio del camino de la OC que no se encontró. Con el código de antes cayó 2 de 10; con el arreglo, 2 de 41. Con un rastro del foco, 20 de 20, sin reproducir. Queda anotado: si sale inestable en un candado, frena (la misma en 14 días). Entonces se mide con un rastro de `focusin`/`focusout` y de cuándo se va la pregunta, puesto sólo para medir.
+
 ## v10.84.209 — Las facturas sin orden que juntas dan el total se dicen y se ligan de un clic, y «Facturar por partes» llega llena — 15-dic-2026
 
 El encargo vino de Marcelo (15-dic, 09:44:27: «sí, pásaselo a la sesión de PrintFlow»), por CobranzaFlow y con el aviso a Central. El caso:
