@@ -90,6 +90,14 @@ El encargo vino de Marcelo (15-dic, 09:44:27: «sí, pásaselo a la sesión de P
 - La P-0908 de verdad: si Karla ya la ligó a mano, se queda así.
 - El plan matriz de la OC, «Facturar siguiente parte» y las otras puertas de «Facturar por partes» (la ficha y el detalle, que abren sin nada lleno).
 
+**En producción.** 15-dic, READY a las 11:47:04, `dpl_DvrvrTSDRzE4VGrX3rWxCySC5ga6` (13f34fe). Los dos dominios sirven `index-CeRrtqcW.js`, el de la compilación del candado.
+- **El primer intento no llegó al candado.** El push de las 10:57:34 falló con «Could not resolve host: github.com», antes del pre-push: ninguna prueba corrió y GitHub no cambió.
+  - La red de la PC se cayó de 10:56 a 11:02:30: TeamViewer perdió su conexión y tampoco resolvía su servidor (error 11001).
+  - En el System no hubo ningún evento de la red: el proveedor o el módem, como el 1-dic.
+- **El candado** (11:04:34, con TIME_WAIT en 33): 4108 de 4108 (75 nuevas), de a 2 con Parsec, en 2502 s; una pasó a la segunda, planta/pla-18 (el teclado en «En la planta»): era la app, una carrera del foco al pasar a Salidas que viene desde la 116 (el cuadro que decide el foco llegaba antes que el render que quita el renglón); se arregló en la v10.84.210, que sube junto con estos documentos.
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152. El JS publicado trae «suman», «Ligar» y «No se pudo llenar».
+- **Vuelta atrás:** promover `dpl_9ETxoFfagAEkGTMwxWLLeCV34nz7` (37f12bd, la app de la 208) desde la lista de despliegues de Vercel, o `git revert --no-edit 37ecb3d cbf6bf4 09b21ef`, luego `git checkout 37f12bd -- tests/LEEME.md` con su commit, y subir (ensayada en una copia aparte, sin conflictos: deja todo lo que prueba el candado como 37f12bd; sólo cambian los documentos). La base no cambió.
+
 ## v10.84.208 — «No es de esta orden» en la letra de la app, lo escrito ya no se pierde con un Esc o un clic afuera, y su teclado se queda en ella — 14-dic-2026
 
 Central lo pasó con el sí de Marcelo (14-dic, 10:38:53: «sí, pásaselo a PrintFlow»). Haciendo la guía de Noemí, la ventana «No es de esta orden» salía con letra Times (la captura de la hoja 12).
