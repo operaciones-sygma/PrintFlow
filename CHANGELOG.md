@@ -12,6 +12,50 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.212 — La app de la tanda `sesion` se compila una vez para sus 9 partes (sólo pruebas) — 15-dic-2026
+
+Central, 15-dic (13:13): ses-189 fue la tercera «cargando» de la tanda `sesion` en dos días (ses-123 y ses-312, el 14-dic), un patrón que pide arreglo y no sólo la marca. Las tres cayeron con «al abrir no salió la pantalla de entrar (cargando)»: en 30 s la app no enseñó la pantalla de entrar. Solas pasaban.
+
+**Qué pasaba.**
+- Las 9 partes de `sesion` no tienen banco, así que `probar.mjs` las arranca todas a la vez.
+- Cada parte compilaba su propia copia de la MISMA app (`vite build`) en `tests/salida/sesion-dist-N`: nueve compilaciones juntas al arrancar. Sola, la compilación tarda 5.7 s.
+
+**Qué se cambió.**
+- `probar.mjs` compila la app una vez, en un proceso aparte (`tests/sesion-compilada.mjs`), en `tests/salida/sesion-dist-comun`, antes de arrancar las tandas, y se la pasa a las partes (`SESION_DIST_COMUN`). Cada parte la sirve.
+- Sólo se usa si está lista:
+  - completa: la marca `.sesion-lista.json` se escribe al terminar, así que sin ella quedó a medias;
+  - de hoy: la huella de lo que entra a la compilación (`src`, `public`, `index.html`, `vite.config.js`, `package.json` y `package-lock.json`) y de la base simulada es la misma.
+- Si no está lista, la parte lo dice y compila la suya, como antes. Corrida sola, también compila la suya.
+- `PROBAR_SESION_COMUN=0` apaga la compartida. La carpeta va en `tests/salida/`, fuera de git.
+- La app no cambia.
+
+**Cómo se probó** (15-dic, de 13:23 a 13:50, con el commit hecho antes y la bitácora de inestables aparte).
+- **Tanda `candado`:** 18 de 18.
+  - can-g17, en un repo de mentira: la carpeta lista se usa; a medias (sin la marca), de otra versión (cambia un archivo de `src`) o con la marca rota, no.
+  - can-g18: el cableado de `probar.mjs` y `sesion.mjs`, y que la carpeta compartida no entra a git.
+- **`sesion` completa**, las 9 partes con la compartida: 555 de 555 en 607 s; dos pasaron a la segunda (abajo).
+- **Una compilación a la vez, no nueve** (muestreo de procesos cada medio segundo):
+  - la compartida corrió sola, de 13:23:56.1 a 13:24:01.8;
+  - las 9 partes nacieron a las 13:24:01.97;
+  - ninguna de sus carpetas cambió.
+- **Sabotaje**, por variable y por la marca, sin tocar código:
+  - sin la compartida (`PROBAR_SESION_COMUN=0`), sesion-6 compila la suya y pasa 28 de 28;
+  - con la marca de otra versión, dice «no está lista … compilo la mía» y pasa 27 de 28 (abajo);
+  - con la compartida lista, dice «uso la compilación compartida» y pasa 28 de 28;
+  - después, `git diff --quiet HEAD` salió limpio.
+
+**Lo que NO arregla: la «cargando» sigue.**
+- **ses-503 cayó sin carga.** Con la marca vieja, sesion-6 corrió sola, sin otra compilación ni otra carga (la suya terminó antes de la primera prueba). ses-503 cayó con la misma «al abrir no salió la pantalla de entrar (cargando)».
+- **ses-322**, en la completa: la casilla de entrar no apareció en 10 s (`locator.fill`). Parece la misma.
+- **La parte 6 sola, una y otra vez** (de 13:39 a 13:50): 21 corridas, 588 pruebas, sin ninguna «cargando», y una caída de la red de Windows (ses-521, `net::ERR_NO_BUFFER_SPACE` al abrir). Es rara: en la parte 6 sola, 1 de 672 (con la vuelta).
+- No era la carga de las nueve compilaciones, o no sólo eso. Las notas de ses-123, ses-312 y ses-189 en la bitácora («la carga de la PC») quedan en duda.
+- «Cargando» es la pantalla de App mientras `authChecked` está en false. `restaurarSesion` espera `supabase.auth.getSession()` sin tope, y sin sesión guardada eso ni toca la red. Si esa espera no regresa, hoy una persona se queda en «⏳ Cargando...».
+- **Queda abierta como bug.** Lo que sigue:
+  - que la prueba diga qué había cuando sale «cargando»: el texto, la consola, `navigator.locks.query()` y lo que la simulada no contestó;
+  - reproducirla;
+  - un tope con «Reintentar» en la app.
+- La otra inestable, ses-192, fue la red de Windows: `net::ERR_NO_BUFFER_SPACE` al abrir.
+
 ## v10.84.211 — pla-19 ya no mide el foco a media transición (sólo pruebas) — 15-dic-2026
 
 Central dejó pla-19 abierta al subir la 210 (12:11): con el código de antes caía 2 de 10, con el arreglo 2 de 41, y no se le encontraba causa. Se pidió seguir buscándola después del candado.
