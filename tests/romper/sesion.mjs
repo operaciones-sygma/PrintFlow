@@ -98,6 +98,7 @@ function simulada() {
   return {
     usuarios: USUARIOS(), porSid: new Map(), porRt: new Map(), cuenta: 0,
     salidas: [], peticiones: [], raras: [],
+    fallidas: [], consolaErr: [], enCurso: new Map(),   // v10.84.213 — lo que no bajó, lo que dijo la consola y lo que la simulada no ha contestado (queHabia)
     correos: [],       // v10.84.190 — lo que le llegó a Auth, tal cual, en cada entrada
     comoPidioPerfil: [],   // v10.84.190 — con qué función se pidió el perfil, en orden
     entradas: 0, renovaciones: 0, preguntasAuth: 0, perfiles: 0,
@@ -148,6 +149,14 @@ const sidDe = tok => { try { return JSON.parse(Buffer.from(tok.split(".")[1], "b
 const subDe = tok => { try { return JSON.parse(Buffer.from(tok.split(".")[1], "base64url").toString()).sub || null; } catch { return null; } };   // el auth.uid() de la base
 
 async function rutear(ctx, s) {
+  // v10.84.213 — para decir qué había si la app no enseña la pantalla de entrar (la «cargando» de ses-123, ses-312, ses-189 y ses-503, que cayeron sin
+  //   decirlo): lo de la app o de la simulada que no bajó, los errores de la consola (fuera de las fuentes, que se cortan a propósito) y lo que la app
+  //   le pidió a la simulada y todavía no tiene respuesta
+  const corta = u => { try { const x = new URL(u); return (x.origin === ORIGEN ? "" : "simulada:") + x.pathname.replace(/^.*\/assets\//, "assets/").replace("/rest/v1/", "").replace("/auth/v1/", "auth/"); } catch { return String(u).slice(0, 60); } };
+  ctx.on("request", r => { if (r.url().startsWith(SIMULADA)) s.enCurso.set(r, r.method() + " " + corta(r.url()) + " @" + Date.now()); });
+  ctx.on("requestfinished", r => { s.enCurso.delete(r); });
+  ctx.on("requestfailed", r => { s.enCurso.delete(r); const u = r.url(); if (u.startsWith(ORIGEN) || u.startsWith(SIMULADA)) s.fallidas.push(corta(u) + " " + (r.failure()?.errorText || "?") + " @" + Date.now()); });
+  ctx.on("console", m => { if (m.type() === "error" && !/fonts\.(googleapis|gstatic)\.com/.test(m.text() + " " + (m.location()?.url || ""))) s.consolaErr.push(m.text().replace(/\s+/g, " ").slice(0, 140)); });
   await ctx.routeWebSocket(/\/realtime\//, ws => ws.close());   // sin tiempo real: la app usa su respaldo (recarga cada 20 s)
   await ctx.route("**/*", async route => {
     const req = route.request();
@@ -332,9 +341,26 @@ async function esperarQuieto(valor, quieto = 3000, tope = 45000) {
   while (Date.now() - t0 < tope) { await new Promise(r => setTimeout(r, 200)); const n = valor(); if (n !== v) { v = n; desde = Date.now(); } else if (Date.now() - desde >= quieto) return true; }
   return false;
 }
-async function abrir(p) { await p.goto(BASE + "/"); return esperarEntrada(p); }
+async function abrir(p) { p.__abrio = Date.now(); await p.goto(BASE + "/"); return esperarEntrada(p); }
+// v10.84.213 — qué había cuando no salió la pantalla de entrar: la página (la raíz de React vacía = la app ni arrancó; «Cargando...» = la app esperando
+//   a Auth), lo que no bajó, la consola, los candados del navegador (el de Auth de supabase-js es lock:sb-simulada-auth-token) y lo que la app le pidió a
+//   la simulada desde que se abrió, con lo que sigue sin respuesta
+async function queHabia(p, s) {
+  const t0 = p.__abrio || Date.now(), rel = x => x.replace(/@(\d+)/, (_, n) => "+" + (Number(n) - t0) + "ms");
+  const d = await p.evaluate(async () => {
+    let candados = "?";
+    try { const q = await navigator.locks.query(); candados = "tomados [" + (q.held || []).map(l => l.name).join(", ") + "] en espera [" + (q.pending || []).map(l => l.name).join(", ") + "]"; } catch { /* sin navigator.locks */ }
+    const raiz = document.getElementById("root");
+    return "listo " + document.readyState + " · raíz " + (raiz ? raiz.childElementCount : "sin #root") + " · «" + document.body.innerText.replace(/\s+/g, " ").trim().slice(0, 60) + "» · candados " + candados;
+  }).catch(e => "(no se pudo leer la página: " + String(e.message).split("\n")[0].slice(0, 80) + ")");
+  const pedidas = s.peticiones.filter(x => x.t >= t0).map(x => x.m + " " + x.ruta.replace("/rest/v1/", "").replace("/auth/v1/", "auth/") + " +" + (x.t - t0) + "ms");
+  return " · página: " + d + " · no bajó: " + (s.fallidas.map(rel).join(", ") || "nada") + " · consola: " + (s.consolaErr.slice(-3).join(" | ") || "nada") +
+    " · a la simulada: " + (pedidas.slice(-6).join(", ") || "nada") + " · sin respuesta: " + ([...s.enCurso.values()].map(rel).join(", ") || "nada");
+}
 async function entrar(p, s, usuario = "karla", pass = "buena") {
   const antes = s.entradas;
+  // v10.84.213 — sin la pantalla de entrar, decir qué había y no «locator.fill: Timeout» (ses-322, 15-dic: abrió sin mirar y la casilla nunca salió)
+  if (!(await p.locator(LOGIN).count())) { const e = await esperarEntrada(p, 5000); if (e !== "login") throw new Error("no salió la pantalla de entrar (" + e + ")" + await queHabia(p, s)); }
   await p.locator(LOGIN).fill(usuario);
   await p.getByPlaceholder("Contraseña").fill(pass);
   await p.getByRole("button", { name: "Entrar" }).click();
@@ -348,7 +374,7 @@ const NUEVAS_204 = new Set(["pruebas_cliente", "enlaces_cliente", "decisiones_cl
 function esPerfil(ruta) { return ruta === "/rest/v1/rpc/get_user_session" || ruta === "/rest/v1/rpc/get_my_session"; }
 async function abrirYEntrar(p, s, usuario = "karla") {
   const e0 = await abrir(p);
-  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar (" + e0 + ")");
+  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar (" + e0 + ")" + await queHabia(p, s));   // v10.84.213
   const e = await entrar(p, s, usuario);
   if (e !== "app") throw new Error("con la contraseña buena no abrió la app (" + e + "): «" + (await texto(p)).slice(0, 120) + "»");
 }
@@ -463,7 +489,7 @@ await caso("ses-04-abrir-sesion-cerrada-en-otro-lado", async ({ p, s }) => {
 
 await caso("ses-07-se-cierra-a-media-entrada", async ({ p, s }) => {
   const e0 = await abrir(p);
-  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar (" + e0 + ")");
+  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar (" + e0 + ")" + await queHabia(p, s));   // v10.84.213
   cerrarAMediaEntrada(s);
   const t0 = Date.now();
   const e = await entrar(p, s);
@@ -604,7 +630,7 @@ await caso("ses-14-contrasena-equivocada", async ({ p, s }) => {
   // v10.84.204b — si al abrir no sale la pantalla de entrar, lo dice con el estado de la página (el 14-dic, en el arranque del candado, se cayó
   //   sin decir por qué: 30 s sin pantalla de entrar y luego un fill de 10 s; sola, 6 de 6 en 6-7 s cada una)
   const e0 = await abrir(p);
-  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar en 30 s (" + e0 + "): «" + (await texto(p)).slice(0, 100) + "»");
+  if (e0 !== "login") throw new Error("al abrir no salió la pantalla de entrar en 30 s (" + e0 + "): «" + (await texto(p)).slice(0, 100) + "»" + await queHabia(p, s));   // v10.84.213
   const e = await entrar(p, s, "karla", "mala");
   const t = await texto(p);
   ok("ses-14-contrasena-equivocada", e === "login" && /Usuario o contraseña incorrectos/.test(t) && s.salidas.length === 0,
@@ -4600,7 +4626,7 @@ if (!PARTE || PARTE === "6") {
       const errs = [];
       const p = await ctx.newPage(); p.setDefaultTimeout(10000);
       p.on("pageerror", e => errs.push("pageerror: " + e.message));
-      await abrirYEntrar(p, s, "karla");
+      try { await abrirYEntrar(p, s, "karla"); } catch (e) { await ctx.close().catch(() => {}); throw e; }   // v10.84.213 — sin dejar el contexto abierto
       return { page: p, salidas: s.salidas, cerrar: async () => { if (errs.length) ok(nombre + "-errores", false, errs.join(" | ").slice(0, 300)); await ctx.close(); } };
     },
   }, { prefijo: "ses-5", junta: "", celular: true, solo: process.env.SOLO ? new RegExp(process.env.SOLO) : null });
@@ -6372,6 +6398,24 @@ await caso("ses-809-mas-del-detalle-antes-de-salidas-el-importe-sale-de-la-factu
   await v.getByLabel("Folio de la parte 1").fill("F-386").catch(() => {}); await v.getByLabel("Cantidad de la parte 1").fill("17456").catch(() => {}); await p.waitForTimeout(400);
   const sub = await v.getByLabel("Subtotal sin IVA de la parte 1").inputValue().catch(() => "");
   ok(n, /^0?·/.test(vacia) && anticipada && Number(sub) === 4713, `«Más» → «Facturar por partes» antes de Salidas: llega vacía («${vacia}») y anticipada (${anticipada}) · F-386 con 17,456 pzas: subtotal ${sub}`);
+});
+
+// ── v10.84.213 — la «cargando» dice qué había (Central, 15-dic: ses-123, ses-312, ses-189 y ses-503 cayeron con «al abrir no salió la pantalla de entrar
+//   (cargando)» y nada más; ses-322 con «locator.fill: Timeout»). Aquí el JS de la app no baja, a propósito: la página queda sin app y la prueba lo dice.
+await caso("ses-810-si-el-js-de-la-app-no-baja-lo-dice", async ({ p, s, ctx }) => {
+  await ctx.route(/\/assets\/index-[^/]+\.js$/, r => r.abort("failed"));
+  let msg = "";
+  try { await abrirYEntrar(p, s); } catch (e) { msg = String(e.message); }
+  ok("ses-810-si-el-js-de-la-app-no-baja-lo-dice", /pantalla de entrar \(cargando\)/.test(msg) && /no bajó: assets\/index-[^ ,]+\.js net::ERR_FAILED/.test(msg) && /raíz 0/.test(msg),
+    `al abrir sin el JS de la app, dice cuál no bajó y que la raíz quedó vacía: «${msg.slice(0, 300)}»`);
+});
+await caso("ses-811-entrar-sin-la-pantalla-de-entrar-lo-dice", async ({ p, s, ctx }) => {
+  await ctx.route(/\/assets\/index-[^/]+\.js$/, r => r.abort("failed"));
+  p.__abrio = Date.now(); await p.goto(BASE + "/");
+  let msg = "";
+  try { await entrar(p, s); } catch (e) { msg = String(e.message); }
+  ok("ses-811-entrar-sin-la-pantalla-de-entrar-lo-dice", /no salió la pantalla de entrar/.test(msg) && /no bajó: assets\/index-/.test(msg) && !/locator\.fill/.test(msg),
+    `entrar sin la casilla dice qué había, no «locator.fill: Timeout»: «${msg.slice(0, 300)}»`);
 });
 
 
