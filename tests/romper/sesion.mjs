@@ -16,6 +16,7 @@
 //   6 desde ses-500 (v10.84.197, «Pon tu contraseña nueva»: los casos de las cinco apps, tests/romper/contrasena-casos.mjs);
 //   7 desde ses-600 (v10.84.203, la evidencia de cada autorización del cliente: su depósito, «Firmó la prueba en papel», «Enviar Prueba al Cliente»);
 //   8 desde ses-700 (v10.84.204, el enlace del cliente y las fotos con el celular: «Mandar enlace al cliente», la ventana que viene llena, «Con el celular»);
+//   9 desde ses-800 (v10.84.209, las facturas sin orden que juntas dan el total: «Ligar F-386 y F-420» y «Facturar por partes» que llega llena);
 //   sin SESION_PARTE, todos
 import fs from "node:fs";
 import path from "node:path";
@@ -28,7 +29,7 @@ import { encabezadosDeVercel } from "../../scripts/encabezados-vercel.mjs";   //
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = process.argv[2] || path.join(RAIZ, "tests", "salida", "sesion");
 const PARTE = process.env.SESION_PARTE || "";
-const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" || PARTE === "7" || PARTE === "8" ? "-" + PARTE : ""));
+const DIST = path.join(RAIZ, "tests", "salida", "sesion-dist" + (PARTE === "2" || PARTE === "3" || PARTE === "4" || PARTE === "5" || PARTE === "6" || PARTE === "7" || PARTE === "8" || PARTE === "9" ? "-" + PARTE : ""));
 fs.mkdirSync(OUT, { recursive: true });
 const SIMULADA = "https://simulada.supabase.co";
 const ANON = "llave-anon-simulada";
@@ -71,7 +72,7 @@ try {
 }
 // (16-oct, la auditoría del candado: era el 5190, el del banco de «plan»; de a 6 tandas corrieron juntas y «plan» no pudo servir su banco. Ahora un
 //   puerto fuera de los de los bancos, 5183-5199; can-g10 lo vigila)
-const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "8" ? { port: 5477 } : PARTE === "7" ? { port: 5476 } : PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
+const servidor = await preview({ root: RAIZ, logLevel: "error", build: { outDir: DIST }, preview: { host: "127.0.0.1", headers: encabezadosDeVercel(RAIZ), ...(PARTE === "9" ? { port: 5478 } : PARTE === "8" ? { port: 5477 } : PARTE === "7" ? { port: 5476 } : PARTE === "6" ? { port: 5475 } : PARTE === "5" ? { port: 5474 } : PARTE === "4" ? { port: 5473 } : PARTE === "3" ? { port: 5472 } : PARTE === "2" ? { port: 5471 } : { port: 5470 }), strictPort: false } });
 const BASE = String(servidor.resolvedUrls?.local?.[0] || "http://127.0.0.1:5470/").replace(/\/$/, "");
 const ORIGEN = new URL(BASE).origin;
 
@@ -369,7 +370,7 @@ const cualesAnonimas = (s, t0) => s.peticiones.filter(x => x.t >= t0 && x.quien 
 
 async function caso(nombre, fn, { viewport = { width: 1366, height: 768 } } = {}) {
   const numeroDelCaso = Number((/^ses-(\d+)/.exec(nombre) || [])[1]);
-  if (PARTE && (numeroDelCaso >= 700 ? "8" : numeroDelCaso >= 600 ? "7" : numeroDelCaso >= 500 ? "6" :numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
+  if (PARTE && (numeroDelCaso >= 800 ? "9" : numeroDelCaso >= 700 ? "8" : numeroDelCaso >= 600 ? "7" : numeroDelCaso >= 500 ? "6" :numeroDelCaso >= 400 ? "5" : numeroDelCaso >= 300 ? "4" : numeroDelCaso >= 200 ? "3" : numeroDelCaso >= 120 ? "2" : "1") !== PARTE) return;
   if (process.env.SOLO && !new RegExp(process.env.SOLO).test(nombre)) return;
   const s = simulada();
   const ctx = await browser.newContext({ viewport });
@@ -6183,6 +6184,168 @@ await caso("ses-767-si-la-base-no-la-marco-esc-pregunta-y-salir-sin-marcar-cierr
   const cerro = await v.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false), detalle = await dlg.isVisible().catch(() => false);
   ok(n, alertas.some(x => x.startsWith("No se marcó: Ya estaba marcada")) && alertas.some(x => x.startsWith("¿Salir sin marcarla?")) && cerro && detalle,
     `con el error a la vista, Esc: ${alertas.map(x => "«" + x.slice(0, 60) + "»").join(" y ") || "NADA"} · «Salir sin marcar»: ${cerro ? "salió" : "NO SALIÓ"} · el detalle ${detalle ? "sigue" : "SE CERRÓ"}`);
+});
+
+
+// ═══ v10.84.209 — LAS FACTURAS SIN ORDEN QUE JUNTAS DAN EL TOTAL (P-0908 de BRANDING, 15-dic; Marcelo: «sí, pásaselo a la sesión de PrintFlow») ═══
+//   Karla abrió «Asignar folio y entregar» de P-0908 ($5,400 + IVA = $6,264.00, 20,000 pzas): F-386 ($5,467.08, pagada) y F-420 ($796.92), hechas sin
+//   orden, juntas dan el total, y la ventana decía «No son del importe de esta orden». «Facturar por partes y ligar F-386» abría la ventana de partes
+//   VACÍA; con las piezas, el importe salía a $0.27 la pieza ($4,713.12 y $686.88) y la base lo rechazaba hasta el final; y con las dos ligadas el botón
+//   decía «Crear 2 folios». Con la app ENTERA (el camino pasa por App: handleAction y la ventana de partes que se monta llena), por cada puerta:
+//   «Asignar folio y entregar» (el aviso y la pregunta de «Continuar»), el folio anticipado (su aviso y la pregunta de App al confirmar) y «Facturar
+//   por partes» del detalle (sin nada lleno, pero con el importe de la factura). Vuelta 1: escritas contra el código de antes (SESION_PARTE=9, desde ses-800).
+const F386_209 = { doc_number: "F-386", doc_type: "factura", amount: 5467.08, balance: 0, issued_date: "2026-12-04", status: "pagada", cfdi_status: "stamped",
+  dias_sin_orden: 11, monto_cuadra: false, notas: "FACTURA POR ADELANTADO, sin orden de producción." };
+const F420_209 = { doc_number: "F-420", doc_type: "factura", amount: 796.92, balance: 796.92, issued_date: "2026-12-10", status: "pendiente", cfdi_status: "stamped",
+  dias_sin_orden: 5, monto_cuadra: false, notas: "FACTURA POR ADELANTADO, sin orden de producción." };
+const BRANDING_209 = (x = {}) => ({ orders: [ordenK("P-0908", { id: "OP-MXGSFHJUTEC", stage: "salidas", client: "BRANDING RETAIL MEXICO", client_company: "BRANDING RETAIL MEXICO",
+    client_id: "c9", product_type: "Etiquetas", product: "ETIQUETAS", categoria: "etiquetas", price: 5400, quantity: 20000, purchase_order_id: "OC-1299", ...x })],
+  purchase_orders: [{ id: "OC-1299", client: "BRANDING RETAIL MEXICO", client_id: "c9", status: "in_progress", total: 5400, is_simple_oc: true, is_web_oc: false,
+    created_at: haceH(300), created_by: "secretaria", vendedor: "Genaro" }] });
+const LIGADAS_209 = { order_id: "OP-MXGSFHJUTEC", splits_count: 2, por_facturar: 0, linked_folios: ["F-386", "F-420"], all_pre_assigned: false };
+const base209 = (s, cands = [F386_209, F420_209], x = {}) => { s.filas = BRANDING_209(x);
+  s.rpcRespuestas = { list_linkable_invoices_for_order: cands, get_folio_emitter_enabled: true, assign_invoice_splits: LIGADAS_209 }; };
+const dlgPartes209 = p => p.getByRole("dialog", { name: /Facturar por partes/ });
+// lo que la ventana de partes trae en cada renglón (cantidad, subtotal, tipo y folio)
+const partes209 = p => p.evaluate(() => { const d = document.querySelector('[role="dialog"][aria-labelledby="dlg-split-titulo"]'); if (!d) return null;
+  const v = sel => { const e = d.querySelector(sel); return e ? e.value : null; };
+  const n = d.querySelectorAll('[aria-label^="Cantidad de la parte "]').length;
+  return Array.from({ length: n }, (_, k) => { const i = k + 1;
+    return [v(`[aria-label="Cantidad de la parte ${i}"]`), v(`[aria-label="Subtotal sin IVA de la parte ${i}"]`), v(`[aria-label="Tipo de la parte ${i}"]`), v(`[aria-label="Folio de la parte ${i}"]`)].join("·"); }); });
+const LAS_DOS_209 = "17456·4713·factura·F-386 | 2544·687·factura·F-420";
+const lasPartes209 = async p => { await dlgPartes209(p).waitFor({ timeout: 8000 }).catch(() => {}); await p.waitForTimeout(900); return ((await partes209(p)) || []).join(" | "); };
+// lo que se mandó a la base: cada parte (piezas, subtotal, tipo, folio, anticipada o no) y si se pidió ligar
+const splitsMandados209 = s => s.peticiones.filter(x => x.ruta === "/rest/v1/rpc/assign_invoice_splits").map(x => ({
+  partes: (x.cuerpo?.p_splits || []).map(y => [y.qty, y.amount, y.doc_type, y.folio || "-", y.pre_assigned ? "anticipada" : "entrega"].join("·")).join(" + "), ligar: x.cuerpo?.p_allow_link }));
+const asignarP0908 = async (p, s) => {
+  await abrirYEntrar(p, s, "karla");
+  await esperarMenu(p, /^Pendientes/); await despertar(p); await p.waitForTimeout(800);
+  await p.getByRole("button", { name: /Asignar Folio y Entregar/ }).first().click(); await p.waitForTimeout(1500);
+  return p.getByRole("dialog", { name: /Asignar folio/i });
+};
+await caso("ses-800-asignar-folio-dice-que-suman-y-liga-las-dos", async ({ p, s }) => {
+  const n = "ses-800-asignar-folio-dice-que-suman-y-liga-las-dos";
+  base209(s);
+  const dlg = await asignarP0908(p, s);
+  const t = ((await dlg.innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const suman = /F-386 y F-420 suman \$6,264\.00, el total de esta orden/.test(t);
+  await dlg.getByRole("button", { name: /^Ligar F-386 y F-420$/ }).click({ timeout: 3000 }).catch(() => {});
+  const vistas = await lasPartes209(p);
+  const boton = ((await dlgPartes209(p).getByRole("button").last().innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+  await dlgPartes209(p).getByRole("button").last().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(1500);
+  const mandados = splitsMandados209(s), cerrada = (await dlgPartes209(p).count()) === 0, aviso = ((await texto(p)).match(/[^.·]*F-386[^.·]*F-420[^.·]*ligad[^.·]*/) || [""])[0];
+  ok(n, suman && vistas === LAS_DOS_209 && /^Ligar F-386 y F-420/.test(boton) && mandados.length === 1
+    && mandados[0].partes === "17456·4713·factura·F-386·entrega + 2544·687·factura·F-420·entrega" && mandados[0].ligar === true && cerrada && !!aviso,
+    `«suman…» ${suman} · la ventana de partes: «${vistas}» · su botón «${boton}» · a la base: ${JSON.stringify(mandados)} · se cerró ${cerrada} · el aviso «${aviso.trim()}»`);
+});
+await caso("ses-801-continuar-pregunta-y-su-salida-llega-llena", async ({ p, s }) => {
+  const n = "ses-801-continuar-pregunta-y-su-salida-llega-llena";
+  base209(s);
+  const dlg = await asignarP0908(p, s);
+  await dlg.getByRole("button", { name: /^Factura(\s|$)/ }).first().click(); await p.waitForTimeout(400);
+  await dlg.getByRole("button", { name: "No pagada", exact: true }).click(); await p.waitForTimeout(300);
+  await dlg.getByRole("button", { name: "Continuar" }).click(); await p.waitForTimeout(600);
+  const q = p.getByRole("dialog", { name: /factura.* sin (orden|ligar)/ }), hay = await q.count();
+  const t = hay ? ((await q.innerText().catch(() => "")) || "").replace(/\s+/g, " ") : "";
+  await q.getByRole("button", { name: /^Ligar F-386 y F-420$/ }).click({ timeout: 3000 }).catch(() => {});
+  const vistas = await lasPartes209(p);
+  ok(n, hay === 1 && /suman \$6,264\.00/.test(t) && vistas === LAS_DOS_209, `la pregunta ${hay}: «${t.slice(0, 200)}» · la ventana de partes: «${vistas}»`);
+});
+await caso("ses-802-con-una-sola-llega-con-ella-y-el-resto-despues", async ({ p, s }) => {
+  const n = "ses-802-con-una-sola-llega-con-ella-y-el-resto-despues";
+  base209(s, [F386_209]);
+  const dlg = await asignarP0908(p, s);
+  await dlg.getByRole("button", { name: /Facturar por partes( y ligar F-386)?$/ }).first().click({ timeout: 3000 }).catch(() => {});
+  const vistas = await lasPartes209(p);
+  ok(n, vistas === "17456·4713·factura·F-386 | 2544·687·por_facturar·", `la ventana de partes: «${vistas}» (F-386 en la parte 1 y lo demás en «Después (el resto)»)`);
+});
+const anticipadoP0908 = async (p, s) => {
+  await abrirYEntrar(p, s, "karla");
+  await esperarMenu(p, /^Pendientes/); await despertar(p);
+  await p.locator('button[title="Todas"]').first().click(); await p.waitForTimeout(800);
+  await p.locator('[role="button"][aria-label^="Orden P-0908"]').first().focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
+  await p.getByRole("button", { name: /Más acciones/ }).first().click(); await p.waitForTimeout(300);
+  await p.getByRole("menuitem", { name: /Asignar folio anticipado/ }).first().click(); await p.waitForTimeout(1500);
+  return p.getByRole("dialog", { name: /Folio anticipado/ });
+};
+const EN_MAQUINA_209 = { stage: "in_production", current_machine: "off_pm74", machine_queue_position: 0 };
+await caso("ses-803-folio-anticipado-liga-las-dos-anticipadas", async ({ p, s }) => {
+  const n = "ses-803-folio-anticipado-liga-las-dos-anticipadas";
+  base209(s, undefined, EN_MAQUINA_209); s.rpcRespuestas.assign_invoice_splits = { ...LIGADAS_209, all_pre_assigned: true };
+  const dlg = await anticipadoP0908(p, s);
+  const t = ((await dlg.innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  await dlg.getByRole("button", { name: /^Ligar F-386 y F-420$/ }).click({ timeout: 3000 }).catch(() => {});
+  const vistas = await lasPartes209(p);
+  const razon = await p.locator("#split-razon-anticipo").inputValue().catch(() => "");
+  await dlgPartes209(p).getByRole("button").last().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(1500);
+  const mandados = splitsMandados209(s);
+  ok(n, /F-386 y F-420 suman \$6,264\.00/.test(t) && vistas === LAS_DOS_209 && razon.trim().length >= 3 && mandados.length === 1
+    && mandados[0].partes === "17456·4713·factura·F-386·anticipada + 2544·687·factura·F-420·anticipada" && mandados[0].ligar === true,
+    `«suman…» ${/suman/.test(t)} · la ventana de partes: «${vistas}» · el porqué «${razon}» · a la base: ${JSON.stringify(mandados)}`);
+});
+await caso("ses-804-la-pregunta-del-folio-anticipado-llega-llena", async ({ p, s }) => {
+  const n = "ses-804-la-pregunta-del-folio-anticipado-llega-llena";
+  base209(s, undefined, EN_MAQUINA_209);
+  const dlg = await anticipadoP0908(p, s);
+  await dlg.getByRole("button", { name: "Factura", exact: true }).click().catch(() => {}); await p.waitForTimeout(300);
+  await dlg.getByLabel("Cliente paga adelantado").check().catch(() => {});
+  await dlg.getByRole("button", { name: "No pagada", exact: true }).click().catch(() => {}); await p.waitForTimeout(300);
+  await dlg.getByRole("button", { name: "Continuar" }).click().catch(() => {}); await p.waitForTimeout(400);
+  await dlg.getByRole("button", { name: "Confirmar folio" }).click().catch(() => {}); await p.waitForTimeout(1200);
+  const q = p.getByRole("dialog", { name: /factura por adelantado sin ligar|facturas? sin orden/ }), hay = await q.count();
+  const t = hay ? ((await q.innerText().catch(() => "")) || "").replace(/\s+/g, " ") : "";
+  await q.getByRole("button", { name: /^Ligar F-386 y F-420$/ }).click({ timeout: 3000 }).catch(() => {});
+  const vistas = await lasPartes209(p), asignar = s.peticiones.filter(x => x.ruta === "/rest/v1/rpc/assign_invoice").length;
+  ok(n, hay === 1 && /suman \$6,264\.00/.test(t) && vistas === LAS_DOS_209 && asignar === 0,
+    `la pregunta de App ${hay}: «${t.slice(0, 200)}» · la ventana de partes: «${vistas}» · asignar folio ${asignar}`);
+});
+await caso("ses-805-por-partes-del-detalle-el-importe-sale-de-la-factura", async ({ p, s }) => {
+  const n = "ses-805-por-partes-del-detalle-el-importe-sale-de-la-factura";
+  base209(s);
+  await abrirYEntrar(p, s, "karla");
+  await esperarMenu(p, /^Pendientes/); await despertar(p);
+  await p.locator('button[title="Todas"]').first().click(); await p.waitForTimeout(800);
+  await p.locator('[role="button"][aria-label^="Orden P-0908"]').first().focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
+  // (en Salidas, «Facturar por partes» es un botón del detalle, a la vista; no va en «Más»)
+  await p.getByRole("dialog").getByRole("button", { name: /^Facturar por partes$/ }).first().click(); await p.waitForTimeout(1500);
+  const v = dlgPartes209(p), vacia = await lasPartes209(p);
+  await v.getByRole("button", { name: "Ya tiene factura: ligarla" }).first().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(200);
+  await v.getByLabel("Folio de la parte 1").fill("F-386").catch(() => {}); await v.getByLabel("Cantidad de la parte 1").fill("17456").catch(() => {}); await p.waitForTimeout(400);
+  const sub = await v.getByLabel("Subtotal sin IVA de la parte 1").inputValue().catch(() => "");
+  ok(n, /^0?·/.test(vacia) && Number(sub) === 4713, `desde el detalle llega vacía («${vacia}») · F-386 con 17,456 pzas: subtotal ${sub} (las piezas a $0.27 darían 4713.12)`);
+});
+
+// ── v10.84.209, vuelta 2: por donde no se diseñó (la base que rechaza, el doble clic, Esc sin tocar nada)
+const abrirLlena209 = async (p, s) => {
+  const dlg = await asignarP0908(p, s);
+  await dlg.getByRole("button", { name: /^Ligar F-386 y F-420$/ }).click({ timeout: 3000 }).catch(() => {});
+  await lasPartes209(p);
+  return dlgPartes209(p);
+};
+await caso("ses-806-si-la-base-no-la-liga-la-ventana-sigue-llena-y-dice-por-que", async ({ p, s }) => {
+  const n = "ses-806-si-la-base-no-la-liga-la-ventana-sigue-llena-y-dice-por-que";
+  base209(s); s.rpcFalla = "assign_invoice_splits"; s.rpcFallaMensaje = "Split 2: F-420 ya está ligada a OP-XRT2: no se re-liga";
+  const v = await abrirLlena209(p, s);
+  await v.getByRole("button").last().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(1500);
+  const sigue = await v.isVisible().catch(() => false), vistas = ((await partes209(p)) || []).join(" | "), dice = /F-420 ya está ligada/.test(await texto(p));
+  ok(n, sigue && vistas === LAS_DOS_209 && dice, `la ventana ${sigue ? "sigue" : "SE CERRÓ"} con «${vistas}» · dice por qué: ${dice}`);
+});
+await caso("ses-807-doble-clic-en-ligar-llama-una-vez", async ({ p, s }) => {
+  const n = "ses-807-doble-clic-en-ligar-llama-una-vez";
+  // (la respuesta por `contesta`, que espera el retraso; la de rpcRespuestas contesta antes)
+  base209(s); delete s.rpcRespuestas.assign_invoice_splits; s.contesta["rpc/assign_invoice_splits"] = () => LIGADAS_209; s.retrasoEscritura["rpc/assign_invoice_splits"] = 800;
+  const v = await abrirLlena209(p, s);
+  await v.getByRole("button").last().dblclick({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(2000);
+  const veces = splitsMandados209(s).length;
+  ok(n, veces === 1, `doble clic en «Ligar F-386 y F-420» (la base tarda 0.8 s): se llamó ${veces} ${veces === 1 ? "vez" : "veces"}`);
+});
+await caso("ses-808-esc-sin-tocar-lo-lleno-cierra-y-no-liga", async ({ p, s }) => {
+  const n = "ses-808-esc-sin-tocar-lo-lleno-cierra-y-no-liga";
+  base209(s);
+  const v = await abrirLlena209(p, s);
+  await p.locator("#dlg-split-titulo").click().catch(() => {}); await p.keyboard.press("Escape"); await p.waitForTimeout(600);
+  const cerro = (await v.count()) === 0, pregunta = await p.getByRole("dialog", { name: /Cerrar sin crear/ }).count(), veces = splitsMandados209(s).length;
+  ok(n, cerro && pregunta === 0 && veces === 0, `Esc sin tocar nada: la ventana ${cerro ? "se cierra" : "SIGUE"} · pregunta ${pregunta} · se llamó a la base ${veces} veces`);
 });
 
 

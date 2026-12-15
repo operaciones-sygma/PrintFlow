@@ -35,7 +35,8 @@ async function sig(p) { await p.click("#abrir-sig"); await p.getByRole("dialog",
 async function split(p) { await p.click("#abrir-split"); await p.getByRole("dialog", { name: /Facturar por partes/ }).waitFor(); await espera(p, 400); }
 async function cancelar(p, ultima) { await p.click(ultima ? "#abrir-cancel-ultima" : "#abrir-cancel"); await p.getByRole("dialog", { name: /Cancelar la parte/ }).waitFor(); await espera(p, 150); }
 const facturarBtn = p => p.getByRole("button", { name: /^(Facturar|Emitir (factura|remisión)( por \$[\d,.]+)?)$/ });   // (v10.84.103: dice lo que emite)
-const crearBtn = p => p.getByRole("button", { name: /^Crear \d+ folios?/ });
+// (v10.84.209, cambió por diseño: con partes ligadas el botón dice lo que hace, «Ligar F-130 y F-131» o «Crear 1 folio y ligar F-130»)
+const crearBtn = p => p.getByRole("button", { name: /^(Crear \d+ folios?|Ligar F-)/ });
 const faltas = async p => { const l = p.getByText(/Falta para crear los folios/); return (await l.count()) ? (await l.first().locator("xpath=..").textContent()) : ""; };
 const dosPartes = async (p, a = "2500", b = "2500") => { await p.getByLabel("Cantidad de la parte 1").fill(a); await p.getByLabel("Cantidad de la parte 2").fill(b); await espera(p, 150); };
 
@@ -526,6 +527,170 @@ await caso("spl-45 antes de Salidas a 1366: se lee la razón", "etapa=in_product
   await split(p);
   const r = await p.locator("#split-razon-anticipo").boundingBox().catch(() => null);
   ok("spl-45 antes de Salidas, la razón (obligatoria) está a la vista sin buscarla detrás de un enlace", !!r && await p.locator("#split-razon-anticipo").isVisible());
+});
+
+// ───────────── v10.84.209 — «Facturar por partes» llega llena cuando se pidió ligar (P-0908 de BRANDING, 15-dic)
+// «Ligar F-386 y F-420» (de «Asignar folio y entregar») y «Facturar por partes y ligar F-…» abrían la ventana VACÍA. Con «Ya tiene factura: ligarla»
+// y las piezas, el importe salía de las piezas a $0.27 ($4,713.12 y $686.88): el semáforo en verde y la base lo rechaza («no coincide»), hasta el
+// último paso; y con todas ligadas el botón decía «Crear 2 folios» sin crear ninguno. Lo que DEBE pasar (Marcelo, 15-dic): llega con una parte por
+// factura, ligada, con su importe y las piezas en proporción; el importe de una parte ligada sale de su factura (no de las piezas) o la ventana lo
+// frena con la cifra de la factura; y el botón dice lo que hace. Vuelta 1: escritas contra el código de antes (la 208).
+async function splitDe(p, cual) { await p.click("#abrir-split-" + cual); await p.getByRole("dialog", { name: /Facturar por partes/ }).waitFor(); await espera(p, 600); }
+const dlgSplit = p => p.getByRole("dialog", { name: /Facturar por partes/ });
+const partesVistas = p => p.evaluate(() => { const d = document.querySelector('[role="dialog"][aria-labelledby="dlg-split-titulo"]'); if (!d) return null;
+  const v = sel => { const e = d.querySelector(sel); return e ? e.value : null; };
+  const n = d.querySelectorAll('[aria-label^="Cantidad de la parte "]').length;
+  return Array.from({ length: n }, (_, k) => { const i = k + 1;
+    return { qty: v(`[aria-label="Cantidad de la parte ${i}"]`), sub: v(`[aria-label="Subtotal sin IVA de la parte ${i}"]`), tipo: v(`[aria-label="Tipo de la parte ${i}"]`), folio: v(`[aria-label="Folio de la parte ${i}"]`) }; }); });
+const botonFinal = p => dlgSplit(p).getByRole("button").last();   // el de crear o ligar: el último del pie («Volver» va antes)
+const textoBoton = async p => ((await botonFinal(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+const mandado = it => (it?.payload || []).map(x => [x.qty, x.amount, x.doc_type, x.folio || "-", x.pre_assigned ? "anticipada" : "entrega"].join("·")).join(" + ");
+await caso("lig-01 P-0908: llega con F-386 y F-420 ligadas", "folioexiste=0", async p => {
+  await splitDe(p, "ligar");
+  const ps = await partesVistas(p), boton = await textoBoton(p), habil = await botonFinal(p).isEnabled().catch(() => false);
+  const esperado = [{ qty: "17456", sub: "4713", tipo: "factura", folio: "F-386" }, { qty: "2544", sub: "687", tipo: "factura", folio: "F-420" }];
+  if (habil) { await botonFinal(p).click(); await espera(p, 500); }
+  const it = await splitIntento(p);
+  ok("lig-01 «Ligar F-386 y F-420» llega con dos partes ligadas: F-386 (17,456 pzas, $4,713.00) y F-420 (2,544 pzas, $687.00); el botón dice «Ligar F-386 y F-420» y manda eso, ligando",
+    JSON.stringify(ps) === JSON.stringify(esperado) && /^Ligar F-386 y F-420/.test(boton) && habil && mandado(it) === "17456·4713·factura·F-386·entrega + 2544·687·factura·F-420·entrega" && it?.opts?.allowLink === true,
+    `partes ${JSON.stringify(ps)} · botón «${boton}» ${habil ? "prendido" : "apagado"} · manda ${mandado(it)} · ${JSON.stringify(it?.opts)}`);
+});
+await caso("lig-02 con un solo anticipo: la parte 1 y el resto después", "folioexiste=0", async p => {
+  await splitDe(p, "ligar1");
+  const ps = await partesVistas(p), boton = await textoBoton(p), habil = await botonFinal(p).isEnabled().catch(() => false);
+  const esperado = [{ qty: "522", sub: "5937.5", tipo: "factura", folio: "F-90" }, { qty: "4478", sub: "50962.5", tipo: "por_facturar", folio: null }];
+  if (habil) { await botonFinal(p).click(); await espera(p, 500); }
+  const it = await splitIntento(p);
+  ok("lig-02 «Facturar por partes y ligar F-90» llega con F-90 en la parte 1 ($5,937.50, 522 pzas) y lo demás en «Después (el resto)» ($50,962.50, 4,478 pzas); el botón dice que liga F-90",
+    JSON.stringify(ps) === JSON.stringify(esperado) && /^Ligar F-90/.test(boton) && habil && mandado(it) === "522·5937.5·factura·F-90·entrega + 4478·50962.5·por_facturar·-·entrega" && it?.opts?.allowLink === true,
+    `partes ${JSON.stringify(ps)} · botón «${boton}» ${habil ? "prendido" : "apagado"} · manda ${mandado(it)}`);
+});
+await caso("lig-03 ligar a mano: primero el folio, luego las piezas", "folioexiste=0", async p => {
+  await splitDe(p, "cands");
+  await p.getByRole("button", { name: "Ya tiene factura: ligarla" }).first().click(); await espera(p);
+  await p.getByLabel("Folio de la parte 1").fill("F-386"); await espera(p, 250);
+  await p.getByLabel("Cantidad de la parte 1").fill("17456"); await espera(p, 250);
+  const sub = await p.getByLabel("Subtotal sin IVA de la parte 1").inputValue();
+  ok("lig-03 «Ya tiene factura: ligarla», F-386 y luego 17,456 pzas: la parte lleva $4,713.00, lo de F-386 (no $4,713.12, las piezas a $0.27)", Number(sub) === 4713, `subtotal ${sub}`);
+});
+await caso("lig-04 ligar a mano: primero las piezas, luego el folio", "folioexiste=0", async p => {
+  await splitDe(p, "cands");
+  await p.getByRole("button", { name: "Ya tiene factura: ligarla" }).first().click(); await espera(p);
+  await p.getByLabel("Cantidad de la parte 1").fill("17456"); await espera(p, 250);
+  await p.getByLabel("Folio de la parte 1").fill("F-386"); await espera(p, 250);
+  const sub = await p.getByLabel("Subtotal sin IVA de la parte 1").inputValue();
+  ok("lig-04 17,456 pzas y luego F-386: el importe se corrige a $4,713.00, lo de F-386", Number(sub) === 4713, `subtotal ${sub}`);
+});
+await caso("lig-05 un importe que no es el de su factura frena antes de crear", "folioexiste=0", async p => {
+  await splitDe(p, "cands");
+  await p.getByRole("button", { name: "Ya tiene factura: ligarla" }).first().click(); await espera(p);
+  await p.getByLabel("Folio de la parte 1").fill("F-386"); await espera(p, 200);
+  await p.getByLabel("Cantidad de la parte 1").fill("17456"); await p.getByLabel("Cantidad de la parte 2").fill("2544"); await espera(p, 200);
+  await p.getByLabel("Subtotal sin IVA de la parte 1").fill("4713.12"); await p.getByLabel("Subtotal sin IVA de la parte 2").fill("686.88"); await espera(p, 300);
+  const habil = await botonFinal(p).isEnabled().catch(() => false), f = await faltas(p);
+  ok("lig-05 F-386 ligada con $4,713.12 escrito a mano (suma $5,400 en verde): no deja crear y dice la cifra de F-386 ($5,467.08 con IVA, $4,713.00 sin IVA)",
+    !habil && /F-386/.test(f) && /5,467\.08/.test(f), `botón ${habil ? "PRENDIDO" : "apagado"} · «${f.replace(/\s+/g, " ").slice(0, 220)}»`);
+});
+await caso("lig-06 una nueva y una ligada: el botón dice las dos cosas", "folioexiste=0", async p => {
+  await splitDe(p, "cands");
+  await p.getByRole("button", { name: "Ya tiene factura: ligarla" }).first().click(); await espera(p);
+  await p.getByLabel("Folio de la parte 1").fill("F-386"); await espera(p, 200);
+  await p.getByLabel("Cantidad de la parte 1").fill("17456"); await p.getByLabel("Cantidad de la parte 2").fill("2544"); await espera(p, 200);
+  await p.getByLabel("Subtotal sin IVA de la parte 2").fill("687"); await espera(p, 300);
+  const boton = await textoBoton(p);
+  ok("lig-06 la parte 1 liga F-386 y la 2 es nueva: el botón dice «Crear 1 folio y ligar F-386» (no «Crear 2 folios»)", /^Crear 1 folio y ligar F-386/.test(boton), `«${boton}»`);
+});
+await caso("lig-07 Esc sin tocar lo que llegó lleno", "folioexiste=0", async p => {
+  await splitDe(p, "ligar"); await p.keyboard.press("Escape"); await espera(p, 300);
+  ok("lig-07 lo que llegó lleno no es captura de Karla: Esc sin tocar nada cierra sin preguntar", (await cuenta(p, "split:cerrado")) === 1 && (await p.getByRole("dialog", { name: /Cerrar sin crear/ }).count()) === 0);
+});
+await caso("lig-08 antes de Salidas llega anticipada y con su porqué", "folioexiste=0&etapa=in_production", async p => {
+  await splitDe(p, "ligar");
+  const razon = await p.locator("#split-razon-anticipo").inputValue().catch(() => ""), habil = await botonFinal(p).isEnabled().catch(() => false);
+  if (habil) { await botonFinal(p).click(); await espera(p, 500); }
+  const it = await splitIntento(p);
+  ok("lig-08 P-0908 antes de Salidas: llega con las dos ligadas, anticipadas y con el porqué escrito (que ya estaban facturadas), y deja ligarlas",
+    razon.trim().length >= 3 && /F-386/.test(razon) && habil && mandado(it) === "17456·4713·factura·F-386·anticipada + 2544·687·factura·F-420·anticipada",
+    `porqué «${razon}» · botón ${habil ? "prendido" : "apagado"} · manda ${mandado(it)}`);
+});
+
+// ── v10.84.209, vuelta 2: por donde no se diseñó
+await caso("lig-09 doble clic en «Ligar F-386 y F-420»", "folioexiste=0", async p => {
+  await splitDe(p, "ligar"); await botonFinal(p).dblclick().catch(() => {}); await espera(p, 800);
+  ok("lig-09 doble clic en «Ligar F-386 y F-420»: se manda UNA vez", (await cuenta(p, "split:intento")) === 1, "veces=" + await cuenta(p, "split:intento"));
+});
+await caso("lig-10 la base rechaza: lo lleno sigue ahí", "folioexiste=0&falla=1", async p => {
+  await splitDe(p, "ligar"); await botonFinal(p).click(); await espera(p, 600);
+  const ps = await partesVistas(p), sigue = await dlgSplit(p).isVisible().catch(() => false);
+  ok("lig-10 si la base rechaza, la ventana sigue con F-386 y F-420 tal cual, para reintentar", sigue && (await cuenta(p, "toast:error")) === 1 && JSON.stringify(ps) === JSON.stringify([{ qty: "17456", sub: "4713", tipo: "factura", folio: "F-386" }, { qty: "2544", sub: "687", tipo: "factura", folio: "F-420" }]),
+    `sigue ${sigue} · ${JSON.stringify(ps)}`);
+});
+await caso("lig-11 sin la lectura de las sin orden, lo dice en la parte ligada", "folioexiste=0&candidatas=falla", async p => {
+  await splitDe(p, "cands");
+  await p.getByRole("button", { name: "Ya tiene factura: ligarla" }).first().click(); await espera(p);
+  await p.getByLabel("Folio de la parte 1").fill("F-386"); await espera(p, 300);
+  const t = ((await dlgSplit(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  ok("lig-11 si no se pudieron leer las facturas sin orden: la parte ligada dice que no se pudo leer su importe (no «no está», que sería falso)", /No se pudo leer su importe/.test(t) && !/No está entre sus facturas sin orden/.test(t), `«${(t.match(/No (se pudo|está)[^.·]*/) || [""])[0]}»`);
+});
+await caso("lig-12 lo lleno no depende de la lectura", "folioexiste=0&candidatas=falla", async p => {
+  await splitDe(p, "ligar");
+  const ps = await partesVistas(p), habil = await botonFinal(p).isEnabled().catch(() => false);
+  ok("lig-12 con la lectura caída, «Ligar F-386 y F-420» igual llega llena (trae las facturas de la puerta) y deja ligarlas", habil && ps?.[0]?.sub === "4713" && ps?.[1]?.sub === "687", `botón ${habil} · ${JSON.stringify(ps)}`);
+});
+await caso("lig-13 mover las piezas no mueve el importe de una ligada", "folioexiste=0", async p => {
+  await splitDe(p, "ligar");
+  await p.getByLabel("Cantidad de la parte 1").fill("17000"); await p.getByLabel("Cantidad de la parte 2").fill("3000"); await espera(p, 300);
+  const ps = await partesVistas(p), habil = await botonFinal(p).isEnabled().catch(() => false);
+  ok("lig-13 con 17,000 y 3,000 piezas: F-386 sigue en $4,713.00 y F-420 en $687.00 (lo de su factura) y deja ligarlas", ps[0].sub === "4713" && ps[1].sub === "687" && habil, `${JSON.stringify(ps)} · botón ${habil}`);
+});
+await caso("lig-14 otro folio que no está: el importe vuelve a las piezas y lo dice", "folioexiste=0", async p => {
+  await splitDe(p, "ligar");
+  await p.getByLabel("Folio de la parte 2").fill("F-999"); await espera(p, 300);
+  const ps = await partesVistas(p), t = ((await dlgSplit(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  ok("lig-14 la parte 2 cambia a F-999 (no es de este cliente): su importe vuelve a salir de las piezas ($686.88) y dice que no está entre sus facturas sin orden",
+    ps[1].sub === "686.88" && /No está entre sus facturas sin orden/.test(t), `${JSON.stringify(ps[1])}`);
+});
+await caso("lig-15 otro importe a mano en lo lleno: frena y Esc pregunta", "folioexiste=0", async p => {
+  await splitDe(p, "ligar");
+  await p.getByLabel("Subtotal sin IVA de la parte 2").fill("690"); await espera(p, 300);
+  const habil = await botonFinal(p).isEnabled().catch(() => false), f = await faltas(p);
+  await p.locator("#dlg-split-titulo").click(); await p.keyboard.press("Escape"); await espera(p, 300);
+  const pregunta = await p.getByRole("dialog", { name: /Cerrar sin crear/ }).count();
+  ok("lig-15 F-420 con $690.00 escrito a mano: no deja ligar, dice la cifra de F-420 ($796.92), y Esc ya pregunta (es captura de Karla)", !habil && /F-420/.test(f) && /796\.92/.test(f) && pregunta === 1,
+    `botón ${habil} · «${f.replace(/\s+/g, " ").slice(0, 200)}» · pregunta ${pregunta}`);
+});
+await caso("lig-16 «mejor que se asigne solo» en una de lo lleno", "folioexiste=0", async p => {
+  await splitDe(p, "ligar");
+  await dlgSplit(p).getByRole("button", { name: "mejor que se asigne solo" }).nth(1).click().catch(() => {}); await espera(p, 300);
+  const ps = await partesVistas(p), boton = await textoBoton(p);
+  ok("lig-16 la parte 2 pasa a folio nuevo: su importe sale de las piezas y el botón dice «Crear 1 folio y ligar F-386»", ps[1].folio === null && ps[1].sub === "686.88" && /^Crear 1 folio y ligar F-386/.test(boton),
+    `${JSON.stringify(ps)} · «${boton}»`);
+});
+await caso("lig-17 tres piezas y dos facturas", "folioexiste=0&piezas=3", async p => {
+  await splitDe(p, "ligar");
+  const ps = await partesVistas(p);
+  ok("lig-17 P-0908 de 3 piezas: cada parte con al menos una (2 y 1), sumando las 3", ps.map(x => x.qty).join("+") === "2+1", JSON.stringify(ps));
+});
+await caso("lig-18 lo que se pide ligar se pasa del total", "folioexiste=0&ligar=grande", async p => {
+  await splitDe(p, "ligar");
+  const ps = await partesVistas(p), t = ((await dlgSplit(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  ok("lig-18 F-386 y F-440 se pasan del total: llega vacía y dice por qué («No se pudo llenar con F-386 y F-440: …»)", /No se pudo llenar con F-386 y F-440/.test(t) && ps.every(x => !x.qty), `«${(t.match(/No se pudo llenar[^.]*\.[^.]*\./) || [""])[0]}» · ${JSON.stringify(ps)}`);
+});
+for (const [w, h] of [[1366, 768], [1920, 1080]])
+  await caso(`lig-19 a ${w}`, "folioexiste=0", async p => {
+    await splitDe(p, "ligar");
+    const m = await dlgSplit(p).evaluate(d => ({ sw: d.scrollWidth, cw: d.clientWidth }));
+    const nota = await p.locator("[data-llena]").isVisible().catch(() => false), b = await botonFinal(p).boundingBox();
+    ok(`lig-19 a ${w}: dice de dónde salieron las cifras, no se desborda a lo ancho y «Ligar F-386 y F-420» se ve`, nota && m.sw <= m.cw + 1 && !!b && b.y + b.height <= h, JSON.stringify({ ...m, nota, b }));
+  }, { width: w, height: h });
+await caso("lig-20 Esc en lo lleno y cambiado, «No» lo deja", "folioexiste=0", async p => {
+  await splitDe(p, "ligar");
+  await p.getByLabel("Cantidad de la parte 1").fill("17000"); await p.getByLabel("Cantidad de la parte 2").fill("3000"); await espera(p, 200);
+  await p.locator("#dlg-split-titulo").click(); await p.keyboard.press("Escape"); await espera(p, 300);
+  const q = p.getByRole("dialog", { name: /Cerrar sin crear/ }), pregunta = await q.count();
+  await p.keyboard.press("Escape"); await espera(p, 300);
+  const ps = await partesVistas(p);
+  ok("lig-20 con las piezas cambiadas, Esc pregunta; Esc a la pregunta deja todo como estaba", pregunta === 1 && (await cuenta(p, "split:cerrado")) === 0 && ps?.[0]?.qty === "17000", `pregunta ${pregunta} · ${JSON.stringify(ps)}`);
 });
 
 await browser.close();

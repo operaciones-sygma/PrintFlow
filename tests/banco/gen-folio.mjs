@@ -16,6 +16,8 @@ const constBlock = name => { const s = find(l => l.startsWith("const " + name + 
 const partes = [
   `import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";`,
   `import { createRoot } from "react-dom/client";`,
+  // v10.84.209 — las facturas que juntas dan el total (src/lib/ligarPorPartes.js), si el App.jsx la usa (el de antes no: la corrida doble)
+  ...L.filter(l => /^import \{[^}]*\} from "\.\/lib\/ligarPorPartes\.js";/.test(l)).map(l => l.replace(/;.*$/, ";").replace('"./lib/', '"../src/lib/')),
   line(/^import \{ Broadcast as BroadcastIcon/, "íconos"),
   line(/^const C=\{/, "C"), line(/^const F=\{/, "F"),
   line(/^const inp=/, "inp"), line(/^const lbl=/, "lbl"), line(/^const bt=/, "bt"), line(/^const bs=/, "bs"),
@@ -42,6 +44,26 @@ const GUARDA_LENTO = Q.get("guarda") === "lento";
 //   adelantada=1: al abrir no hay ninguna, y al confirmar la base dice que se emitió una mientras se capturaba
 const ANTICIPO = Q.get("anticipo") || "", ADELANTADA = Q.get("adelantada") === "1";
 const EN_OC = Q.get("oc") === "1";   // v10.84.97 — la orden es una de las 4 de OC-0960
+// v10.84.209 — orden=p0908: P-0908 de BRANDING RETAIL MEXICO como estaba en la base el 15-dic (20,000 pzas, $5,400 + IVA = $6,264.00, en Salidas y sin
+//   folio; la única de su OC-1299). anticipo=p0908: F-386 ($5,467.08, pagada) y F-420 ($796.92, pendiente), hechas sin orden: juntas dan el total, solas no.
+//   Por donde no se diseñó: p0908mas (y F-430, de otro trabajo), p0908lejos (F-420 por $796.95: tres centavos de más ya no son redondeo), p0908rem (la
+//   segunda es una remisión por $687: no son del mismo tipo), p0908tres (tres que suman el total), p0908dos (dos parejas que lo suman), p0908sola (sólo F-386)
+//   y p0908grande (F-386 y una de $9,999.99: ninguna cabe junto a la otra).
+const ORDEN_Q = Q.get("orden") || "";
+const F386 = { doc_number: "F-386", doc_type: "factura", amount: 5467.08, balance: 0, issued_date: "2026-12-04", status: "pagada", cfdi_status: "stamped",
+  dias_sin_orden: 11, monto_cuadra: false, notas: "FACTURA POR ADELANTADO, sin orden de producción." };
+const F420 = { doc_number: "F-420", doc_type: "factura", amount: 796.92, balance: 796.92, issued_date: "2026-12-10", status: "pendiente", cfdi_status: "stamped",
+  dias_sin_orden: 5, monto_cuadra: false, notas: "FACTURA POR ADELANTADO, sin orden de producción." };
+const CANDS_P0908 = {
+  p0908: [F386, F420],
+  p0908mas: [F386, F420, { ...F420, doc_number: "F-430", amount: 1160, balance: 1160, issued_date: "2026-12-11", dias_sin_orden: 4 }],
+  p0908lejos: [F386, { ...F420, amount: 796.95, balance: 796.95 }],
+  p0908rem: [F386, { ...F420, doc_number: "RS-420", doc_type: "remision", amount: 687, balance: 687 }],
+  p0908tres: [{ ...F386, doc_number: "F-501", amount: 2320 }, { ...F386, doc_number: "F-502", amount: 2320 }, { ...F420, doc_number: "F-503", amount: 1624 }],
+  p0908dos: [F386, F420, { ...F386, doc_number: "F-387" }, { ...F420, doc_number: "F-421" }],
+  p0908sola: [F386],
+  p0908grande: [F386, { ...F420, doc_number: "F-440", amount: 9999.99, balance: 9999.99 }],
+};
 const CAND_MISMO = { doc_number: "F-9135", doc_type: "factura", amount: 66004, balance: 66004, issued_date: "2026-10-02", status: "pendiente",
   cfdi_status: "stamped", dias_sin_orden: 6, monto_cuadra: true, notas: "FACTURA POR ADELANTADO, sin orden de producción. Motivo: PIDE FACTURA PARA HACER EL PEDIDO." };
 const CAND_OTRO = { doc_number: "F-9140", doc_type: "factura", amount: 2157.6, balance: 2157.6, issued_date: "2026-10-07", status: "pendiente",
@@ -101,6 +123,7 @@ const cargarCandidatas = async () => { candLlamadas++; await new Promise(r => se
   if (ANTICIPO === "lenta") { await new Promise(r => setTimeout(r, 9500)); return [CAND_OTRO]; }   // más que el tope de 8 s
   if (ANTICIPO === "falla1") return candLlamadas === 1 ? null : [CAND_OTRO];
   if (ANTICIPO === "f180") return [CAND_F180()];
+  if (CANDS_P0908[ANTICIPO]) return CANDS_P0908[ANTICIPO];   // v10.84.209
   return ANTICIPO === "mismo" ? [CAND_MISMO] : ANTICIPO === "otro" ? [CAND_OTRO] : ANTICIPO === "ambos" ? [CAND_MISMO, CAND_OTRO] : []; };
 let emisorLlamadas = 0;
 const db = {
@@ -127,9 +150,15 @@ const StageLbl = ({ stage }) => <b>{stage}</b>;`,
   fnBlock("DeliverOnlyModal"), fnBlock("PriceCaptureModal"),
   // v10.84.112 — «Corregir precio» (si el App.jsx lo trae)
   ...(L.some(l => l.startsWith("function CorregirPrecioModal(")) ? [fnBlock("CorregirPrecioModal")] : []),
-  `const ORDER = { id: "o1", production_number: "P-0600", client: "PORTLAND STUDIO", client_id: "c1", product_type: INCOMPLETO ? "" : "Etiquetas",
+  `const ORDER = ORDEN_Q === "p0908"
+  ? { id: "OP-MXGSFHJUTEC", production_number: "P-0908", client: "BRANDING RETAIL MEXICO", client_id: "c9", product_type: "Etiquetas", product: "Etiquetas",
+    quantity: Number(Q.get("piezas") || 20000), price: 5400, maq_price: null, order_type: "normal", stage: Q.get("etapa") || "salidas", source: "admin",
+    created_by: "secretaria", purchase_order_id: "OC-1299" }
+  : { id: "o1", production_number: "P-0600", client: "PORTLAND STUDIO", client_id: "c1", product_type: INCOMPLETO ? "" : "Etiquetas",
   product: "Etiquetas colgantes", quantity: 5000, price: PRECIO0 ? 0 : (MAQUILA ? null : 56900), maq_price: MAQUILA ? 12000 : null,
   order_type: MAQUILA ? "maquila" : "normal", stage: "salidas", source: "admin", created_by: "secretaria" };
+// v10.84.209 — «Facturar por partes» con lo que se pidió ligar: «inv:partes F-386,F-420» (sin nada, «inv:partes», como antes)
+const aPartes = (pref, x) => pref + ":partes" + (Array.isArray(x) && x.length ? " " + x.map(c => c && c.doc_number).join(",") : "");
 function Banco() {
   const [m, setM] = useState(null);
   const [orden, setOrden] = useState(ORDER);            // v10.84.112 — el precio puede cambiar con la ventana abierta
@@ -154,7 +183,7 @@ function Banco() {
     <button id="abrir-resto" onClick={() => setRestoAbierta(true)}>resto</button>
     <pre id="log">{log.join("\\n")}</pre>
     {m === "inv" && <InvoiceModal key={"inv:" + (orden.order_type === "maquila" ? orden.maq_price : orden.price)} order={orden} onConfirm={confirma("inv")} onClose={() => { L("inv:cerrado"); setM(null); }}
-      cargarCandidatas={cargarCandidatas} onLigar={ligar} onFacturarPorPartes={() => { L("inv:partes"); setM(null); }}
+      cargarCandidatas={cargarCandidatas} onLigar={ligar} onFacturarPorPartes={x => { L(aPartes("inv", x)); setM(null); }}
       ocDeLaOrden={EN_OC ? { id: "OC-0960", n: 4 } : null} onIrALaOC={id => { L("inv:oc " + id); setM(null); }}
       onCorregirPrecio={CORREGIR ? () => { L("inv:corregir"); setCorrigiendo(true); } : null} />}
     {corrigiendo && typeof CorregirPrecioModal !== "undefined" && <CorregirPrecioModal order={orden} cargarCandidatas={cargarCandidatas} onClose={() => { L("corregir:cerrado"); setCorrigiendo(false); }}
@@ -172,7 +201,7 @@ function Banco() {
         if (RESTO_Q === "falla") { L("corregir:rechazo"); return { error: "La base no aceptó el precio: sin conexión. No se cambió." }; }
         setRestoAbierta(false); return null; }} />}
     {m === "pre" && <PreInvoiceModal order={ORDER} onConfirm={confirma("pre")} onClose={() => { L("pre:cerrado"); setM(null); }}
-      cargarCandidatas={cargarCandidatas} onFacturarPorPartes={() => { L("pre:partes"); setM(null); }}
+      cargarCandidatas={cargarCandidatas} onFacturarPorPartes={x => { L(aPartes("pre", x)); setM(null); }}
       ocDeLaOrden={EN_OC ? { id: "OC-0960", n: 4 } : null} onIrALaOC={id => { L("pre:oc " + id); setM(null); }} />}
     {m === "ent" && <DeliverOnlyModal order={{ ...ORDER, invoice_folio: "F-9001", invoice_type: "factura" }} onConfirm={async () => { L("ent:confirm"); await new Promise(r => setTimeout(r, 150)); }}
       onClose={() => { L("ent:cerrado"); setM(null); }} />}

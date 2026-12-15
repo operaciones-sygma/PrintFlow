@@ -63,6 +63,9 @@ const TANDAS = [
   { nombre: "middleware", romper: "tests/romper/middleware.mjs" },
   // sin banco: qué factura por adelantado se pregunta antes de asignar folio (v10.84.68: Karla, F-135 de Castores; las funciones vivas)
   { nombre: "anticipos", romper: "tests/romper/anticipos.mjs" },
+  // sin banco (v10.84.209, P-0908 de BRANDING): las facturas sin orden que JUNTAS dan el total y las partes para ligarlas (src/lib/ligarPorPartes.js), con
+  //   la regla de la base al ligar y 400 órdenes al azar
+  { nombre: "ligar-partes", romper: "tests/romper/ligar-partes.mjs" },
   // sin banco: lo ATRASADO (v10.84.140): la orden lista que espera a que el cliente pida su factura no está vencida, y en los reportes cuenta el día que
   //   quedó lista (vencidaAhora, entregadaATiempo y getIncompleteData, sacados vivos de App.jsx; el reloj fijo)
   { nombre: "atrasos", romper: "tests/romper/atrasos.mjs" },
@@ -107,6 +110,9 @@ const TANDAS = [
   { nombre: "sesion-7", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "7" } },
   // v10.84.204 — y en ocho: el enlace del cliente y las fotos con el celular, desde ses-700, en su carpeta y su puerto (el 5477)
   { nombre: "sesion-8", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "8" } },
+  // v10.84.209 — y en nueve: las facturas sin orden que juntas dan el total (P-0908 de BRANDING: «Ligar F-386 y F-420» y «Facturar por partes» que llega
+  //   llena), desde ses-800, en su carpeta y su puerto (el 5478)
+  { nombre: "sesion-9", romper: "tests/romper/sesion.mjs", env: { SESION_PARTE: "9" } },
   // v10.84.204 — las páginas públicas (el cliente autoriza su prueba desde el celular; el celular de Pre-prensa manda fotos): compiladas como en Vercel contra
   //   una Supabase de mentira, servidas en su puerto (el 5480) y con la función pública simulada, a 360, 390, 1366 y 1920
   { nombre: "publico", romper: "tests/romper/publico.mjs" },

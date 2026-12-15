@@ -20,6 +20,8 @@ const partes = [
   `import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from "react";`,
   `import { createRoot } from "react-dom/client";`,
   `import { cuadrarPartes } from "../src/lib/cuadrarPartes.js";`,
+  // v10.84.209 — las facturas que juntas dan el total (src/lib/ligarPorPartes.js), si el App.jsx la usa (el de antes no: la corrida doble)
+  ...L.filter(l => /^import \{[^}]*\} from "\.\/lib\/ligarPorPartes\.js";/.test(l)).map(l => l.replace(/;.*$/, ";").replace('"./lib/', '"../src/lib/')),
   line(/^import \{ Broadcast as BroadcastIcon/, "íconos"),
   line(/^const C=\{/, "C"), line(/^const F=\{/, "F"),
   line(/^const inp=/, "inp"), line(/^const lbl=/, "lbl"), line(/^const bt=/, "bt"), line(/^const bs=/, "bs"),
@@ -76,6 +78,19 @@ const RESTO_H = HAKUNA === "1" ? { id: "h2", position: 1, doc_type: "por_factura
 const ORDER_H = { id: "o2", production_number: "P-0571", client: "RESTAURANTES HAKUNA", product: "Cuponera", quantity: 35000, price: 27560,
   order_type: "normal", created_by: "secretaria", client_id: "c2", stage: "salidas", splits: [RESTO_H] };
 const O = HAKUNA ? ORDER_H : ORDER, R = HAKUNA ? RESTO_H : RESTO;
+// v10.84.209 — P-0908 de BRANDING RETAIL MEXICO (20,000 pzas, $5,400 + IVA = $6,264.00) con F-386 ($5,467.08, pagada) y F-420 ($796.92), hechas sin
+//   orden: juntas dan el total. #abrir-split-ligar: «Facturar por partes» llega con las dos ligadas (lo que manda «Ligar F-386 y F-420» de «Asignar
+//   folio»). #abrir-split-ligar1: P-0531 con F-90 ($6,887.50, un anticipo): llega con F-90 en la parte 1 y lo demás en «El resto, después».
+//   #abrir-split-cands: P-0908 sin nada lleno (como la abre el detalle), con las facturas sin orden del cliente a la mano (cargarCandidatas).
+//   candidatas=falla: no se pudieron leer · piezas=N: la P-0908 con N piezas · etapa=in_production: antes de Salidas (anticipadas)
+const ORDER_B = { id: "o3", production_number: "P-0908", client: "BRANDING RETAIL MEXICO", product: "Etiquetas", quantity: Number(Q.get("piezas") || 20000), price: 5400,
+  order_type: "normal", created_by: "secretaria", client_id: "c9", stage: Q.get("etapa") || "salidas", splits: [] };
+const CAND_B = [{ doc_number: "F-386", doc_type: "factura", amount: 5467.08, balance: 0, status: "pagada", issued_date: "2026-12-04", dias_sin_orden: 11, monto_cuadra: false },
+  { doc_number: "F-420", doc_type: "factura", amount: 796.92, balance: 796.92, status: "pendiente", issued_date: "2026-12-10", dias_sin_orden: 5, monto_cuadra: false }];
+const CAND_F90 = [{ doc_number: "F-90", doc_type: "factura", amount: 6887.5, balance: 0, status: "pagada", issued_date: "2026-09-23", dias_sin_orden: 83, monto_cuadra: false }];
+const cargarSplit = async id => { await new Promise(r => setTimeout(r, 120)); if (Q.get("candidatas") === "falla") return null; return id === "o3" ? CAND_B : CAND_F90; };
+// (vuelta 2) ligar=grande: lo que se pide ligar se pasa del total (F-386 y F-440 por $9,999.99): llega vacía y lo dice
+const LIGAR_B = Q.get("ligar") === "grande" ? [CAND_B[0], { ...CAND_B[1], doc_number: "F-440", amount: 9999.99, balance: 9999.99 }] : CAND_B;
 const falla = () => { if (FALLA) throw new Error("La base rechazó la operación (prueba)"); };
 function Banco() {
   const [m, setM] = useState(null);
@@ -85,6 +100,9 @@ function Banco() {
   return <div style={{ padding: 20, fontFamily: "'Geist',sans-serif", background: C.canvas, minHeight: "100vh" }}>
     <button id="abrir-sig" onClick={() => setM("sig")}>sig</button>
     <button id="abrir-split" onClick={() => setM("split")}>split</button>
+    <button id="abrir-split-ligar" onClick={() => setM("splitLigar")}>splitLigar</button>
+    <button id="abrir-split-ligar1" onClick={() => setM("splitLigar1")}>splitLigar1</button>
+    <button id="abrir-split-cands" onClick={() => setM("splitCands")}>splitCands</button>
     <button id="abrir-cancel" onClick={() => setM("cancel")}>cancel</button>
     <button id="abrir-cancel-ultima" onClick={() => setM("cancelUltima")}>cancelUltima</button>
     {/* v10.84.89 — la ventana de confirmar con su tercera salida (la pregunta de anticipos lleva a «Facturar por partes») */}
@@ -97,6 +115,10 @@ function Banco() {
       onConfirm={async (payload, opts) => { L("split:intento " + JSON.stringify({ payload, opts })); await new Promise(r => setTimeout(r, 150)); if (FALLA) { L("toast:error"); return; }
         if (FOLIOEXISTE) setConf({ zIndex: 1100, title: "Folio ya existe en cobranza", message: "Uno o más de estos folios ya están registrados en cobranza.", confirmLabel: "Sí, ligar los que ya existen", confirmColor: C.fac, onConfirm: async () => { setConf(null); L("split:ligar"); } });
         else L("split:creado"); }} />}
+    {(m === "splitLigar" || m === "splitLigar1" || m === "splitCands") && <SplitInvoiceModal order={m === "splitLigar1" ? { ...ORDER, splits: [] } : ORDER_B} user="karla" userLogin="karla"
+      ligarDe={m === "splitLigar" ? LIGAR_B : m === "splitLigar1" ? CAND_F90 : null} cargarCandidatas={cargarSplit}
+      onClose={() => { L("split:cerrado"); setM(null); }}
+      onConfirm={async (payload, opts) => { L("split:intento " + JSON.stringify({ payload, opts })); await new Promise(r => setTimeout(r, 150)); if (FALLA) { L("toast:error"); return; } L("split:creado"); }} />}
     {(m === "cancel" || m === "cancelUltima") && <CancelarParteModal order={m === "cancel" ? ORDER : ORDER_ULTIMA} parte={m === "cancel" ? ORDER.splits[0] : ORDER_ULTIMA.splits[0]} onClose={() => { L("cancel:cerrado"); setM(null); }} onConfirm={async x => { L("cancel:confirm " + JSON.stringify(x)); await new Promise(r => setTimeout(r, 150)); falla(); }} />}
     {conf && <ConfirmModal {...conf} onClose={() => { setConf(null); L("conf:cerrado"); }} />}
   </div>;

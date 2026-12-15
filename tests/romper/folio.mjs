@@ -1133,7 +1133,8 @@ await caso("inv-132 orden de una OC: lleva a la OC", "anticipo=otro&oc=1", async
 });
 await caso("inv-133 orden suelta: sigue «Facturar por partes»", "anticipo=otro", async p => {
   await inv(p); await espera(p, 500);
-  ok("inv-133 una orden sin OC con F-9140 sin orden: sigue ofreciendo «Facturar por partes» (y no habla de OC)", await p.getByRole("button", { name: /^Facturar por partes$/ }).count() === 1 && !(await ve(p, /una de las \d+ de/)));
+  // (v10.84.209, cambió por diseño: el botón dice lo que su texto ya decía, «…y liga F-9140 como la primera parte», y la lleva puesta)
+  ok("inv-133 una orden sin OC con F-9140 sin orden: sigue ofreciendo «Facturar por partes y ligar F-9140» (y no habla de OC)", await p.getByRole("button", { name: /^Facturar por partes y ligar F-9140$/ }).count() === 1 && !(await ve(p, /una de las \d+ de/)));
 });
 // vuelta 3: doble clic en «Ir a OC-0960» (una vez)
 await caso("inv-134 doble clic en «Ir a la OC»", "anticipo=otro&oc=1", async p => {
@@ -1770,6 +1771,184 @@ for (const [n, nombre] of [["sin-cortes", "IMG_20260815_143022_FINAL_v3_RETOCADA
       const m = await dlgCorr(p).evaluate(d => ({ sw: d.scrollWidth, cw: d.clientWidth, top: d.getBoundingClientRect().top, bottom: d.getBoundingClientRect().bottom, vh: innerHeight, texto: d.innerText }));
       ok(`rst-14 ${n} a ${w}: la ventana cabe, no se desborda a lo ancho y dice el nombre`, m.sw <= m.cw && m.top >= 0 && m.bottom <= m.vh && m.texto.includes(nombre), JSON.stringify({ sw: m.sw, cw: m.cw, top: m.top, bottom: m.bottom, vh: m.vh }));
     }, { width: w, height: h });
+
+// ───────────── v10.84.209 — las facturas sin orden que JUNTAS dan el total (P-0908 de BRANDING, 15-dic)
+// Karla abrió «Asignar folio y entregar» de P-0908 ($5,400 + IVA = $6,264.00). F-386 ($5,467.08) y F-420 ($796.92), hechas sin orden, juntas dan
+// el total, y la ventana decía «No son del importe de esta orden… liga F-386 como la primera parte». Lo que DEBE pasar (Marcelo, 15-dic): lo dice
+// («F-386 y F-420 suman $6,264.00, el total de esta orden») y ofrece «Ligar F-386 y F-420», que lleva a «Facturar por partes» con las dos; lo mismo
+// en la pregunta de «Continuar» y en el folio anticipado; y con una sola, «Facturar por partes y ligar F-…» la lleva puesta. Vuelta 1: escritas
+// contra el código de antes (la 208).
+const partesLog = async p => (await log(p)).split("\n").filter(l => /^(inv|pre):partes/.test(l));
+await caso("inv-184 P-0908: dice que F-386 y F-420 suman el total y ofrece ligarlas", "orden=p0908&anticipo=p0908", async p => {
+  await inv(p); await espera(p, 400);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const suman = /F-386 y F-420 suman \$6,264\.00, el total de esta orden/.test(t), noSon = /No son del importe de esta orden/.test(t);
+  const b = dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }), hay = await b.count();
+  if (hay) { await b.click(); await espera(p, 400); }
+  const lg = await partesLog(p);
+  ok("inv-184 P-0908 con F-386 y F-420 sin orden: dice «F-386 y F-420 suman $6,264.00, el total de esta orden» (no «No son del importe») y «Ligar F-386 y F-420» lleva a «Facturar por partes» con las dos",
+    suman && !noSon && hay === 1 && JSON.stringify(lg) === JSON.stringify(["inv:partes F-386,F-420"]), `«suman…» ${suman} · «No son del importe» ${noSon} · botón ${hay} · ${JSON.stringify(lg)}`);
+});
+await caso("inv-185 P-0908: «Continuar» pregunta con las dos y ofrece ligarlas", "orden=p0908&anticipo=p0908", async p => {
+  await inv(p); await tipo(p, "Factura").click(); await espera(p); await pagoNo(p).click(); await espera(p);
+  await continuar(p).click(); await espera(p, 500);
+  const q = preguntaAnt(p), hay = await q.count();
+  const t = hay ? ((await q.innerText().catch(() => "")) || "").replace(/\s+/g, " ") : "";
+  const salidas = hay ? (await q.getByRole("button").allInnerTexts()).map(x => x.replace(/\s+/g, " ").trim()) : [];
+  const ligar = q.getByRole("button", { name: /^Ligar F-386 y F-420$/ });
+  if (hay && await ligar.count()) { await ligar.click(); await espera(p, 400); }
+  const lg = await partesLog(p);
+  ok("inv-185 P-0908, «Continuar» con factura: la pregunta dice que juntas suman $6,264.00 y su salida es «Ligar F-386 y F-420» (con las dos)",
+    hay === 1 && /suman \$6,264\.00/.test(t) && salidas.some(x => /^Ligar F-386 y F-420$/.test(x)) && JSON.stringify(lg) === JSON.stringify(["inv:partes F-386,F-420"]),
+    `pregunta ${hay} · «${t.slice(0, 240)}» · botones ${JSON.stringify(salidas)} · ${JSON.stringify(lg)}`);
+});
+await caso("inv-186 con una sola, la pregunta la lleva puesta", "anticipo=otro", async p => {
+  await inv(p); await tipo(p, "Factura").click(); await espera(p); await pagoNo(p).click(); await espera(p);
+  await continuar(p).click(); await espera(p, 500);
+  await preguntaAnt(p).getByRole("button", { name: /Facturar por partes y ligar F-9140/ }).click().catch(() => {}); await espera(p, 400);
+  const lg = await partesLog(p);
+  ok("inv-186 con F-9140 sola: «Facturar por partes y ligar F-9140» de la pregunta lleva a «Facturar por partes» con F-9140 (no vacía)", JSON.stringify(lg) === JSON.stringify(["inv:partes F-9140"]), JSON.stringify(lg));
+});
+await caso("inv-187 con una sola, el aviso la lleva puesta", "anticipo=otro", async p => {
+  await inv(p); await espera(p, 400);
+  const b = dlgInv(p).getByRole("button", { name: /^Facturar por partes y ligar F-9140$/ }), hay = await b.count();
+  if (hay) { await b.click(); await espera(p, 400); }
+  const lg = await partesLog(p);
+  ok("inv-187 con F-9140 sola: el aviso de arriba ofrece «Facturar por partes y ligar F-9140» (lo que dice su texto) y la lleva puesta", hay === 1 && JSON.stringify(lg) === JSON.stringify(["inv:partes F-9140"]), `botón ${hay} · ${JSON.stringify(lg)}`);
+});
+await caso("inv-188 con otra de otro trabajo, ofrece sólo la pareja", "orden=p0908&anticipo=p0908mas", async p => {
+  await inv(p); await espera(p, 400);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const b = dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }), hay = await b.count();
+  if (hay) { await b.click(); await espera(p, 400); }
+  ok("inv-188 con F-430 de otro trabajo además: dice que F-386 y F-420 suman el total y liga esas dos, no F-430", /F-386 y F-420 suman \$6,264\.00/.test(t) && hay === 1 && JSON.stringify(await partesLog(p)) === JSON.stringify(["inv:partes F-386,F-420"]),
+    `botón ${hay} · ${JSON.stringify(await partesLog(p))}`);
+});
+// por donde no se diseñó
+await caso("inv-189 tres centavos de más ya no suman", "orden=p0908&anticipo=p0908lejos", async p => {
+  await inv(p); await espera(p, 400);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const ligar = await dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420/ }).count();
+  ok("inv-189 F-386 + F-420 por $796.95 ($0.03 más que el total): no dice que suman el total ni ofrece ligarlas (la base no las ligaría)", !/suman \$6,264/.test(t) && ligar === 0, `«${t.slice(0, 200)}» · botón ${ligar}`);
+});
+await caso("inv-190 una factura y una remisión no se suman", "orden=p0908&anticipo=p0908rem", async p => {
+  await inv(p); await espera(p, 400);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  ok("inv-190 F-386 (factura) y RS-420 (remisión por $687): no se dan por «suman el total» (no son del mismo tipo)", !/suman/.test(t) && (await dlgInv(p).getByRole("button", { name: /^Ligar F-386/ }).count()) === 0, `«${t.slice(0, 200)}»`);
+});
+await caso("inv-191 tres que suman el total", "orden=p0908&anticipo=p0908tres", async p => {
+  await inv(p); await espera(p, 400);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const b = dlgInv(p).getByRole("button", { name: /^Ligar F-501, F-502 y F-503$/ }), hay = await b.count();
+  if (hay) { await b.click(); await espera(p, 400); }
+  ok("inv-191 F-501 + F-502 + F-503 = $6,264.00: lo dice y liga las tres", /F-501, F-502 y F-503 suman \$6,264\.00/.test(t) && hay === 1 && JSON.stringify(await partesLog(p)) === JSON.stringify(["inv:partes F-501,F-502,F-503"]),
+    `«${(t.match(/F-501[^.]*\./) || [""])[0]}» · botón ${hay} · ${JSON.stringify(await partesLog(p))}`);
+});
+await caso("inv-192 dos parejas: no escoge sola", "orden=p0908&anticipo=p0908dos", async p => {
+  await inv(p); await espera(p, 400);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const botones = (await dlgInv(p).getByRole("button", { name: /^Ligar F-\d+ y F-\d+$/ }).allInnerTexts()).map(x => x.trim());
+  await tipo(p, "Factura").click(); await espera(p); await pagoNo(p).click(); await espera(p); await continuar(p).click(); await espera(p, 500);
+  const enLaPregunta = await preguntaAnt(p).getByRole("button", { name: /^Ligar F-/ }).count();
+  ok("inv-192 con dos parejas que suman el total (F-386/F-387 y F-420/F-421): dice que hay más de una forma, ofrece cada una y la pregunta no escoge por Karla",
+    /más de una forma/.test(t) && botones.length >= 2 && enLaPregunta === 0, `«${(t.match(/[^.]*más de una forma[^.]*\./) || [""])[0]}» · botones ${JSON.stringify(botones)} · en la pregunta ${enLaPregunta}`);
+});
+await caso("inv-193 una orden de una OC de varias va a su OC", "orden=p0908&anticipo=p0908&oc=1", async p => {
+  await inv(p); await espera(p, 400);
+  const ligar = await dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }).count(), oc = await dlgInv(p).getByRole("button", { name: /Ir a OC-0960/ }).count();
+  ok("inv-193 si la orden es una de las 4 de una OC, las facturas sin orden se ligan en su plan matriz (como siempre): «Ir a OC-0960», no «Ligar F-386 y F-420» aquí", ligar === 0 && oc >= 1, `ligar ${ligar} · ir a la OC ${oc}`);
+});
+await caso("inv-194 una que no cabe no se ofrece como parte", "orden=p0908&anticipo=p0908grande", async p => {
+  await inv(p); await espera(p, 400);
+  const b = dlgInv(p).getByRole("button", { name: /^Facturar por partes y ligar F-386$/ }), hay = await b.count();
+  const grande = await dlgInv(p).getByRole("button", { name: /ligar F-440/ }).count();
+  if (hay) { await b.click(); await espera(p, 400); }
+  ok("inv-194 con F-386 ($5,467.08, cabe) y F-440 ($9,999.99, más que la orden): ofrece ligar F-386, nunca F-440", hay === 1 && grande === 0 && JSON.stringify(await partesLog(p)) === JSON.stringify(["inv:partes F-386"]),
+    `botón F-386 ${hay} · F-440 ${grande} · ${JSON.stringify(await partesLog(p))}`);
+});
+await caso("inv-195 de una pieza no se parte en dos", "orden=p0908&anticipo=p0908&piezas=1", async p => {
+  await inv(p); await espera(p, 400);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const ligar = await dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }).count();
+  ok("inv-195 P-0908 de 1 pieza: dice que suman el total pero que una pieza no se parte en dos partes, y no ofrece un camino que no se puede terminar", /suman \$6,264\.00/.test(t) && /pieza/.test(t) && ligar === 0,
+    `«${(t.match(/[^.]*suman[^.]*\.[^.]*\./) || [""])[0]}» · botón ${ligar}`);
+});
+await caso("inv-196 la vista previa lo repite", "orden=p0908&anticipo=p0908", async p => {
+  await inv(p); await tipo(p, "Factura").click(); await espera(p); await pagoNo(p).click(); await espera(p);
+  await continuar(p).click(); await espera(p, 500);
+  await preguntaAnt(p).getByRole("button", { name: /Asignar el folio de todos modos/ }).click().catch(() => {}); await espera(p, 500);
+  const t = ((await dlgInv(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const frase = (t.match(/F-386[^.]*se quedan? sin ligar[^.]*\./) || [""])[0];
+  ok("inv-196 «de todos modos»: la vista previa dice que F-386 y F-420 suman el total y se quedan sin ligar (no «si era un anticipo…»)", /suman/.test(frase) && /F-420/.test(frase), `«${frase || t.slice(0, 200)}»`);
+});
+// ── el folio anticipado (PreInvoiceModal)
+await caso("pre-40 P-0908 en el folio anticipado: dice que suman y ofrece ligarlas", "orden=p0908&anticipo=p0908&etapa=in_production", async p => {
+  await pre(p); await espera(p, 400);
+  const t = ((await dlgPre(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const b = dlgPre(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }), hay = await b.count();
+  if (hay) { await b.click(); await espera(p, 400); }
+  ok("pre-40 folio anticipado de P-0908: dice «F-386 y F-420 suman $6,264.00, el total de esta orden» y «Ligar F-386 y F-420» lleva a «Facturar por partes» con las dos",
+    /F-386 y F-420 suman \$6,264\.00, el total de esta orden/.test(t) && hay === 1 && JSON.stringify(await partesLog(p)) === JSON.stringify(["pre:partes F-386,F-420"]),
+    `«${(t.match(/[^.]*suman[^.]*\./) || [""])[0]}» · botón ${hay} · ${JSON.stringify(await partesLog(p))}`);
+});
+await caso("pre-41 con una sola, la lleva puesta", "anticipo=otro", async p => {
+  await pre(p); await espera(p, 400);
+  await dlgPre(p).getByRole("button", { name: /Facturar por partes y ligar F-9140/ }).click().catch(() => {}); await espera(p, 400);
+  ok("pre-41 folio anticipado con F-9140 sola: «Facturar por partes y ligar F-9140» la lleva puesta", JSON.stringify(await partesLog(p)) === JSON.stringify(["pre:partes F-9140"]), JSON.stringify(await partesLog(p)));
+});
+
+// ── v10.84.209, vuelta 2: por donde no se diseñó
+await caso("inv-197 doble clic en «Ligar F-386 y F-420» del aviso", "orden=p0908&anticipo=p0908", async p => {
+  await inv(p); await espera(p, 400);
+  await dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }).dblclick().catch(() => {}); await espera(p, 700);
+  ok("inv-197 doble clic en «Ligar F-386 y F-420»: lleva a «Facturar por partes» UNA vez", JSON.stringify(await partesLog(p)) === JSON.stringify(["inv:partes F-386,F-420"]), JSON.stringify(await partesLog(p)));
+});
+await caso("inv-198 «Ligar F-386 y F-420» con un pago capturado", "orden=p0908&anticipo=p0908", async p => {
+  await inv(p); await tipo(p, "Factura").click(); await espera(p); await pagada(p, "6264");
+  await dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }).click(); await espera(p, 400);
+  const q = p.getByRole("dialog", { name: /Facturar por partes/ }), pregunta = await q.count(), antes = (await partesLog(p)).length;
+  if (pregunta) { await q.getByRole("button", { name: /Ir a Facturar por partes/ }).click(); await espera(p, 400); }
+  ok("inv-198 con un pago capturado, «Ligar F-386 y F-420» pregunta antes de tirarlo, y al aceptar lleva las dos", pregunta === 1 && antes === 0 && JSON.stringify(await partesLog(p)) === JSON.stringify(["inv:partes F-386,F-420"]),
+    `pregunta ${pregunta} · antes ${antes} · ${JSON.stringify(await partesLog(p))}`);
+});
+await caso("inv-199 doble clic en «Ligar F-386 y F-420» de la pregunta", "orden=p0908&anticipo=p0908", async p => {
+  await inv(p); await tipo(p, "Factura").click(); await espera(p); await pagoNo(p).click(); await espera(p);
+  await continuar(p).click(); await espera(p, 500);
+  await preguntaAnt(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }).dblclick().catch(() => {}); await espera(p, 700);
+  ok("inv-199 doble clic en «Ligar F-386 y F-420» de la pregunta: UNA vez, y no asigna folio", JSON.stringify(await partesLog(p)) === JSON.stringify(["inv:partes F-386,F-420"]) && (await cuenta(p, "inv:confirm")) === 0,
+    JSON.stringify(await partesLog(p)));
+});
+for (const [w, h] of [[1366, 768], [1920, 1080]])
+  await caso(`inv-200 a ${w} el aviso de las que suman se lee y cabe`, "orden=p0908&anticipo=p0908", async p => {
+    await inv(p); await espera(p, 400);
+    const aviso = dlgInv(p).locator('[data-sin-orden-otras="suman"]');
+    const m = await aviso.evaluate(el => { const r = el.getBoundingClientRect(), d = el.closest('[role="dialog"]').getBoundingClientRect();
+      return { dentro: r.left >= d.left - 1 && r.right <= d.right + 1, sw: el.scrollWidth, cw: el.clientWidth }; }).catch(() => null);
+    const xs = await aviso.evaluate(el => [...el.querySelectorAll("div,b,li,button,span")].filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).map(e => {
+      let f = e, bg = "rgba(0, 0, 0, 0)"; while (f && (bg === "rgba(0, 0, 0, 0)" || bg === "transparent")) { bg = getComputedStyle(f).backgroundColor; f = f.parentElement; }
+      return { t: e.innerText.slice(0, 40), fg: getComputedStyle(e).color, bg }; })).catch(() => []);
+    const malos = xs.filter(x => contraste(x.fg, x.bg) < 4.5).map(x => "«" + x.t + "» " + contraste(x.fg, x.bg).toFixed(2));
+    const b = await dlgInv(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }).boundingBox();
+    ok(`inv-200 a ${w}: el aviso de F-386 y F-420 cabe en la ventana sin desbordarse, todo se lee (≥ 4.5:1) y «Ligar F-386 y F-420» está a la vista`,
+      !!m && m.dentro && m.sw <= m.cw + 1 && xs.length > 3 && malos.length === 0 && !!b && b.y + b.height <= h, JSON.stringify({ m, malos: malos.slice(0, 3), b }));
+  }, { width: w, height: h });
+await caso("inv-201 con remisión elegida no se habla de las facturas que suman", "orden=p0908&anticipo=p0908", async p => {
+  await inv(p); await tipo(p, "Remisión").click(); await espera(p); await pagoNo(p).click(); await espera(p);
+  await continuar(p).click(); await espera(p, 500);
+  const q = await preguntaAnt(p).count(), vista = await final(p).count();
+  ok("inv-201 con «Remisión»: F-386 y F-420 son facturas, «Continuar» no pregunta por ellas (pasa a la vista previa)", q === 0 && vista === 1, `pregunta ${q} · vista previa ${vista}`);
+});
+await caso("pre-42 doble clic en «Ligar F-386 y F-420» del folio anticipado", "orden=p0908&anticipo=p0908&etapa=in_production", async p => {
+  await pre(p); await espera(p, 400);
+  await dlgPre(p).getByRole("button", { name: /^Ligar F-386 y F-420$/ }).dblclick().catch(() => {}); await espera(p, 700);
+  ok("pre-42 doble clic en «Ligar F-386 y F-420» del folio anticipado: UNA vez", JSON.stringify(await partesLog(p)) === JSON.stringify(["pre:partes F-386,F-420"]), JSON.stringify(await partesLog(p)));
+});
+await caso("pre-43 dos parejas en el folio anticipado: no escoge sola", "orden=p0908&anticipo=p0908dos&etapa=in_production", async p => {
+  await pre(p); await espera(p, 400);
+  const t = ((await dlgPre(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  const botones = (await dlgPre(p).getByRole("button", { name: /^Ligar F-\d+ y F-\d+$/ }).allInnerTexts()).map(x => x.trim());
+  ok("pre-43 con dos parejas que suman el total: dice que hay más de una forma y ofrece cada una", /más de una forma/.test(t) && botones.length >= 2, `botones ${JSON.stringify(botones)}`);
+});
 
 await browser.close();
 const fallas = res.filter(r => r.startsWith("FALLA")).length;
