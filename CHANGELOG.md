@@ -12,6 +12,84 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.209 — Las facturas sin orden que juntas dan el total se dicen y se ligan de un clic, y «Facturar por partes» llega llena — 15-dic-2026
+
+El encargo vino de Marcelo (15-dic, 09:44:27: «sí, pásaselo a la sesión de PrintFlow»), por CobranzaFlow y con el aviso a Central. El caso:
+- P-0908 de BRANDING RETAIL MEXICO: OC-1299, 20,000 pzas, $5,400 + IVA = $6,264.00, en Salidas y sin folio.
+- F-386 ($5,467.08, pagada) y F-420 ($796.92): las dos timbradas, hechas sin orden y sin ligar. Juntas dan el total: Karla las sumó (sus capturas del 15-dic, 09:30 y 09:31).
+
+**Qué pasaba.**
+- «Asignar folio y entregar» miraba cada factura sola (`otrasSinLigar`, `anticiposQuePreguntar`). Decía «No son del importe de esta orden… liga F-386 como la primera parte».
+- «Facturar por partes y ligar F-386» abría «Facturar por partes» VACÍA: el botón prometía ligar F-386 y no la traía. Pasaba en la pregunta de «Continuar», en el folio anticipado y en la pregunta de App al confirmarlo.
+- En «Facturar por partes», con «Ya tiene factura: ligarla» y las piezas, el importe salía de las piezas a $0.27 la pieza ($4,713.12 y $686.88).
+  - Sumaban $5,400.00 y el semáforo quedaba en verde.
+  - Pero `assign_invoice_splits` rechaza la parte ligada que no es lo de su factura (±$0.02 con IVA, «no coincide»), y eso salía hasta el último paso.
+- Con todas las partes ligadas, el botón decía «Crear 2 folios» y no creaba ninguno. El aviso al terminar decía «📑 2 folios · 🔗 2 ligada(s)».
+- Lo destapó la vuelta 2: desde la pregunta de «Continuar», «Facturar por partes y ligar F-…» abría OTRA pregunta («¿Ir a «Facturar por partes»?»), sólo por haber elegido el tipo y «No pagada». Pasaba igual en la 208.
+
+**Qué se cambió.** La base no cambió: `assign_invoice_splits` ya liga las dos con `p_allow_link`.
+- `src/lib/ligarPorPartes.js`, nuevo y probado con Node. Calcula:
+  - qué combinaciones de 2 o más facturas sin orden del mismo tipo dan el total de la orden (con IVA la factura, sin IVA la remisión). Usa la regla del redondeo del CFDI de «Facturar por partes» (a lo más un centavo por factura, v10.84.66) y la tolerancia de la base;
+  - las partes para ligarlas: una por factura, con el subtotal de SU factura y las piezas en proporción, sumando las de la orden y con al menos una por parte. Con una sola que no cubre el total, lo demás va en «Después (el resto)»;
+  - la primera que cabe sola como la primera parte.
+  - La búsqueda tiene tope: con 60 facturas tarda menos de 1 ms.
+- «Asignar folio y entregar»:
+  - el aviso dice «F-386 y F-420 suman $6,264.00, el total de esta orden» y ofrece «Ligar F-386 y F-420». Ese botón lleva a «Facturar por partes» con las dos puestas;
+  - la pregunta de «Continuar» lo dice igual, y su salida es «Ligar F-386 y F-420»;
+  - con una sola, «Facturar por partes y ligar F-…» la lleva puesta. El botón del aviso decía «Facturar por partes» a secas;
+  - la vista previa de «Asignar el folio de todos modos» dice que juntas suman el total y se quedan sin ligar;
+  - con más de una forma de sumar el total, lo dice y ofrece cada una (hasta tres); la pregunta no escoge por Karla;
+  - si suman el total pero la orden no tiene piezas para tantas partes, lo dice y no ofrece un camino que no se puede terminar;
+  - una orden de una OC de varias sigue yendo a su OC (su plan matriz), como siempre;
+  - «Facturar por partes» pregunta antes sólo si se pierde algo escrito (pagos, el folio, el tercero).
+- El folio anticipado y la pregunta de App al confirmarlo (`preguntarPorAnticipos`, que ahora recibe la orden) hacen lo mismo.
+- «Facturar por partes» llega llena:
+  - una parte por factura, ligada, con su importe y las piezas en proporción;
+  - antes de Salidas, anticipadas y con su porqué escrito («Ya facturadas por adelantado: F-386 y F-420»);
+  - un aviso dice de dónde salieron las cifras («Revisa las piezas antes de ligar»), o por qué no se pudo llenar;
+  - lo que llegó lleno no es captura: Esc o el fondo sin tocarlo cierran sin preguntar.
+- Una parte ligada lleva lo de SU factura:
+  - la ventana lee las facturas sin orden del cliente (`list_linkable_invoices_for_order`, la de «Asignar folio»);
+  - al escribir el folio, la parte toma el importe y el tipo de su factura, y las piezas ya no lo mueven;
+  - si se escribe otro importe, frena antes de crear con la cifra de la factura: «la parte 1 lleva $4,713.12 y F-386 es por $5,467.08 con IVA ($4,713.00 sin IVA)»;
+  - debajo del folio dice de qué factura es, que no está entre sus facturas sin orden, o que no se pudo leer su importe;
+  - si el folio deja de ser el de una factura conocida, o la parte pasa a «mejor que se asigne solo», el importe vuelve a salir de las piezas.
+- El botón dice lo que hace: «Ligar F-386 y F-420», «Crear 1 folio y ligar F-386» o «Ligar F-90 + resto». El aviso al terminar dice «🔗 F-386 y F-420 ligadas a P-0908».
+
+**Cómo se probó.**
+- **Vuelta 1, escrita antes del arreglo y corrida contra la 208.** Fueron 29 casos de pantalla: 8 de «Facturar por partes», 15 de «Asignar folio» y el folio anticipado, y 6 con la app entera (`sesion-9`, la tanda nueva, en el 5478). Fallaron 25, que son los cuatro problemas de arriba.
+  - Pasaban 4, que se quedan de guarda: Esc sin tocar lo lleno, tres centavos de más, una factura con una remisión y la orden de una OC de varias.
+  - ses-805 se cayó por la prueba: en Salidas, «Facturar por partes» es un botón del detalle y no está en «Más». Se corrigió y falló por lo que debía (el importe de F-386 salía a $4,713.12).
+- **La cuenta, con Node** (`ligar-partes`, 23 casos, con 400 órdenes al azar). La primera versión daba por buenas dos facturas con tres centavos de más. La base sí las liga (±$0.02 cada una), pero «Facturar por partes» sólo acepta un centavo por factura como redondeo del CFDI (spl-31, spl-36). Se ajustó a esa regla.
+- **Vuelta 2, por donde no se diseñó** (23 casos): el doble clic en cada «Ligar»; la base que rechaza (la ventana sigue llena y dice por qué); la lectura de las facturas que falla; mover las piezas, cambiar el folio, escribir otro importe y «mejor que se asigne solo» en lo que llegó lleno; 3 piezas para dos facturas; facturas que se pasan del total; un pago capturado; la remisión; a 1366 y 1920, y el contraste; y la otra puerta del detalle, «Más» antes de Salidas (ses-809). Fallaron 4, todas por la pregunta de más de «Continuar», y se arreglaron.
+- **Los sabotajes.** Con todo en commit, se quitaron 14 protecciones en dos corridas y cayeron las 15 pruebas que las cuidan:
+  - el freno de la ligada que no es lo de su factura, con la suma en verde (lig-05), y su cifra en «Falta para crear» (lig-15);
+  - Esc sin tocar lo lleno (lig-07 y ses-808);
+  - «No se pudo leer su importe» (lig-11);
+  - las piezas no mueven lo de una ligada (lig-13);
+  - el importe que vuelve a las piezas con otro folio o con «mejor que se asigne solo» (lig-14 y lig-16);
+  - al menos una pieza por parte (lig-17 y lp-19);
+  - el aviso de «No se pudo llenar» (lig-18);
+  - el aviso al terminar (ses-800);
+  - la pregunta de App con la orden (ses-804);
+  - lo de su factura al escribir el folio (ses-805 y ses-809);
+  - con un pago capturado, «Ligar» lleva las dos después de preguntar (inv-198);
+  - «más de una forma» en el folio anticipado (pre-43).
+  - lig-15 se tapó la primera vez: con $690 el dinero tampoco cuadra y eso ya apagaba el botón. Lo que cuida es la cifra que dice; con eso quitado, cayó.
+  - Los dobles clics (lig-09, inv-197, inv-199, pre-42 y ses-807) pasan por más de una protección (el escudo, el botón que se apaga, la ventana que se cierra) y se quedan de guarda.
+  - Después se regresó el código y `git diff --quiet HEAD` salió limpio.
+- **Dos pruebas cambiaron por diseño.** `crearBtn` de `partes`: con partes ligadas el botón dice «Ligar F-…». Y inv-133: el botón del aviso dice «Facturar por partes y ligar F-9140».
+- **Los 34 bancos**, generados con el App de antes y el de ahora: a ninguno le falta nada.
+- **Las tandas tocadas, completas** (folio, partes, sesion-9, ligar-partes, anticipos y hooks): 387 de 391 a la primera; las 4 eran la pregunta de más. Con el arreglo, folio y sesion-9 dieron 261 de 261, y ses-809, 1 de 1. El candado corre todas; su resultado va en «En producción».
+- **Las puertas de «Facturar por partes»:**
+  - probadas con la app entera: «Asignar folio y entregar» (el aviso y la pregunta), el folio anticipado (su aviso y la pregunta de App), el botón del detalle en Salidas y «Más» del detalle antes de Salidas;
+  - sin probar con la app: el «⋯» de la ficha, que hace la misma llamada que «Más» (`handleAction` sin nada que ligar).
+
+**Qué NO se tocó.**
+- La base: `assign_invoice_splits` y `list_linkable_invoices_for_order`.
+- La P-0908 de verdad: si Karla ya la ligó a mano, se queda así.
+- El plan matriz de la OC, «Facturar siguiente parte» y las otras puertas de «Facturar por partes» (la ficha y el detalle, que abren sin nada lleno).
+
 ## v10.84.208 — «No es de esta orden» en la letra de la app, lo escrito ya no se pierde con un Esc o un clic afuera, y su teclado se queda en ella — 14-dic-2026
 
 Central lo pasó con el sí de Marcelo (14-dic, 10:38:53: «sí, pásaselo a PrintFlow»). Haciendo la guía de Noemí, la ventana «No es de esta orden» salía con letra Times (la captura de la hoja 12).
