@@ -12,6 +12,34 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.211 — pla-19 ya no mide el foco a media transición (sólo pruebas) — 15-dic-2026
+
+Central dejó pla-19 abierta al subir la 210 (12:11): con el código de antes caía 2 de 10, con el arreglo 2 de 41, y no se le encontraba causa. Se pidió seguir buscándola después del candado.
+
+**Qué pasaba.**
+- pla-19 («desde la OC el foco sigue») esperaba a que el foco «no estuviera en el `<body>`» y medía un instante después.
+- Mientras la base guarda, el foco sigue en «Sí» de la pregunta, que tampoco es el `<body>`: la espera se daba por cumplida antes de tiempo.
+- Si al medir React justo quitaba la pregunta y el foco todavía no llegaba a «Asignar folio» (un cuadro), medía BODY.
+- Era de la prueba, como se dijo el 14-dic. La espera más larga de la 206 no cerraba esa ventana.
+- pla-18, en cambio, sí era la app (la 210).
+
+**Qué se cambió.**
+- pla-19 espera a que la pregunta se haya ido y el foco esté fuera de ella.
+- Lo mismo en `esperarFoco`, la espera de pla-90 a pla-94. Ahí lo tapaba un `espera(p, 400)` previo.
+- La app no cambia.
+
+**Cómo se probó.**
+- pla-19 con el arreglo: 40 de 40.
+- Con la app de antes de la 210 (el foco en el primer cuadro): pla-19 ya endurecida dio 0 de 20 caídas. En el camino de la OC, la carrera real de la app casi no ocurre; las caídas de antes eran la medición.
+- **Sabotaje.** Para probar que la prueba endurecida sí ve una pérdida real, se quitó la decisión del foco al confirmar:
+  - cayeron 5 de 5 pla-19, pla-90, pla-92 y pla-94 (a 1366 y a 1920);
+  - pla-91 y pla-93 pasan: ahí el foco lo regresa la cancelación o el error, no esa decisión;
+  - después, `git diff --quiet HEAD` salió limpio.
+- **De paso, ses-189** (sesion-2, inestable en el candado de la 210: «al abrir no salió la pantalla de entrar (cargando)»):
+  - sola dio 4 de 4; se marcó revisada, la carga del candado;
+  - es la tercera de la tanda `sesion` en dos días (ses-123 y ses-312 el 14-dic): un patrón;
+  - las 9 partes de `sesion` compilan cada una la misma app. El arreglo propuesto, compilarla una vez para las 9, queda por decidir con Central.
+
 ## v10.84.210 — «Pasar a Salidas» con el teclado ya no pierde el foco — 15-dic-2026
 
 Lo destapó el candado de la v10.84.209 (15-dic): planta/pla-18 pasó a la segunda. Central pidió la 210 completa (11:53): la verificación, una vuelta 2 corta alrededor de `preguntaJalar`, el sabotaje y un solo push con su candado, junto con los documentos de «En producción» de la 209 (así la vuelta atrás de un clic de la 210 es la app de la 209).
@@ -41,6 +69,12 @@ Lo destapó el candado de la v10.84.209 (15-dic): planta/pla-18 pasó a la segun
   - sin el aviso de la lista vacía como lugar del foco, pla-92 cayó 10 de 10;
   - después, `git diff --quiet HEAD` salió limpio.
 - **pla-19** (la misma pregunta desde el aviso de la OC, inestable el 14-dic) tiene además algo propio del camino de la OC que no se encontró. Con el código de antes cayó 2 de 10; con el arreglo, 2 de 41. Con un rastro del foco, 20 de 20, sin reproducir. Queda anotado: si sale inestable en un candado, frena (la misma en 14 días). Entonces se mide con un rastro de `focusin`/`focusout` y de cuándo se va la pregunta, puesto sólo para medir.
+
+**En producción.** 15-dic, READY a las 12:55:10, `dpl_LtbMdh7ALT6K5VV1vQFNXmyAQBT7` (05c7ae4), en el mismo push que los documentos de «En producción» de la 209 (7a63554). Los dos dominios sirven `index-CuxVepW2.js`, el de la compilación del candado.
+- **El candado** (12:12:41): 4114 de 4114 (6 nuevas), de a 2 con Parsec, en 2516 s; una pasó a la segunda, sesion-2/ses-189 («al abrir no salió la pantalla de entrar»): la carga del candado, sola 4 de 4; es la tercera de la tanda sesion en dos días (ver la 211).
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152.
+- **Vuelta atrás:** promover `dpl_DvrvrTSDRzE4VGrX3rWxCySC5ga6` (13f34fe, la app de la 209), o `git revert --no-edit 2018429`, luego `git checkout 13f34fe -- tests/LEEME.md` con su commit, y subir (ensayada en una copia aparte, sin conflictos: deja todo lo que prueba el candado como 13f34fe). La base no cambió.
+- **pla-19 quedó abierta al subir** (Central, 12:11: con el código de antes caía 2 de 10 y con el arreglo, 2 de 41, sin causa encontrada). Se encontró después del candado y es de la prueba: la arregla la v10.84.211.
 
 ## v10.84.209 — Las facturas sin orden que juntas dan el total se dicen y se ligan de un clic, y «Facturar por partes» llega llena — 15-dic-2026
 
