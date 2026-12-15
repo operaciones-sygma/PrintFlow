@@ -3,6 +3,7 @@ import { corregirPrecioEnLaBase, capturarPrecioEnLaBase, revisarPrecioFoliado, c
 import { tiempoPorEtapa, tiempoPorPersona, duracion, duracionFina, loNormalDe, esFestivo, HORARIO_EN_PALABRAS, HORAS_DE_UN_DIA } from "./lib/tiempoPorEtapa.js"; // v10.84.175 — «Tiempo por etapa», probado con Node contra las bitácoras de producción
 import { cancelarUnaDelLote } from "./lib/cancelarEnLote.js"; // v10.84.113 — «Cancelaciones» cancela cada orden completa, probado con Node
 import { cuadrarPartes } from "./lib/cuadrarPartes.js"; // v10.84.3 — aritmetica del reparto, probada con Node
+import { queLigar, planParaLigar, subtotalDeFactura, cabeEnLaFactura, listaDeFolios, sumanElTotal } from "./lib/ligarPorPartes.js"; // v10.84.209 — las facturas sin orden que juntas dan el total y «Facturar por partes» que llega llena (P-0908 de BRANDING), probado con Node
 import { fechaEstandar, porQueEsaFecha, diaLocal as diaDeHoy, fechaEnPalabras, queNoCuenta, habilesHasta, riesgoDeFechaCorta, queSeRecorre, RECORRE_LA_OC } from "./lib/fechaEstandar.js"; // v10.84.189 — la fecha de entrega estándar (8 días hábiles, +2 por tiraje, +3 por productos), probada con Node; v10.84.192: +3 a libros, libretas y calendarios, la OC entera, la fecha en palabras y el riesgo de una fecha corta
 import { proponerPiezas, descripcionDeOrden } from "./lib/proponerPiezas.js"; // v10.84.102 — casar los conceptos de un CFDI con las órdenes del plan, probado con Node
 import { CATEGORIAS, categoriaSugerida, nombreDeCategoria, esVentaDeInventario } from "./lib/categorias.js"; // v10.84.91 — la categoría del trabajo (las reglas, una vez: la forma sugiere y la base genera su SQL de ellas)
@@ -10309,7 +10310,7 @@ function CancelarParteModal({order,parte,onConfirm,onClose}) {
   </VentanaDeCancelar>;
 }
 
-function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
+function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin,ligarDe=null,cargarCandidatas=null}) {
   const isMaq = order?.order_type === "maquila";
   // v10.73.11 — orden histórica (Alpha): los folios los teclea Karla (los REALES de Alpha), NO se sugieren del contador interno.
   const isHistoric = order?.created_by === "import-historico";
@@ -10318,8 +10319,18 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
   const totalQty = Number(order?.quantity || 0);
   const priceUnitario = totalQty > 0 ? totalSinIva / totalQty : 0;
 
-  const [splitsCount, setSplitsCount] = useState(2);
-  const [splits, setSplits] = useState(() =>
+  // v10.84.209 — LLEGA LLENA CUANDO SE PIDIÓ LIGAR (P-0908 de BRANDING, 15-dic: «Ligar F-386 y F-420» y «Facturar por partes y ligar F-386» la abrían
+  //   VACÍA). `ligarDe`: las facturas sin orden que se ligan. Una parte por factura, ligada, con el subtotal de SU factura y las piezas en proporción
+  //   (src/lib/ligarPorPartes.js); si no cubren el total, lo demás en «Después (el resto)». Se arma una vez, al abrir; si no se puede (se pasan del
+  //   total, o la orden no tiene piezas para tantas partes), la ventana llega vacía y lo dice.
+  const [llena] = useState(() => Array.isArray(ligarDe) && ligarDe.length ? planParaLigar({ subtotal: totalSinIva, piezas: totalQty }, ligarDe) : null);
+  const partesLlenas = llena && !llena.error ? [
+    ...llena.partes.map(x => ({ qty: x.qty, amountConIva: x.doc_type === "factura" ? x.subtotal * 1.16 : x.subtotal, montoTocado: true, deFactura: x.folio,
+      doc_type: x.doc_type, folio: x.folio, ligar: true, payment_status: "unpaid" })),
+    ...(llena.resto ? [{ qty: llena.resto.qty, amountConIva: llena.resto.subtotal, montoTocado: true, doc_type: "por_facturar", folio: "", payment_status: "unpaid" }] : []),
+  ] : null;
+  const [splitsCount, setSplitsCount] = useState(() => partesLlenas ? partesLlenas.length : 2);
+  const [splits, setSplits] = useState(() => partesLlenas ||
     Array.from({length: 2}, (_, i) => ({
       qty: 0,
       amountConIva: 0,    // captura CON IVA si factura/corona+factura
@@ -10334,7 +10345,12 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
   //   entrega en Salidas. El anticipo se liga como la primera parte y el resto queda «después» (se factura con «Siguiente parte»).
   const antesDeSalidas = !!order?.stage && !["salidas","maq_received"].includes(order.stage);
   const [allPreAssigned, setAllPreAssigned] = useState(() => antesDeSalidas);
-  const [globalReason, setGlobalReason] = useState("");
+  // v10.84.209 — antes de Salidas, lo que llega lleno ya trae su porqué (ya estaban facturadas por adelantado); Karla lo puede cambiar. Y lo que llegó
+  //   lleno no es captura suya: Esc y el fondo sin tocarlo cierran sin preguntar (se compara con esto).
+  const razonLlena = partesLlenas && antesDeSalidas ? (ligarDe.length === 1 ? "Ya facturada por adelantado: " : "Ya facturadas por adelantado: ") + listaDeFolios(ligarDe) : "";
+  const [globalReason, setGlobalReason] = useState(razonLlena);
+  const firmaDelPlan = xs => xs.map(s => [Math.floor(Number(s.qty || 0)), Math.round(Number(s.amountConIva || 0) * 100), s.doc_type, String(s.folio || "").toUpperCase(), !!s.ligar].join(":")).join("|");
+  const [planAlAbrir] = useState(() => partesLlenas ? { firma: firmaDelPlan(partesLlenas), razon: razonLlena } : null);
   const [saving, setSaving] = useState(false);
   const [coronaInfo, setCoronaInfo] = useState(null);
   const [folioSugFactura, setFolioSugFactura] = useState("");
@@ -10398,6 +10414,21 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
 
   const isCorona = coronaInfo?.billing_mode === "anticipo";
   const coronaBalance = Number(coronaInfo?.current_balance || 0);
+  // v10.84.209 — las facturas sin orden del cliente (list_linkable_invoices_for_order, la que leen «Asignar folio» y el folio anticipado), para que una
+  //   parte ligada lleve lo de SU factura: con las piezas salía otro importe ($4,713.12 por los $4,713.00 de F-386) y la base lo rechazaba hasta el
+  //   final («no coincide»). undefined leyendo · null si no se pudo (no frena: la base sigue revisando al crear) · o la lista.
+  const [cands, setCands] = useState(cargarCandidatas ? undefined : null);
+  useEffect(() => {
+    if (!cargarCandidatas || !order?.id) return;
+    let vivo = true;
+    Promise.resolve(cargarCandidatas(order.id)).then(r => { if (vivo) setCands(Array.isArray(r) ? r : null); }, () => { if (vivo) setCands(null); });
+    return () => { vivo = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id]);
+  const facturaDe = folio => { const f = String(folio || "").trim().toUpperCase(); if (!f) return null;
+    return [...(Array.isArray(cands) ? cands : []), ...(Array.isArray(ligarDe) ? ligarDe : [])]
+      .find(c => c && String(c.doc_number || "").toUpperCase() === f && (c.doc_type === "factura" || c.doc_type === "remision")) || null; };
+  const deSuFactura = c => c.doc_type === "factura" ? subtotalDeFactura(c) * 1.16 : subtotalDeFactura(c);   // lo que guarda la parte (amountConIva) con lo de su factura
 
   // Auto-sugerir folios consecutivos al cargar las sugerencias o al cambiar splits
   // v10.73.11 — históricas: NO auto-sugerir (el consecutivo interno no aplica; se teclea el folio REAL de Alpha).
@@ -10492,6 +10523,21 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
     return aj;
   })();
   const dineroOk = amountOk || !!ajusteCfdi;
+  // v10.84.209 — una parte ligada a una factura que se conoce lleva lo de esa factura (con el centavo de su CFDI, ajusteCfdi); si no, la base la rechaza
+  //   («no coincide») hasta el final: se frena aquí, con la cifra de la factura. Un folio que no está entre las sin orden del cliente lo revisa la base.
+  //   Con el emisor apagado, todo folio escrito que ya existe se liga («Folio ya existe en cobranza»).
+  const seLiga = sp => (folioAuto ? esLigar(sp) : true) && (sp.doc_type === "factura" || sp.doc_type === "remision");
+  const noCoinciden = splits.map((sp, i) => {
+    const c = seLiga(sp) ? facturaDe(sp.folio) : null;
+    if (!c) return null;
+    if (c.doc_type !== sp.doc_type) return `la parte ${i + 1} es ${sp.doc_type === "factura" ? "factura" : "remisión"} y ${c.doc_number} es ${c.doc_type === "factura" ? "factura" : "remisión"}`;
+    const base = amountToBackend(Number(sp.amountConIva || 0), sp.doc_type), enviado = ajusteCfdi?.[i] ? Math.round(base * 100 + ajusteCfdi[i]) / 100 : base;
+    return cabeEnLaFactura(enviado, c) ? null
+      : `la parte ${i + 1} lleva $${fmtMx(enviado)} y ${c.doc_number} es por $${fmtMx(c.amount)}${c.doc_type === "factura" ? ` con IVA ($${fmtMx(subtotalDeFactura(c))} sin IVA)` : ""}`;
+  }).filter(Boolean);
+  // v10.84.209 — lo que dice el botón: con partes ligadas no se crea folio por ellas
+  const foliosALigar = splits.filter(sp => folioAuto && esLigar(sp) && (sp.doc_type === "factura" || sp.doc_type === "remision") && (sp.folio || "").trim()).map(sp => sp.folio.trim().toUpperCase());
+  const foliosNuevos = splits.filter(sp => sp.doc_type !== "por_facturar" && sp.doc_type !== "corona_saldo" && !(folioAuto && esLigar(sp))).length;
 
   // Saldo Corona requerido (solo splits de tipo corona_saldo)
   const coronaTotalSinIva = splits
@@ -10546,10 +10592,12 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
 
   const canSubmit = !saving && qtyOk && dineroOk && foliosFmtOk && foliosVacios === 0 && foliosUnicos
                     && foliosPrefixOk && reasonOk && qtysOk && amountsOk && splitsMin
-                    && coronaOk && coronaTypesValid && restoOk;
+                    && coronaOk && coronaTypesValid && restoOk && noCoinciden.length === 0;
   // v10.84.33 — el plan ya tiene algo capturado: el clic fuera no lo tira y Esc pregunta antes (arriba, en useEscClose).
   const sinTocar = splits.every(s => !Number(s.qty||0) && !Number(s.amountConIva||0));
-  const capturado = !sinTocar || splits.length !== 2 || splits.some(s => s.ligar || s.doc_type !== "factura") || (allPreAssigned && !antesDeSalidas) || !!globalReason.trim();
+  const capturado = planAlAbrir   // v10.84.209 — lo que llegó lleno, contra cómo llegó
+    ? firmaDelPlan(splits) !== planAlAbrir.firma || globalReason !== planAlAbrir.razon || (allPreAssigned && !antesDeSalidas)
+    : !sinTocar || splits.length !== 2 || splits.some(s => s.ligar || s.doc_type !== "factura") || (allPreAssigned && !antesDeSalidas) || !!globalReason.trim();
 
   // Actions
   const updateSplit = (idx, patch) => {
@@ -10766,6 +10814,7 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
     !foliosFmtOk && { k: "folio", t: "un folio no se lee: serie, guion y número sin ceros a la izquierda (F-123, RS-45, D-5880)" },
     !foliosPrefixOk && { k: "folio", t: "un folio trae la serie del otro tipo (factura F- o D-, remisión RS- o R-)" },
     !foliosUnicos && { k: "folio", t: "hay un folio repetido en dos partes" },
+    ...noCoinciden.map(t => ({ k: "ligada", t })),   // v10.84.209
     !coronaTypesValid && { k: "corona", t: "«Saldo Corona» sólo aplica a clientes Corona" },
     !coronaOk && { k: "corona", t: `el saldo Corona no alcanza por $${fmtMx(coronaTotalSinIva - coronaBalance)}` },
     !reasonOk && { k: "anticipo", t: "falta escribir por qué se anticipan (mínimo 3 caracteres)" },
@@ -10782,6 +10831,9 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
       <p style={{fontSize:11,color:C.t2,margin:"0 0 14px"}}>
         Una orden, varias facturas. Si hoy se factura una parte y lo demás conforme el cliente pague, captura la de hoy y usa <b style={{color:C.tx}}>El resto, después</b>.
       </p>
+      {/* v10.84.209 — de dónde salieron las cifras de lo que llegó lleno, o por qué no llegó lleno */}
+      {partesLlenas && <div role="status" data-llena style={{display:"flex",alignItems:"flex-start",gap:6,background:C.fac+"0d",border:"1px solid "+C.fac+"40",borderRadius:10,padding:"8px 12px",marginBottom:12,fontSize:12,color:C.tx,lineHeight:1.45}}><LinkIcon size={13} weight="bold" color={C.fac} style={{flexShrink:0,marginTop:2}}/><span>Viene con {listaDeFolios(ligarDe)} {ligarDe.length === 1 ? "ligada: su parte lleva" : "ligadas: cada parte lleva"} lo de su factura y las piezas van en proporción{llena.resto ? "; lo demás queda en «Después (el resto)»" : ""}. Revisa las piezas antes de ligar.</span></div>}
+      {llena?.error && <div role="status" data-no-llena style={{display:"flex",alignItems:"flex-start",gap:6,background:C.wn+"10",border:"1px solid "+C.wn+"40",borderRadius:10,padding:"8px 12px",marginBottom:12,fontSize:12,color:C.wnInk,lineHeight:1.45}}><WarningIcon size={13} weight="fill" color={C.wn} style={{flexShrink:0,marginTop:2}}/><span>No se pudo llenar con {listaDeFolios(ligarDe)}: {llena.error} Captura las partes a mano.</span></div>}
       {isHistoric && <div style={{display:"flex",alignItems:"flex-start",gap:8,background:C.amb+"12",border:"1px solid "+C.amb+"55",borderRadius:10,padding:"10px 12px",marginBottom:14,fontSize:11.5,color:"#9a3412",lineHeight:1.45}}><WarningIcon size={15} weight="fill" color={C.amb} style={{flexShrink:0,marginTop:1}}/><span><strong>Orden histórica (Alpha):</strong> en cada parte teclea el folio que ya emitió Alpha; aquí no se sugiere, porque el consecutivo interno no aplica a estas órdenes.{ligarForzado&&<> Con el emisor activo cada parte se <strong>liga</strong> a esa factura, que ya está en cobranza: no se emite ninguna nueva.</>}</span></div>}
 
       {/* HEADER de contexto */}
@@ -10917,10 +10969,24 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
               ) : (
                 <>
                 <input type="text" value={s.folio||""} aria-label={"Folio de la parte "+(i+1)}
-                  onChange={e=>updateSplit(i, {folio: e.target.value.toUpperCase()})}
+                  onChange={e=>{
+                    // v10.84.209 — el folio de una factura sin orden del cliente: la parte lleva lo de SU factura (y su tipo), no lo de las piezas; si deja
+                    //   de serlo, el importe vuelve a salir de las piezas
+                    const f = e.target.value.toUpperCase(), c = seLiga(s) ? facturaDe(f) : null;
+                    if (c) updateSplit(i, {folio: f, doc_type: c.doc_type, amountConIva: deSuFactura(c), montoTocado: true, deFactura: c.doc_number});
+                    else if (s.deFactura) updateSplit(i, {folio: f, amountConIva: Math.round(Number(s.qty||0) * priceUnitario * (s.doc_type === "factura" ? 1.16 : 1) * 100) / 100, montoTocado: false, deFactura: null});
+                    else updateSplit(i, {folio: f});
+                  }}
                   style={{...inp,padding:"6px 10px",fontSize:13,fontFamily:"'Geist Mono',monospace",letterSpacing:0.3,width:"130px",border:(s.folio && !folioRegex.test(s.folio.toUpperCase())) ? "1px solid "+C.dn : undefined}}
                   placeholder={isHistoric ? (isFactura ? "D-XXXX de Alpha" : "R-XXXX de Alpha") : folioAuto ? (isFactura ? "F-XXXX existente" : "RS-XXXX existente") : (isFactura ? "D-XXXX" : "R-XXXX")}/>{/* v10.84.33: la histórica liga el folio de Alpha */}
-                {folioAuto&&s.ligar&&!ligarForzado&&<button onClick={()=>updateSplit(i,{ligar:false,folio:""})} style={{background:"none",border:"none",padding:0,fontSize:10,color:C.t2,cursor:"pointer",textDecoration:"underline",display:"block",marginTop:2}}>mejor que se asigne solo</button>}
+                {/* v10.84.209 — de qué factura es lo que lleva, o que no está entre las sin orden del cliente (la base lo revisa al crear) */}
+                {(()=>{ if (!seLiga(s) || !(s.folio||"").trim()) return null; const c = facturaDe(s.folio);
+                  if (c) return <div style={{fontSize:F.meta,color:C.t2,marginTop:2,lineHeight:1.3}}>{c.doc_type==="factura"?"Factura":"Remisión"} por ${fmtMx(c.amount)}{c.status==="pagada"?" · pagada":""}</div>;
+                  if (!(folioAuto && esLigar(s)) || !folioRegex.test((s.folio||"").toUpperCase())) return null;
+                  if (Array.isArray(cands)) return <div style={{fontSize:F.meta,color:C.wnInk,marginTop:2,lineHeight:1.3}}>No está entre sus facturas sin orden</div>;
+                  // (sin la lectura no se sabe su importe: un error de lectura no es «vacío», regla 12)
+                  return cands === null && cargarCandidatas ? <div style={{fontSize:F.meta,color:C.wnInk,marginTop:2,lineHeight:1.3}}>No se pudo leer su importe: escríbelo como dice la factura</div> : null; })()}
+                {folioAuto&&s.ligar&&!ligarForzado&&<button onClick={()=>updateSplit(i, s.deFactura ? {ligar:false, folio:"", deFactura:null, montoTocado:false, amountConIva: Math.round(Number(s.qty||0) * priceUnitario * (s.doc_type === "factura" ? 1.16 : 1) * 100) / 100} : {ligar:false,folio:""})} style={{background:"none",border:"none",padding:0,fontSize:10,color:C.t2,cursor:"pointer",textDecoration:"underline",display:"block",marginTop:2}}>mejor que se asigne solo</button>}
                 </>
               )}
             </div>
@@ -11037,7 +11103,10 @@ function SplitInvoiceModal({order,onConfirm,onClose,user,userLogin}) {
         </button>
         <button onClick={handleSubmit} disabled={!canSubmit}
           style={{...bt(canSubmit?C.ac:C.t3),flex:2,justifyContent:"center",opacity:canSubmit?1:0.6}}>
-          {saving ? "Creando..." : (()=>{const nf=splits.filter(sp=>sp.doc_type!=="por_facturar"&&sp.doc_type!=="corona_saldo").length;return <><FilesIcon size={14} weight="bold"/>Crear {nf} {nf===1?"folio":"folios"}{nRestos>0?" + resto":""}</>})()}
+          {/* v10.84.209 — con partes ligadas dice lo que hace («Crear 2 folios» con las dos ligadas no creaba ninguno): «Ligar F-386 y F-420», «Crear 1 folio y ligar F-386» */}
+          {saving ? (foliosALigar.length && !foliosNuevos ? "Ligando..." : "Creando...") : foliosALigar.length
+            ? <><LinkIcon size={14} weight="bold"/>{foliosNuevos ? "Crear " + foliosNuevos + (foliosNuevos === 1 ? " folio" : " folios") + " y ligar " : "Ligar "}{listaDeFolios(foliosALigar)}{nRestos>0?" + resto":""}</>
+            : (()=>{const nf=splits.filter(sp=>sp.doc_type!=="por_facturar"&&sp.doc_type!=="corona_saldo").length;return <><FilesIcon size={14} weight="bold"/>Crear {nf} {nf===1?"folio":"folios"}{nRestos>0?" + resto":""}</>})()}
         </button>
       </div>
       </div>
@@ -12744,6 +12813,10 @@ function InvoiceModal({order,onConfirm,onClose,cargarCandidatas=null,onLigar=nul
   // v10.84.70 (segunda revisión) — sin precio, «No pagada» es la única salida: se elige sola (y no cuenta como algo capturado)
   const sinPrecio=!(orderBaseAmount>0);
   const pagoElegido=!!paymentStatus&&!(sinPrecio&&paymentStatus==="unpaid");
+  // v10.84.209 — LAS QUE JUNTAS DAN EL TOTAL (P-0908 de BRANDING, 15-dic: F-386 y F-420 suman $6,264.00 y aquí se veían una por una, «No son del importe
+  //   de esta orden»). src/lib/ligarPorPartes.js: las combinaciones del mismo tipo que dan el total, con sus partes (juntasOk: las que se pueden ligar
+  //   aquí), y la primera que cabe sola como la primera parte (lo que ofrece «Facturar por partes y ligar F-…»).
+  const ligables=queLigar(otrasSinLigar,{subtotal:orderBaseAmount,piezas:Number(order?.quantity)||0}), juntasOk=ligables.juntas.filter(x=>!x.plan.error);
   // v10.58.32 BUG FIX: apply_credit_no_folio realmente descuenta SIN IVA del ledger
   // (verificado en BD: 5/5 movimientos históricos guardan el subtotal sin IVA).
   // El comentario antiguo v10.43.10 era INCORRECTO (decía "descuenta CON IVA" pero
@@ -12799,16 +12872,24 @@ function InvoiceModal({order,onConfirm,onClose,cargarCandidatas=null,onLigar=nul
     if(!isNoFolio&&!isStockLoad&&aPreguntar.length>0&&anticiposVistosRef.current!==firmaAnticipos){
       const deOC=!!(ocDeLaOrden&&ocDeLaOrden.n>=2), una=aPreguntar.length===1;
       const lista=aPreguntar.slice(0,3).map(c=>c.doc_number+" por "+fmtD(c.amount)).join(", ")+(aPreguntar.length>3?" y "+(aPreguntar.length-3)+" más":"");
+      // v10.84.209 — las de este tipo que juntas dan el total (P-0908: F-386 y F-420) se dicen y su salida es ligarlas; con varias formas de sumarlo
+      //   no se escoge por Karla (se elige en el aviso de la ventana); y «Facturar por partes» lleva puesta la que cabe como la primera parte (abría vacía)
+      const lig=queLigar(aPreguntar,{subtotal:orderBaseAmount,piezas:Number(order?.quantity)||0},type), okJ=lig.juntas.filter(x=>!x.plan.error), junta=okJ.length===1?okJ[0]:null;
       escudoDeClics(500);
       preguntar({title:deOC?"¿Foliar "+(order?.production_number||"esta orden")+" sola?":"Este cliente tiene "+(una?"una factura":"facturas")+" sin orden",
-        message:(order?.client||"El cliente")+" tiene "+lista+(una?", hecha":", hechas")+" sin orden y de otro importe."
+        message:(order?.client||"El cliente")+" tiene "+lista+(una?", hecha":", hechas")+" sin orden"+(lig.juntas.length?".":" y de otro importe.")
           +(deOC
             ? "\n\nSi "+(una?"es":"son")+" de "+ocDeLaOrden.id+", se liga"+(una?"":"n")+" en su plan matriz con las piezas de cada orden, y esta orden no lleva folio nuevo: foliarla sola se la cobraría dos veces."
-            : "\n\nSi es un anticipo de este trabajo, un folio por el trabajo completo se lo cobraría dos veces: factura por partes y liga "+aPreguntar[0].doc_number+" como la primera parte.")
+            : junta ? "\n\nJuntas, "+sumanElTotal(junta,orderBaseAmount)+": si son de este trabajo, un folio por el trabajo completo se lo cobraría dos veces. Lígalas como partes de esta orden."
+            : okJ.length>1 ? "\n\nHay más de una forma de sumar el total de esta orden con ellas: elige cuáles ligar en el aviso de la ventana («Volver»)."
+            : lig.juntas.length ? "\n\n"+sumanElTotal(lig.juntas[0],orderBaseAmount)+". "+lig.juntas[0].plan.error+" Si son de este trabajo, avísale a Dirección."
+            : "\n\nSi es un anticipo de este trabajo, un folio por el trabajo completo se lo cobraría dos veces: factura por partes y liga "+(lig.una||aPreguntar[0]).doc_number+" como la primera parte.")
           +"\n\nSi no "+(una?"tiene":"tienen")+" que ver con este trabajo, sigue.",
         confirmLabel:deOC?"Foliar sólo esta orden":"Asignar el folio de todos modos",confirmColor:C.wnInk,cancelLabel:"Volver",
         extra:deOC?(onIrALaOC?{label:"Ir a "+ocDeLaOrden.id,onClick:()=>{setPregunta(null);onIrALaOC(ocDeLaOrden.id)}}:null)
-          :(onFacturarPorPartes?{label:"Facturar por partes y ligar "+aPreguntar[0].doc_number,onClick:()=>{setPregunta(null);irAPartes()}}:null),
+          :(!onFacturarPorPartes||(lig.juntas.length&&!junta))?null
+          :junta?{label:"Ligar "+listaDeFolios(junta.facturas),onClick:()=>{setPregunta(null);irAPartes(junta.facturas)}}
+          :{label:lig.una?"Facturar por partes y ligar "+lig.una.doc_number:"Facturar por partes",onClick:()=>{setPregunta(null);irAPartes(lig.una?[lig.una]:undefined)}},
         onConfirm:()=>{setPregunta(null);anticiposVistosRef.current=firmaAnticipos;handleProceed()}});
       return;
     }
@@ -12950,12 +13031,16 @@ function InvoiceModal({order,onConfirm,onClose,cargarCandidatas=null,onLigar=nul
     onCorregirPrecio();
   };
   // v10.84.70 (segunda revisión) — «Facturar por partes» con algo capturado pregunta, como Esc y «Cancelar» (lo tiraba sin preguntar)
-  const irAPartes=()=>{
+  const irAPartes=ligar=>{
     if(!onFacturarPorPartes)return;
     escudoDeClics(500);
-    if(capturado){const r=resumenCapturado();preguntar({title:"¿Ir a «Facturar por partes»?",message:(r?"Se pierde lo que capturaste aquí: "+r+". ":"")+"En «Facturar por partes» cada parte lleva su folio y su pago.",
-      confirmLabel:"Ir a Facturar por partes",confirmColor:C.ac,cancelLabel:"Seguir capturando",onConfirm:()=>{setPregunta(null);onFacturarPorPartes()}});return}
-    onFacturarPorPartes();
+    const lig=Array.isArray(ligar)&&ligar.length?ligar:undefined;   // v10.84.209 — las que se ligan: «Facturar por partes» llega con ellas puestas
+    // v10.84.209 — pregunta sólo si se pierde algo escrito (pagos, el folio, el tercero): elegir el tipo y «No pagada» no se pierde, y desde la pregunta
+    //   de «Continuar» salía OTRA pregunta, «¿Ir a «Facturar por partes»?», con sólo eso (inv-185 e inv-186)
+    const r=resumenCapturado();
+    if(r){preguntar({title:"¿Ir a «Facturar por partes»?",message:"Se pierde lo que capturaste aquí: "+r+". En «Facturar por partes» cada parte lleva su folio y su pago.",
+      confirmLabel:"Ir a Facturar por partes",confirmColor:C.ac,cancelLabel:"Seguir capturando",onConfirm:()=>{setPregunta(null);onFacturarPorPartes(lig)}});return}
+    onFacturarPorPartes(lig);
   };
   useEscClose(pedirCerrar);
   useEffect(()=>{ panelRef.current?.focus(); },[]);   // el foco entra al diálogo (en modo emisor no hay campo con autoFocus)
@@ -13096,17 +13181,24 @@ function InvoiceModal({order,onConfirm,onClose,cargarCandidatas=null,onLigar=nul
       <span style={{flex:"1 1 260px"}}>Es una de las {ocDeLaOrden.n} órdenes de <b>{ocDeLaOrden.id}</b>: lo normal es foliar la OC completa.</span>
       {onIrALaOC&&<button onClick={()=>{escudoDeClics(500);onIrALaOC(ocDeLaOrden.id)}} style={{...bt(C.bg,C.tx),border:"0.5px solid "+C.bdSt,fontSize:12,padding:"6px 12px"}}><ShoppingCartIcon size={13} weight="bold"/>Ir a {ocDeLaOrden.id}</button>}
     </div>}
-    {!facturaPorLigar&&otrasSinLigar.length>0&&<div role="status" style={{background:C.sf,border:"1px solid "+C.bd,borderRadius:12,padding:"10px 14px",marginBottom:14,fontSize:12,color:C.tx,lineHeight:1.5}}>
+    {/* v10.84.209 — las que juntas dan el total se dicen (P-0908: «F-386 y F-420 suman $6,264.00, el total de esta orden») y se ligan de un clic: lleva a
+        «Facturar por partes» con ellas puestas; con una sola, «Facturar por partes y ligar F-…» la lleva puesta (abría la ventana vacía) */}
+    {!facturaPorLigar&&otrasSinLigar.length>0&&<div role="status" data-sin-orden-otras={juntasOk.length?"suman":"otras"} style={{background:juntasOk.length?C.fac+"0d":C.sf,border:"1px solid "+(juntasOk.length?C.fac+"40":C.bd),borderRadius:12,padding:"10px 14px",marginBottom:14,fontSize:12,color:C.tx,lineHeight:1.5}}>
       <div style={{fontWeight:700,marginBottom:4}}>El cliente tiene {otrasSinLigar.length===1?"una factura hecha por adelantado":otrasSinLigar.length+" facturas hechas por adelantado"} y sin orden</div>
       <ul style={{margin:"0 0 6px",paddingLeft:18}}>{otrasSinLigar.slice(0,3).map(c=><li key={c.doc_number}><b>{c.doc_number}</b> por <span style={{fontFamily:"'Geist Mono',monospace"}}>{fmtD(c.amount)}</span>, {haceDias(c.dias_sin_orden)}{motivoDe(c)?" · «"+motivoDe(c)+"»":""}</li>)}{otrasSinLigar.length>3&&<li>y {otrasSinLigar.length-3} más</li>}</ul>
       {/* v10.84.97 — la orden es una de VARIAS de una OC (PORTLAND: P-0592 a P-0595 de OC-0960, con F-143 y F-155 cubriendo un pedazo de
           cada una): ligarla aquí como parte de UNA orden la base lo aceptaría y estaría mal. El camino es el plan matriz de la OC. */}
       {ocDeLaOrden&&ocDeLaOrden.n>=2
         ? <div>Esta orden es una de las {ocDeLaOrden.n} de <b>{ocDeLaOrden.id}</b>. Si {otrasSinLigar.length===1?otrasSinLigar[0].doc_number+" es":"son"} de esa OC, se {otrasSinLigar.length===1?"liga":"ligan"} en su plan matriz, con las piezas de cada producto: no la factures sola aquí. Si no {otrasSinLigar.length===1?"tiene":"tienen"} que ver, sigue aquí.</div>
-        : <div>No {otrasSinLigar.length===1?"es":"son"} del importe de esta orden. Si es un anticipo de este trabajo, factura por partes y liga {otrasSinLigar[0].doc_number} como la primera parte; si no tiene que ver, sigue aquí.</div>}
+        : juntasOk.length===1 ? <div><b>{sumanElTotal(juntasOk[0],orderBaseAmount)}.</b> Si son de este trabajo, se ligan como partes de esta orden y no se emite otro folio; si no tienen que ver, sigue aquí.</div>
+        : juntasOk.length>1 ? <div>Hay más de una forma de sumar el total de esta orden con ellas: elige cuáles ligar como partes de esta orden. Si no tienen que ver, sigue aquí.</div>
+        : ligables.juntas.length ? <div><b>{sumanElTotal(ligables.juntas[0],orderBaseAmount)}.</b> {ligables.juntas[0].plan.error} Si son de este trabajo, avísale a Dirección; si no tienen que ver, sigue aquí.</div>
+        : <div>No {otrasSinLigar.length===1?"es":"son"} del importe de esta orden. Si es un anticipo de este trabajo, factura por partes y liga {(ligables.una||otrasSinLigar[0]).doc_number} como la primera parte; si no tiene que ver, sigue aquí.</div>}
       {ocDeLaOrden&&ocDeLaOrden.n>=2&&onIrALaOC
         ? <button onClick={()=>{escudoDeClics(500);onIrALaOC(ocDeLaOrden.id)}} style={{...bt(C.sf,C.tx),marginTop:8,border:"0.5px solid "+C.bd,fontSize:12}}><ShoppingCartIcon size={13} weight="bold"/>Ir a {ocDeLaOrden.id}</button>
-        : onFacturarPorPartes&&<button onClick={irAPartes} style={{...bt(C.sf,C.tx),marginTop:8,border:"0.5px solid "+C.bd,fontSize:12}}><FilesIcon size={13} weight="bold"/>Facturar por partes</button>}
+        : onFacturarPorPartes&&(juntasOk.length
+          ? <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8,marginTop:8}}>{juntasOk.slice(0,3).map(x=><button key={x.facturas.map(c=>c.doc_number).join(",")} onClick={()=>irAPartes(x.facturas)} style={botonClaro}><LinkIcon size={13} weight="bold"/>Ligar {listaDeFolios(x.facturas)}</button>)}{juntasOk.length>3&&<span style={{color:C.t2}}>y {juntasOk.length-3} más</span>}</div>
+          : !ligables.juntas.length&&<button onClick={()=>irAPartes(ligables.una?[ligables.una]:undefined)} style={{...bt(C.sf,C.tx),marginTop:8,border:"0.5px solid "+C.bd,fontSize:12}}><FilesIcon size={13} weight="bold"/>{ligables.una?"Facturar por partes y ligar "+ligables.una.doc_number:"Facturar por partes"}</button>)}
     </div>}
   </>;
   const errBox=err&&<div ref={errRef} tabIndex={-1} role="alert" style={{display:"flex",gap:6,alignItems:"flex-start",background:C.dn+"10",borderRadius:8,padding:10,marginBottom:10,border:"0.5px solid "+C.dn+"40",fontSize:11,color:C.dnInk,lineHeight:1.45}}><WarningIcon size={13} weight="fill" color={C.dn} style={{flexShrink:0,marginTop:1}}/><span>{err}</span></div>;
@@ -13365,7 +13457,12 @@ function InvoiceModal({order,onConfirm,onClose,cargarCandidatas=null,onLigar=nul
               </>;
             })()}
           </div>
-          {(()=>{const sinLigar=otrasSinLigar.filter(c=>c.doc_type===type), deOC=!!(ocDeLaOrden&&ocDeLaOrden.n>=2), una=sinLigar.length===1;return sinLigar.length>0&&<div style={{fontSize:11.5,color:C.wnInk,marginBottom:12,lineHeight:1.45}}>{sinLigar.map(c=>c.doc_number+" ("+fmtD(c.amount)+")").join(", ")} se queda{una?"":"n"} sin ligar: {deOC?"si "+(una?"es":"son")+" de "+ocDeLaOrden.id+", se liga"+(una?"":"n")+" en su plan matriz, no aquí.":"si era un anticipo de este trabajo, regresa y factura por partes."}</div>})()}
+          {(()=>{const sinLigar=otrasSinLigar.filter(c=>c.doc_type===type), deOC=!!(ocDeLaOrden&&ocDeLaOrden.n>=2), una=sinLigar.length===1;
+            // v10.84.209 — si juntas dan el total, se dice eso (no «si era un anticipo»): emitir otra se lo cobraría dos veces
+            const junta=!deOC&&queLigar(sinLigar,{subtotal:orderBaseAmount,piezas:Number(order?.quantity)||0},type).juntas.find(x=>!x.plan.error);
+            return sinLigar.length>0&&<div style={{fontSize:11.5,color:C.wnInk,marginBottom:12,lineHeight:1.45}}>{junta
+              ? listaDeFolios(junta.facturas)+" se quedan sin ligar, y juntas suman "+fmtD(junta.suma)+", el total de esta orden: si son de este trabajo, regresa y lígalas como partes de esta orden."
+              : <>{sinLigar.map(c=>c.doc_number+" ("+fmtD(c.amount)+")").join(", ")} se queda{una?"":"n"} sin ligar: {deOC?"si "+(una?"es":"son")+" de "+ocDeLaOrden.id+", se liga"+(una?"":"n")+" en su plan matriz, no aquí.":"si era un anticipo de este trabajo, regresa y factura por partes."}</>}</div>})()}
           {/* v10.84.70 (segunda revisión) — sin precio, lo que pasa después (lo decía sólo el aviso al terminar) */}
           {sinPrecio&&<div style={{fontSize:12,color:C.wnInk,marginBottom:12,lineHeight:1.45}}>Sin precio, CobranzaFlow no la ve hasta que se capture el precio de la orden.</div>}
           <p style={{fontSize:12,color:C.t2,margin:"0 0 14px"}}>La orden quedará marcada como <strong style={{color:C.okInk}}>Entregada</strong> automáticamente. Esta acción no se puede deshacer.</p>
@@ -13645,17 +13742,25 @@ function PreInvoiceModal({order,onConfirm,onClose,cargarCandidatas=null,onFactur
       {/* v10.84.96 — las facturas hechas sin orden, antes de llenar nada (P-0544: F-90, el 50% ya pagado) */}
       {!confirming&&leyendoSinOrden&&<div role="status" data-revisando-sin-orden style={{display:"flex",alignItems:"center",gap:6,fontSize:11.5,color:C.t2,marginBottom:10,padding:"6px 10px",background:C.sf,borderRadius:8}}><HourglassIcon size={12} weight="bold"/>Revisando si {order?.client||"el cliente"} tiene facturas hechas sin orden…</div>}
       {!confirming&&cands===null&&<SinRevisionSinOrden cliente={order?.client} tarde={candsTarde} onReintentar={()=>setCandKey(k=>k+1)} revisado={revisoSinOrden} onRevisado={setRevisoSinOrden} que="asignar el folio"/>}
-      {!confirming&&sinOrdenOtras.length>0&&<div role="status" data-anticipos style={{background:C.wn+"10",border:"1px solid "+C.wn+"40",borderRadius:10,padding:"10px 12px",marginBottom:12,fontSize:12,color:C.tx,lineHeight:1.5}}>
+      {/* v10.84.209 — las que juntas dan el total (P-0908) y la que cabe sola como la primera parte, como en «Asignar folio y entregar» */}
+      {!confirming&&sinOrdenOtras.length>0&&(()=>{const lig=queLigar(sinOrdenOtras,{subtotal:orderBaseAmount,piezas:Number(order?.quantity)||0}), juntasOk=lig.juntas.filter(x=>!x.plan.error);
+        const aPartes=x=>{if(busyRef.current)return;escudoDeClics(500);onFacturarPorPartes(x)};
+        return <div role="status" data-anticipos style={{background:C.wn+"10",border:"1px solid "+C.wn+"40",borderRadius:10,padding:"10px 12px",marginBottom:12,fontSize:12,color:C.tx,lineHeight:1.5}}>
         <div style={{fontWeight:700,marginBottom:4,display:"flex",alignItems:"center",gap:6}}><WarningIcon size={13} weight="fill" color={C.wn} style={{flexShrink:0}}/>{order?.client||"El cliente"} ya tiene {sinOrdenOtras.length===1?"una factura hecha":sinOrdenOtras.length+" facturas hechas"} sin orden</div>
         <ul style={{margin:"0 0 6px",paddingLeft:18}}>{sinOrdenOtras.map(c=><li key={c.doc_number}><b style={{fontFamily:"'Geist Mono',monospace"}}>{c.doc_number}</b> por <span style={{fontFamily:"'Geist Mono',monospace"}}>{"$"+Number(c.amount).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>{c.status==="pagada"?" (pagada)":""}{c.dias_sin_orden!=null?", hace "+c.dias_sin_orden+" día"+(Number(c.dias_sin_orden)===1?"":"s"):""}</li>)}</ul>
         {/* v10.84.101 — una orden de una OC de varias: el camino es el plan de la OC (que ya abre antes de Salidas), no «Facturar por partes» de ella sola */}
         {ocDeLaOrden&&ocDeLaOrden.n>=2
           ? <div>Esta orden es una de las {ocDeLaOrden.n} de <b>{ocDeLaOrden.id}</b>. Si {sinOrdenOtras.length===1?sinOrdenOtras[0].doc_number+" es":"son"} de esa OC, se {sinOrdenOtras.length===1?"liga":"ligan"} en su plan matriz, con las piezas de cada producto: no asignes aquí el folio por el total.</div>
-          : <div>Si {sinOrdenOtras.length===1?"es el anticipo":"son anticipos"} de este trabajo, no asignes el folio por el total: factura por partes y liga {sinOrdenOtras.length===1?sinOrdenOtras[0].doc_number:"cada una"} como parte.</div>}
+          : juntasOk.length===1 ? <div><b>{sumanElTotal(juntasOk[0],orderBaseAmount)}.</b> Si son de este trabajo, no asignes el folio por el total: lígalas como partes de esta orden.</div>
+          : juntasOk.length>1 ? <div>Hay más de una forma de sumar el total de esta orden con ellas: elige cuáles ligar como partes; no asignes el folio por el total.</div>
+          : lig.juntas.length ? <div><b>{sumanElTotal(lig.juntas[0],orderBaseAmount)}.</b> {lig.juntas[0].plan.error} Si son de este trabajo, avísale a Dirección.</div>
+          : <div>Si {sinOrdenOtras.length===1?"es el anticipo":"son anticipos"} de este trabajo, no asignes el folio por el total: factura por partes y liga {lig.una?lig.una.doc_number:sinOrdenOtras.length===1?sinOrdenOtras[0].doc_number:"cada una"} como parte.</div>}
         {ocDeLaOrden&&ocDeLaOrden.n>=2&&onIrALaOC
           ? <button type="button" onClick={()=>{if(busyRef.current)return;escudoDeClics(500);onIrALaOC(ocDeLaOrden.id)}} style={{...bt(C.sf,C.tx),marginTop:8,border:"0.5px solid "+C.bd,fontSize:12}}><ShoppingCartIcon size={13} weight="bold"/>Ir a {ocDeLaOrden.id}</button>
-          : onFacturarPorPartes&&<button type="button" onClick={()=>{if(busyRef.current)return;escudoDeClics(500);onFacturarPorPartes()}} style={{...bt(C.sf,C.tx),marginTop:8,border:"0.5px solid "+C.bd,fontSize:12}}><ArrowsSplitIcon size={13} weight="bold"/>Facturar por partes{sinOrdenOtras.length===1?" y ligar "+sinOrdenOtras[0].doc_number:""}</button>}
-      </div>}
+          : onFacturarPorPartes&&(juntasOk.length
+            ? <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8,marginTop:8}}>{juntasOk.slice(0,3).map(x=><button type="button" key={x.facturas.map(c=>c.doc_number).join(",")} onClick={()=>aPartes(x.facturas)} style={{...bt(C.sf,C.tx),border:"0.5px solid "+C.bd,fontSize:12}}><LinkIcon size={13} weight="bold"/>Ligar {listaDeFolios(x.facturas)}</button>)}{juntasOk.length>3&&<span style={{color:C.t2}}>y {juntasOk.length-3} más</span>}</div>
+            : !lig.juntas.length&&<button type="button" onClick={()=>aPartes(lig.una?[lig.una]:undefined)} style={{...bt(C.sf,C.tx),marginTop:8,border:"0.5px solid "+C.bd,fontSize:12}}><ArrowsSplitIcon size={13} weight="bold"/>Facturar por partes{lig.una?" y ligar "+lig.una.doc_number:""}</button>)}
+      </div>})()}
       {!confirming&&sinOrdenMismo&&<div role="status" data-mismo-importe style={{display:"flex",alignItems:"flex-start",gap:6,background:C.fac+"0d",border:"1px solid "+C.fac+"40",borderRadius:10,padding:"10px 12px",marginBottom:12,fontSize:12,color:C.tx,lineHeight:1.5}}><LinkIcon size={13} weight="bold" color={C.fac} style={{flexShrink:0,marginTop:2}}/><span><b style={{fontFamily:"'Geist Mono',monospace"}}>{sinOrdenMismo.doc_number}</b>, hecha sin orden, es justo del importe de este trabajo: al confirmar te ofrezco ligarla en lugar de emitir otra.</span></div>}
       {!confirming ? <>
         {/* v10.84.34: sin el «Datos completos.» que salía siempre (con datos incompletos se ve la otra pantalla) */}
@@ -22979,6 +23084,7 @@ export default function PrintFlow() {
   const [cancelInvoicedModal,setCancelInvoicedModal]=useState(null); // 🆕 v10.9.0 — Modal Marcelo cancela orden con folio (NC)
   const [refacturarModal,setRefacturarModal]=useState(null); // 🆕 v10.81.0 — Re-facturar: confirmar liberación de folio cancelado
   const [splitInvoiceModal,setSplitInvoiceModal]=useState(null); // 🆕 v10.58.34 — Modal Karla parte UNA orden en N facturas
+  const [splitLigar,setSplitLigar]=useState(null); // v10.84.209 — las facturas que «Facturar por partes» trae puestas (de «Ligar F-… y F-…» o «…y ligar F-…»)
   const [siguienteParteModal,setSiguienteParteModal]=useState(null); // v10.84.0 — {order, resto}: facturar la siguiente parte
   const [cancelParteModal,setCancelParteModal]=useState(null); // v10.84.27 — {order, parte}: cancelar una parte eligiendo qué pasa con su dinero
   const [orderSplitsCache,setOrderSplitsCache]=useState({}); // 🆕 v10.58.34 — cache de splits por order_id para vista post-split
@@ -25341,27 +25447,38 @@ export default function PrintFlow() {
   // Resuelve true (asignar el folio de todos modos) o false (no se asigna). `enSalidas`: ahí ya se puede facturar por partes;
   // antes de Salidas, todavía no («Facturar por partes» sólo abre en salidas/maq_received).
   // v10.84.89 — `irAPartes`: el camino directo a «Facturar por partes» (también antes de Salidas), como tercera salida de la pregunta.
-  const preguntarPorAnticipos=useCallback((cands, enSalidas, irAPartes=null)=>new Promise(resolve=>{
+  const preguntarPorAnticipos=useCallback((cands, enSalidas, irAPartes=null, orden=null)=>new Promise(resolve=>{
     const fmt$=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
     const motivo=c=>{ const m=/Motivo:\s*([^.]+)/i.exec(c.notas||""); return m?" («"+m[1].trim()+"»)":""; };
     const lista=cands.slice(0,3).map(c=>c.doc_number+" por "+fmt$(c.amount)+", emitida sin orden hace "+c.dias_sin_orden+" día(s)"+motivo(c)).join("; ");
     const mas=cands.length>3?" y "+(cands.length-3)+" más":"";
-    const primera=cands[0].doc_number;
+    // v10.84.209 — `orden`: con ella se ven las que JUNTAS dan su total (P-0908: F-386 y F-420), que se dicen y su salida es ligarlas; y «Facturar por
+    //   partes y ligar F-…» lleva puesta la que cabe como la primera parte (abría la ventana vacía y aquí se explicaba cómo llenarla a mano)
+    const subtotal=orden?(orden.order_type==="maquila"?Number(orden.maq_price)||0:Number(orden.price)||0):0;
+    const lig=orden?queLigar(cands,{subtotal,piezas:Number(orden.quantity)||0}):{juntas:[],una:null}, okJ=lig.juntas.filter(x=>!x.plan.error), junta=okJ.length===1?okJ[0]:null;
+    const primera=(lig.una||cands[0]).doc_number;
+    const anticipadas=enSalidas?"":" Como todavía no llega a Salidas, las partes quedan anticipadas.";
     setConfirmModal({
       zIndex:1100,
-      title:"Este cliente tiene una factura por adelantado sin ligar",
-      message:"Ya tiene "+lista+mas+". No es del importe de esta orden, así que no se liga sola."
-        +"\n\nSi es un anticipo de este trabajo, un folio por el trabajo completo se lo cobraría dos veces. "
-        // v10.84.32 — el nombre que de verdad tiene el enlace en «Facturar por partes» (antes citaba el de «Siguiente parte»)
-        // v10.84.89 — antes de Salidas también se puede (quedan anticipadas y se entrega en Salidas): antes decía «espera a Salidas»
-        +"Usa «Facturar por partes» y en la primera parte elige «Ya tiene factura: ligarla» → "+primera+"; lo demás, «El resto, después»."
-        +(enSalidas?"":" Como todavía no llega a Salidas, las partes quedan anticipadas.")
-        +"\n\nSi no tiene que ver con este trabajo, asigna el folio.",
+      title:lig.juntas.length?"Este cliente tiene facturas sin orden que juntas dan el total":"Este cliente tiene una factura por adelantado sin ligar",
+      message:"Ya tiene "+lista+mas+"."
+        +(junta ? " Juntas, "+sumanElTotal(junta,subtotal)+": si son de este trabajo, un folio por el trabajo completo se lo cobraría dos veces. Lígalas como partes de esta orden."+anticipadas
+          : okJ.length>1 ? " Hay más de una forma de sumar el total de esta orden con ellas: elígelas en «Facturar por partes», con «Ya tiene factura: ligarla» en cada parte."+anticipadas
+          : lig.juntas.length ? " "+sumanElTotal(lig.juntas[0],subtotal)+". "+lig.juntas[0].plan.error+" Si son de este trabajo, avísale a Dirección."
+          : " No es del importe de esta orden, así que no se liga sola."
+            +"\n\nSi es un anticipo de este trabajo, un folio por el trabajo completo se lo cobraría dos veces. "
+            // v10.84.32 — el nombre que de verdad tiene el enlace en «Facturar por partes» (antes citaba el de «Siguiente parte»)
+            // v10.84.89 — antes de Salidas también se puede (quedan anticipadas y se entrega en Salidas): antes decía «espera a Salidas»
+            +(lig.una?"«Facturar por partes y ligar "+primera+"» la pone en la primera parte y lo demás queda en «Después (el resto)».":"Usa «Facturar por partes» y en la primera parte elige «Ya tiene factura: ligarla» → "+primera+"; lo demás, «El resto, después».")
+            +anticipadas)
+        +"\n\nSi no "+(cands.length===1?"tiene":"tienen")+" que ver con este trabajo, asigna el folio.",
       confirmLabel:"Asignar el folio de todos modos",
       confirmColor:C.wn,
       onConfirm:async()=>{ setConfirmModal(null); resolve(true); },
       onCancel:()=>resolve(false),
-      ...(irAPartes?{extra:{label:"Facturar por partes y ligar "+primera, onClick:()=>{ setConfirmModal(null); resolve(false); irAPartes(); }}}:{}),
+      ...(irAPartes&&!(lig.juntas.length&&!junta)?{extra:junta
+        ?{label:"Ligar "+listaDeFolios(junta.facturas), onClick:()=>{ setConfirmModal(null); resolve(false); irAPartes(junta.facturas); }}
+        :{label:lig.una?"Facturar por partes y ligar "+primera:"Facturar por partes", onClick:()=>{ setConfirmModal(null); resolve(false); irAPartes(lig.una?[lig.una]:undefined); }}}:{}),
     });
   }),[]);
   // v10.84.70 — ligar la factura hecha por adelantado del mismo importe, desde «Asignar folio y entregar» (su acción principal).
@@ -25609,6 +25726,8 @@ export default function PrintFlow() {
       if(!priceField||Number(priceField)<=0){showToast("❌ Captura el precio antes de facturar por partes.","error");return}
       if(!o.quantity||Number(o.quantity)<=0){showToast("❌ La orden necesita cantidad capturada para facturar por partes.","error");return}
       if(o.oc_invoice_group_id){showToast("❌ Esta orden está en grupo OC compartido. Cancela el grupo antes de splittear.","error");return}
+      // v10.84.209 — con las facturas que se pidió ligar («Ligar F-386 y F-420», «Facturar por partes y ligar F-…»): la ventana llega con ellas puestas
+      setSplitLigar(Array.isArray(payload?.ligar)&&payload.ligar.length?payload.ligar:null);
       setSplitInvoiceModal(o);
       return;
     }
@@ -26615,7 +26734,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
         return <CorregirPrecioModal key={o.id+(fol?":foliada":conPartes?":partes":"")} order={o} partes={conPartes} resto={conPartes?restoPorFacturar(o):null} cargarCandidatas={fol||conPartes?null:candidatasParaLigar} revisar={fol?(id,precio)=>revisarPrecioFoliado({supabase,orden:o,nuevo:precio,enPalabras:errorEnPalabras}):null}
           onClose={()=>setCorregirPrecioId(null)} onGuardar={(nuevo,motivo,visto)=>corregirPrecio(o,nuevo,motivo,visto)}/>})()}
 
-      {invoiceModal&&<InvoiceModal key={invoiceModal.id+":"+(invoiceModal.order_type==="maquila"?invoiceModal.maq_price:invoiceModal.price)} order={invoiceModal} onCorregirPrecio={puedeCorregirPrecio(invoiceModal,user)?()=>setCorregirPrecioId(invoiceModal.id):null} ocDeLaOrden={invoiceModal.purchase_order_id?{id:invoiceModal.purchase_order_id,n:orders.filter(x=>x.purchase_order_id===invoiceModal.purchase_order_id&&!String(x.stage||"").includes("cancelled")).length}:null} onIrALaOC={ocId=>{setInvoiceModal(null);setPendingOCNavId(ocId);setView("oc")}} cargarCandidatas={candidatasParaLigar} onLigar={(cand,info)=>ligarAdelantada(invoiceModal,cand,info)} onFacturarPorPartes={()=>{const id=invoiceModal.id;setInvoiceModal(null);setAllowNoPriceForOrder(null);handleAction(id,"split_invoice")}} onConfirm={async(invoiceType,folio,paymentStatus,paymentMethod,paymentAmount,bankReference,cuadraProductId,paymentRefs,billTo)=>{
+      {invoiceModal&&<InvoiceModal key={invoiceModal.id+":"+(invoiceModal.order_type==="maquila"?invoiceModal.maq_price:invoiceModal.price)} order={invoiceModal} onCorregirPrecio={puedeCorregirPrecio(invoiceModal,user)?()=>setCorregirPrecioId(invoiceModal.id):null} ocDeLaOrden={invoiceModal.purchase_order_id?{id:invoiceModal.purchase_order_id,n:orders.filter(x=>x.purchase_order_id===invoiceModal.purchase_order_id&&!String(x.stage||"").includes("cancelled")).length}:null} onIrALaOC={ocId=>{setInvoiceModal(null);setPendingOCNavId(ocId);setView("oc")}} cargarCandidatas={candidatasParaLigar} onLigar={(cand,info)=>ligarAdelantada(invoiceModal,cand,info)} onFacturarPorPartes={ligar=>{const id=invoiceModal.id;setInvoiceModal(null);setAllowNoPriceForOrder(null);handleAction(id,"split_invoice",ligar?{ligar}:undefined)}} onConfirm={async(invoiceType,folio,paymentStatus,paymentMethod,paymentAmount,bankReference,cuadraProductId,paymentRefs,billTo)=>{
         try{
           // v10.46.0 — Cuadra "stock_load": cargar a inventario sin folio fiscal
           if(invoiceType==="stock_load"){
@@ -26916,7 +27035,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
           reload();
         }}/>;
       })()}
-      {splitInvoiceModal&&<SplitInvoiceModal order={splitInvoiceModal} user={user} userLogin={userLogin}
+      {splitInvoiceModal&&<SplitInvoiceModal order={splitInvoiceModal} user={user} userLogin={userLogin} ligarDe={splitLigar} cargarCandidatas={candidatasParaLigar}
         onConfirm={async(payload, opts)=>{
           const actor = userLogin || user;
           // 🔗 v10.73.37 — Opción A "ligar en vez de bloquear": si un folio ya existe en cobranza (factura de Alpha
@@ -26925,10 +27044,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
             const result = await db.assignInvoiceSplits(splitInvoiceModal.id, payload, actor, allowLink);
             const corona = result?.has_corona_saldo ? " (incl. saldo Corona)" : "";
             const preMsg = result?.all_pre_assigned ? " pre-asignados" : "";
-            const nLinked = result?.linked_folios?.length || 0;
-            const linked = nLinked ? ` · 🔗 ${nLinked} ligada(s)` : "";
+            // v10.84.209 — lo ligado se dice con sus folios y no se cuenta como folio nuevo (con las dos ligadas decía «📑 2 folios · 🔗 2 ligada(s)»)
+            const ligadas = Array.isArray(result?.linked_folios) ? result.linked_folios : [];
+            const nuevos = Math.max(0, Number(result?.splits_count || 0) - ligadas.length);
             const resto = result?.por_facturar ? " · el resto queda por facturar después" : "";
-            showToast(`📑 ${result.splits_count} folio${result.splits_count===1?"":"s"}${preMsg}${corona}${linked}${resto} para ${splitInvoiceModal.production_number}`, "success");
+            const dice = [nuevos ? `📑 ${nuevos} folio${nuevos===1?"":"s"}${preMsg}${corona}` : "",
+              ligadas.length ? `🔗 ${listaDeFolios(ligadas)} ligada${ligadas.length===1?"":"s"}${!nuevos && result?.all_pre_assigned ? (ligadas.length===1?" (anticipada)":" (anticipadas)") : ""}` : ""].filter(Boolean).join(" · ");
+            showToast(`${dice || "📑 0 folios"} ${nuevos ? "para" : "a"} ${splitInvoiceModal.production_number}${resto}`, "success");
             setSplitInvoiceModal(null);
             reload();
           };
@@ -26972,7 +27094,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
           // v10.84.68 — con una del MISMO importe no se pregunta por las otras (la base la detecta y ofrece «Sí, ligar»)
           {const otros=anticiposQuePreguntar(leidas||[],invoiceType);
            // v10.84.89 — con el camino directo a «Facturar por partes» (antes de Salidas ya se puede)
-           if(otros.length&&!(await preguntarPorAnticipos(otros, false, ()=>{const id=preInvoiceModal.id;setPreInvoiceModal(null);handleAction(id,"split_invoice")}))) return;}
+           // v10.84.209 — con la orden (ve las que juntas dan su total) y lo que se liga («Facturar por partes» llega con ellas puestas)
+           if(otros.length&&!(await preguntarPorAnticipos(otros, false, ligar=>{const id=preInvoiceModal.id;setPreInvoiceModal(null);handleAction(id,"split_invoice",ligar?{ligar}:undefined)}, preInvoiceModal))) return;}
           const appliedBillTo=await applyBillTo(preInvoiceModal.id, billTo); // v10.72.87 — fija el tercero antes del folio anticipado
           // #2 scan final: usar el RETORNO del RPC (en emisor el folio nace del counter, ignora la entrada).
           const assignedFolio=(await db.assignInvoice(preInvoiceModal.id,invoiceType,folio,true,reason,userLogin||user,paymentStatus,paymentMethod,paymentAmount,bankReference,false,paymentRefs))||folio;
@@ -27069,7 +27192,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
           showToast("❌ "+(errMsg||"No se pudo asignar folio anticipado"),"error");
           reload();
         }
-      }} onClose={()=>setPreInvoiceModal(null)} cargarCandidatas={candidatasParaLigar} onFacturarPorPartes={()=>{const id=preInvoiceModal.id;setPreInvoiceModal(null);handleAction(id,"split_invoice")}}
+      }} onClose={()=>setPreInvoiceModal(null)} cargarCandidatas={candidatasParaLigar} onFacturarPorPartes={ligar=>{const id=preInvoiceModal.id;setPreInvoiceModal(null);handleAction(id,"split_invoice",ligar?{ligar}:undefined)}}
           ocDeLaOrden={preInvoiceModal.purchase_order_id?{id:preInvoiceModal.purchase_order_id,n:orders.filter(x=>x.purchase_order_id===preInvoiceModal.purchase_order_id&&!String(x.stage||"").includes("cancelled")).length}:null} onIrALaOC={ocId=>{setPreInvoiceModal(null);setPendingOCNavId(ocId);setView("oc")}}/>}
       {/* v10.31.0 — Modal de entrega simple para órdenes con folio anticipado ya asignado */}
       {/* v10.84.172 — sobre la orden VIVA (con `key`, la regla 14) y con su facturación (`facturacionDeLaEntrega`: su folio, la agrupada, sus partes o
