@@ -52,6 +52,11 @@ Marcelo, 15-dic (~14:14, por CobranzaFlow Impeccable): «sí, pásale a PrintFlo
 - **Contra la base viva, después:** 10 de 10.
 - **Vuelta atrás:** `docs/migrations/v10.84.214b_…_vuelta_atras.sql` y luego `v10.84.214_…_vuelta_atras.sql`, cada una con su OK. Quitan el bloque exacto y lo ya ligado conserva su vendedor. Después se registra la definición que quede.
 
+**En producción.** 15-dic, READY a las 17:46:57, `dpl_6fdmm9RguFhouZsk9qyHQHcB4Kdu` (cff1fc3). La base ya estaba aplicada (16:18:12 y 16:21:36); subieron la prueba, las copias y los documentos, junto con los de «En producción» de la 213. La app no cambia: los dos dominios siguen con `index-CgQO17pK.js`.
+- **El candado** (17:04:42): 4133 de 4133 (10 nuevas, las de `vendedor-al-ligar`), de a 2, en 2497 s; 0 eventos 4231/4266. Una pasó a la segunda, sesion-3/ses-211: la «cargando», y esta vez el diagnóstico de la 213 dijo qué era (en la 213, abajo). Sola, 3 de 3; revisada.
+- **La revisión en producción, sin escribir:** `revisar-produccion`, 152 de 152.
+- **Vuelta atrás:** de un clic, el despliegue anterior, que es la misma app de la 213: hasta el push de estos documentos, `dpl_D9YE4WRgeVSz2fSv4EjdqrBfW1pV`; después, `dpl_6fdmm9RguFhouZsk9qyHQHcB4Kdu`. La base, con sus archivos de vuelta atrás (arriba).
+
 ## v10.84.213 — La comprobación de la sesión tiene tope: no más «Cargando...» sin salida — 15-dic-2026
 
 Lo destapó la búsqueda de la «cargando» de la tanda `sesion` (Central, 15-dic; la 212 no la arregló). ses-812 tomó el candado de Auth del navegador antes de que arrancara la app, y la app seguía en «⏳ Cargando...» a los 30 s.
@@ -89,12 +94,11 @@ Lo destapó la búsqueda de la «cargando» de la tanda `sesion` (Central, 15-di
   - Sola, 3 de 3 (15:23), sin eventos 4231/4266.
   - Central: se anota como la red, y el candado va al final, uno solo con la 211, la 212 y la 213.
 
-**Lo que queda abierto.** La «cargando» de ses-123, ses-312, ses-189 y ses-503 todavía no tiene causa.
-- Lo que se sabe:
-  - no era la carga de las nueve compilaciones (la 212);
-  - un candado de Auth tomado la produce (ses-812);
-  - pero en las pruebas cada caso abre su propio contexto, sin otra pestaña que lo tome.
-- Con el diagnóstico, la próxima dirá qué había.
+**La causa de la «cargando», encontrada** (en el candado de la 214, 15-dic, 17:07).
+- ses-211 cayó igual, y el diagnóstico lo dijo a la primera: a los 14 ms de abrir no bajó un pedazo del JS de la app (`assets/supabase-BTsOnGLq.js`, `net::ERR_NO_BUFFER_SPACE`), la raíz de React quedó vacía —la app ni arrancó— y no había candados tomados. Sola, 3 de 3.
+- Es la red de Windows de la PC, sola: a esa hora no corría TeamViewer ni ninguna otra cosa (Central), y no hubo eventos 4231/4266. No es la app, ni la carga de las compilaciones (la 212), ni el candado de Auth.
+- Las marcas de ses-123, ses-312, ses-189 y ses-503 («la carga de la PC») eran, muy probablemente, esto mismo.
+- El tope de esta versión sigue siendo correcto: el caso que arregla (ses-812, el candado de Auth tomado por otra pestaña) sí pasa, y es otro.
 
 **En producción.** 15-dic, READY a las 16:45:45, `dpl_D9YE4WRgeVSz2fSv4EjdqrBfW1pV` (9edda9d), en un solo push con la 211, la 212 y los documentos de «En producción» de la 210. Los dos dominios sirven `index-CgQO17pK.js`, el de la compilación del candado, con el aviso del tope.
 - **El candado** (16:03:41): 4123 de 4123 (9 nuevas: 2 de la 212 y 7 de la 213), de a 2, en 2489 s, a la primera y sin inestables; 0 eventos 4231/4266. El de las 14:36 (la 211 y la 212) frenó por folio/inv-140, la red (arriba).
