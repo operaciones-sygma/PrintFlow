@@ -12,6 +12,32 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.216 — Cada exposición del CTP es una placa: `v_ctp_placas` deja de quitar las «repetidas» (la base) — 16-dic-2026
+
+Marcelo, 15-dic ~17:19, en la conversación de Almacén: la «1a» (Central la verificó en su transcripción y la pasó a PrintFlow el 16-dic). OK de esta migración, en la conversación de PrintFlow: «sí, aplica la 216; fue limpieza de rutina» (16-dic, 11:18:01). Lo de «limpieza de rutina» contesta lo que preguntó Central: el rodillo y el desperdicio del perforador se reiniciaron juntos el 11-nov y el 15-dic, y no fue un mantenimiento sin anotar; el «vencido» que ve Germán es real.
+
+**Qué pasaba.**
+- Desde v10.81.4 (sep-2026), `almacen.v_ctp_placas` dejaba UNA fila por jid+tinta (`DISTINCT ON`): se creía que el colector de Prinect escribía la misma placa hasta 8 veces, una por etapa del flujo. La regla del CLAUDE.md («ctp_placas: cruda cuenta ~2×») se había validado contra las horas de encendido, no contra las placas.
+- Almacén midió el 15-dic que la tabla cruda cuadra con el contador de ciclos de la máquina y con el REC_LOG del Suprasetter: del 26-ago al 14-dic, 70 de 74 días exactos; la máquina cuenta 1,331 placas, las crudas son 1,356 y las únicas 961. Las «repetidas» son copias de la misma tinta: placas de verdad.
+- El 16-dic (09:59): 8,810 renglones, todos hechos; la vista daba 5,888. Desde el mantenimiento del 25-ago, 981 placas y 309.5 m² contra 1,388 renglones y 484.3 m².
+
+**Qué se cambió.**
+- **La base:** `v_ctp_placas` da un renglón por cada renglón de `almacen.ctp_placas` en estado `done` (`CREATE OR REPLACE`: las mismas 13 columnas, `security_invoker` y sus permisos; `v_ctp_placas_dia`, `_mes` y `v_ctp_resumen` no se tocan). Sin `ORDER BY` (el de antes lo pedía el `DISTINCT ON`; el medidor pide su orden desde la 215). Con su comentario.
+- **Lo que se ve:** el medidor de Germán pasa de 981 placas y 309.5 m² («Se acerca el mantenimiento») a 1,385 placas (y 3 sin clasificar) y 484.3 m², «Mantenimiento vencido». La pantalla CTP y «Consumo» de Almacén y el resumen de Salud suben igual (en el ensayo, 468 placas en 30 días contra 304; el resumen, 8,810 registradas y 2,092.3 m²).
+- **`tests/romper/ctp.mjs`:** `ctp-db-placas-unicas` (una fila por jid+tinta) pasa a `ctp-db-placas-cada-exposicion` (un renglón por exposición hecha: ni falta ni sobra ninguno, ninguno dos veces) y se agrega `ctp-db-placas-columnas` (las 13, en su orden). Las vistas que pueden leer el crudo se llaman «puertas», no «las que deduplican». El modo `--ensayar` corre las revisiones de la base con la migración puesta en la misma transacción y la deshace, con `lock_timeout` de 3 s y `statement_timeout` de 5 s (Central: la vista se toma en exclusiva mientras dura), y dice cuántos ms la tuvo tomada.
+- **`src/App.jsx`, sólo comentarios:** los de la v10.81.4, el ~10% de la v10.81.7 y el del contador dicen lo de hoy.
+
+**Cómo se probó.**
+- **Vuelta 1, contra la vista de antes:** `ctp-db-placas-cada-exposicion` en rojo (5,888 contra 8,810: faltan 2,922).
+- **El ensayo (con rollback):** las 12 revisiones de la base en verde; el medidor, 1,388 placas (567 chicas, 818 grandes, 3 sin tamaño) y 484.3 m²; lo que lee de ella sigue leyendo; la vista tomada 116 ms.
+- **Ida y vuelta** (la 216 y su vuelta atrás en la misma transacción): vuelve a 5,888 y la huella regresa a a51890ff, la de antes; 298 ms.
+- **Sabotaje:** la 216 sin el `WITH (security_invoker = true)` pone `ctp-db-security-invoker` en rojo («sin opciones»); 101 ms.
+- Después de los tres ensayos (10:50:02), la vista viva seguía como antes y no quedó nada registrado.
+- **Aplicada** por la API de administración a las 11:19:06, con el ENTRA de Central (la ventana de 11:19 a 11:29): `20261216171906` (`v10_84_216_cada_exposicion_es_placa`), en un solo pedido con la migración y su registro, con `lock_timeout` de 3 s, en 710 ms. Antes, el guion revisó que la vista viva fuera la ensayada (huella a51890ff). Después: huella 8ddfa480 (la del ensayo), 8,810 filas de 8,810 hechas, `security_invoker`, los permisos y las 13 columnas iguales, su comentario; `ctp.mjs` 18 de 18 y `--sabotajes` completo contra la base viva.
+- **Candado:** 4145 de 4145, de a 4, 1456 s, a la primera y sin inestables (Almacén corrió pruebas locales encimadas un minuto, de 11:20:46 a 11:21:50, y no pasó nada); ningún Tcpip 4231/4266. Subió a las 11:45:04 (93d545b). READY 11:45:27 `dpl_BtiTF41TwWvbfZGnpjB8xswmKQVt`; `npm run revisar-produccion` 152 de 152, los dos dominios con `index-9M3XyMeT.js`, el mismo de la 215 (este commit sólo cambia comentarios de la app).
+
+**Vuelta atrás.** La base: `docs/migrations/v10.84.216_cada_exposicion_es_placa_vuelta_atras.sql`, con el OK de Marcelo: la definición de antes, letra por letra (su huella regresa a a51890ff, ensayado ida y vuelta). La pantalla de la 215 funciona con las dos. ⚠ **Regresar la pantalla a la 213 (`dpl_6fdmm9RguFhouZsk9qyHQHcB4Kdu`) obliga a regresar también la 216:** el medidor de la 213 pide con `.limit(20000)`, se queda en 1,000 de las 1,388 y dice «se acerca» en vez de «vencido». La pantalla de este commit sólo cambia comentarios: su vuelta atrás de un clic es `dpl_9Yh4hHSx4bf1fw2apFTVvHL9f4em` (0e58aa9, la misma app de la 215).
+
 ## v10.84.215 — El medidor del CTP cuenta todas las placas desde el mantenimiento, aunque pasen de 1,000 — 16-dic-2026
 
 Central, 16-dic (09:53, sólo leyendo), al pasar la «1a» de Marcelo a PrintFlow: «App.jsx:9270 lee con `.limit(20000)`, pero PostgREST contesta 1,000 como máximo (tu regla 11)».
