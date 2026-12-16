@@ -12,6 +12,32 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.215 — El medidor del CTP cuenta todas las placas desde el mantenimiento, aunque pasen de 1,000 — 16-dic-2026
+
+Central, 16-dic (09:53, sólo leyendo), al pasar la «1a» de Marcelo a PrintFlow: «App.jsx:9270 lee con `.limit(20000)`, pero PostgREST contesta 1,000 como máximo (tu regla 11)».
+
+**Qué pasaba.**
+- El medidor del tablero de Germán (`CTPMaintenanceCounter`) leía `almacen.v_ctp_placas` con `.limit(20000)` y `v_ctp_fallas` con `.limit(5000)`. Esta Supabase contesta 1,000 renglones como máximo aunque se pidan más, y en silencio (la regla 11; medido el 7-oct). El comentario de v10.81.6 que decía «db_max_rows = null, no trunca» ya no era cierto.
+- Las placas únicas desde el mantenimiento del 25-ago iban en 981 el 16-dic. Con la «1a» (cada exposición es una placa, la v10.84.216) son 1,388 renglones. Contra el código de antes, con 1,388 el medidor decía «998 placas · 348.9 m² · Se acerca el mantenimiento» en vez de «1,385 placas · 484.4 m² · Mantenimiento vencido»: con la 216 aplicada y sin este arreglo, Germán habría visto «se acerca» en vez de «vencido».
+- Las fallas iban en 426: alcanzaba, pero es la misma regla.
+- Al darle «Reintentar» después de un error, mientras volvía a leer, el medidor enseñaba 0 placas y 0.0 m² en verde.
+
+**Qué se cambió (sólo la pantalla; la base no cambió).**
+- Las placas desde el mantenimiento y las fallas se piden por páginas (`todasLasFilas`, con orden estable: las placas por `expuesta_at` e `id`, las fallas como antes).
+- Si una página no llega, nada a medias: sale «No se pudo cargar el medidor del CTP» con «Reintentar» (la regla 12). Si la que no llega es la de las fallas, el medidor sigue y las fallas dicen que no se pudieron cargar, como antes.
+- «Reintentar» enseña «Cargando medidor del CTP…» mientras lee.
+- La simulada de la tanda `sesion` corta en 1,000 como PostgREST (antes contestaba lo que se le pidiera: ninguna prueba podía ver el corte) y filtra las placas por fecha y los mantenimientos en su orden.
+
+**Cómo se probó.**
+- **Vuelta 1, contra el código de antes** (ses-817 a ses-826, la app entera en el tablero de Germán): 9 de 10 en rojo. Pasó la de ninguna placa (ses-822), como debía.
+- **Con el arreglo:** 10 de 10. Cubren 1,388 placas (las de producción con la 1a), 1,001 a 1920, la segunda página que no llega, «Reintentar», 1,200 fallas, ninguna placa, sin mantenimiento anotado (2,500 de toda la historia, sin alarma), registrar el mantenimiento con el medidor vencido (la ventana dice «484.4 m² (1,385 placas)» y queda en 0), el doble clic en «Reintentar» (una sola lectura) y la página de las fallas que no llega.
+- **Sabotajes, con todo en commit:** sin la paginación de las placas caen 7; sin la de las fallas, 2; sin el «Cargando» de «Reintentar», 1.
+- **`ctp.mjs`:** `ctp-contador-por-paginas` nueva (17 de 17) y sus tres sabotajes en rojo.
+- **Candado:** 4144 de 4144 (11 nuevas: 10 de `sesion-9` y 1 de `ctp`), de a 4, 1437 s, a la primera y sin inestables; ningún Tcpip 4231/4266 durante la corrida. Las 9 partes de `sesion` pasaron con la simulada cortando en 1,000. Subió a las 10:45:29 (c696db8); READY 10:45:51 `dpl_7JhUSZLbu65uLitSD7eqzBgZXbGp`. Revisado en producción sin escribir: `npm run revisar-produccion` 152 de 152, los dos dominios con `index-9M3XyMeT.js`, el del candado.
+- **Qué NO se tocó:** la base, la vista, el cálculo del semáforo (300 y 350 m²), el registro del mantenimiento.
+
+**Vuelta atrás.** Promover `dpl_6fdmm9RguFhouZsk9qyHQHcB4Kdu` (cff1fc3, la app de la 213) desde la lista de despliegues de Vercel, o `git revert --no-edit c696db8` y subir (ensayada en una copia aparte: deja `src`, `scripts` y `tests` como f1dc419). La base no cambió. ⚠ Con la v10.84.216 aplicada, la app de antes vuelve a quedarse en 1,000 placas («se acerca» en vez de «vencido»): si se regresa esta pantalla, se regresa también la 216.
+
 ## v10.84.214 — Al ligar, la factura toma el vendedor de su orden («Facturar por partes» y «Folio de Alpha»; sólo la base) — 15-dic-2026
 
 Marcelo, 15-dic (~14:14, por CobranzaFlow Impeccable): «sí, pásale a PrintFlow el arreglo». Y a las ~16:05, en la conversación de PrintFlow: «sí, aplica la 214 y arregla también Folio de Alpha».
