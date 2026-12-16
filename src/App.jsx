@@ -13,6 +13,7 @@ import { Broadcast as BroadcastIcon, Blueprint as BlueprintIcon, SquaresFour as 
 //   sale de v_ctp_placas, no de ahí). Contraste del pill "se acerca el mantenimiento" subido a #92400e
 //   (amber-800, ≥4.5:1 AA; antes ~4.40 sobre el tinte ámbar). Documentado el ~10% conservador de Prinect vs
 //   el contador físico (dedup jid+tinta vs snapshot del Sequencer.xml). Sin cambios de dato ni de lógica.
+//   ⚠ v10.84.216: esa comparación no era contra las placas de la máquina; la nota de hoy, en CTPMaintenanceCounter.
 // v10.81.6 — CTP contador: 5 arreglos del scan adversarial (wf wzsz8pawt, 10 dimensiones + verificación).
 //   🔥 P1 fail-open: db.loadCtpMaintenance() ignoraba `error` (patrón supabase-js) → un fallo transitorio SOLO
 //      en esa consulta mostraba el m² HISTÓRICO como "sin mantenimiento base" y SUPRIMÍA la alarma de vencido.
@@ -37,7 +38,7 @@ import { Broadcast as BroadcastIcon, Blueprint as BlueprintIcon, SquaresFour as 
 //   DEDUPLICA el par FE/SE (Prinect registra CADA falla dos veces con tags distintos, mismo instante/texto:
 //   572 crudas → 408 reales) y exige es_error. Histórico 408 desde 16-ene-2025; 1 desde el mantenimiento.
 //   Las REPETICIONES de ctp_placas tampoco son fallas: son re-registros del log (~cada 15 min; lo confirma
-//   Device.TotalPlates ≈ placas ÚNICAS). v_ctp_resumen expone placas_fallidas_hoy/mes/total + ultima_falla_at
+//   Device.TotalPlates ≈ placas ÚNICAS; ⚠ v10.84.216: no lo eran, son placas, ver abajo la v10.81.4). v_ctp_resumen expone placas_fallidas_hoy/mes/total + ultima_falla_at
 //   para Salud (SygmaAlmacen, pend. de cablear). La lectura de fallas degrada SOLA (su propio try): si
 //   v_ctp_fallas falla NO tumba el medidor de m². Migraciones ctp_placas_fallidas_view +
 //   ctp_fallas_dedup_fe_se_y_set_expandido. Verificado por scan adversarial (wf wyygh2k7e: 2 P1 cerrados).
@@ -50,6 +51,8 @@ import { Broadcast as BroadcastIcon, Blueprint as BlueprintIcon, SquaresFour as 
 //   CRUDO, pero el log de Prinect escribe la MISMA placa varias veces (hasta 8; un renglón por etapa del
 //   flujo) → conteo y m² inflados ~2x (contra el contador propio del Suprasetter). Se lee ahora de la vista
 //   almacen.v_ctp_placas (DISTINCT por jid+tinta = una fila por placa física, security_invoker). La misma
+//   ⚠ v10.84.216 (16-dic): las «repetidas» eran placas de verdad, copias de la misma tinta (Almacén, 15-dic: la tabla cruda cuadra con el contador
+//   de ciclos de la máquina y con el REC_LOG, 70 de 74 días exactos). La vista ya NO deduplica: cada exposición hecha es una placa (la «1a» de Marcelo).
 //   vista alimenta el dashboard de Salud (v_ctp_resumen), que además se ancló a hora de México (placas_hoy/
 //   m2_hoy se iban a 0 tras las 18:00 por usar CURRENT_DATE en UTC). Migraciones en Supabase.
 // v10.81.3 — BUG: la hoja impresa de una orden GENUINAMENTE cancelada (cancel_with_nc / stage terminal) salía
@@ -9263,9 +9266,9 @@ function CTPMaintenanceCounter({user,userLogin}) {
   const load=async()=>{setLoadErr(false);try{const [cfg,base,m]=await Promise.all([db.loadConfig("chemical_prices"),db.loadConfig("ctp_baseline"),db.loadCtpMaintenance()]);setPrices(cfg||{});setBaseline(base||null);setMaints(m||[]);
     // v10.81.0 — "desde el último mantenimiento" sale del colector de Prinect (m² EXACTO por placa),
     //   ya NO de la captura manual de Germán (plate_log). El agente del CTP en la DELL lo alimenta cada hora.
-    // v10.81.4 — se lee de almacen.v_ctp_placas (vista DEDUPLICADA por jid+tinta): el log de Prinect
-    //   escribe la misma placa hasta 8 veces (un renglón por etapa del flujo) e inflaba conteo/m² ~2x.
-    //   La vista deja UNA fila por placa física.
+    // v10.81.4 — se lee de almacen.v_ctp_placas. Hasta la v10.84.216 la vista DEDUPLICABA por jid+tinta (se creía que el log de
+    //   Prinect escribía la misma placa hasta 8 veces, una por etapa del flujo). v10.84.216 (la «1a» de Marcelo, 15-dic): esas copias
+    //   de la misma tinta son placas de verdad; la vista da un renglón por cada exposición hecha, y eso cuadra con la máquina.
     // v10.84.215 — POR PÁGINAS (todasLasFilas, la regla 11; Central, 16-dic): PostgREST contesta 1,000 renglones como máximo aunque se le pida
     //   .limit(20000), y en silencio: el «.limit(20000) por si un ciclo largo pasa el tope» nunca sirvió. Las placas desde el mantenimiento del
     //   25-ago iban en 981 el 16-dic, y con la «1a» de Marcelo (15-dic: cada exposición del CTP es una placa) son 1,388: el medidor se iba a quedar
@@ -9304,9 +9307,10 @@ function CTPMaintenanceCounter({user,userLogin}) {
   const SOON=300, DUE=350;
   // v10.81.7 (scan) — se retiró código muerto (aCh/aGr/live/agg + prop `plates`): residuo del cálculo por
   //   plate_log previo a v10.81.0. El m²/placas del ciclo hoy salen de almacen.v_ctp_placas (pSince), no de
-  //   aquí; se quitó para que nadie "arregle" aCh/aGr creyendo que mueven el contador. NOTA: el conteo de
-  //   Prinect puede ir ~10% arriba del contador físico de la máquina (dedup jid+tinta vs snapshot laggy del
-  //   Sequencer.xml); es conservador y esperado, no un bug.
+  //   aquí; se quitó para que nadie "arregle" aCh/aGr creyendo que mueven el contador. NOTA (v10.84.216): el conteo son
+  //   las exposiciones hechas, que cuadran con el contador de ciclos de la máquina y con el REC_LOG (Almacén, 15-dic: 70 de 74
+  //   días exactos; 1,356 contra 1,331 del 26-ago al 14-dic). La nota de antes («~10% arriba del contador físico, conservador»)
+  //   comparaba la cuenta por jid+tinta con otro número; esa cuenta se quedaba ABAJO de la máquina (961 contra 1,331).
   // "Prefiero el histórico real" (Marcelo): el TOTAL es la lectura real de la máquina TAL CUAL
   // (ctp_baseline = captura del Suprasetter: Sum of Material Used + Total plate count), sin sumarle la
   // estimación de PrintFlow (que metería deriva). Se refresca actualizando ctp_baseline al releer la máquina.
