@@ -37,6 +37,10 @@ const tramo = (texto, desde, hasta) => {
   const j = texto.indexOf(hasta, i + desde.length);
   return texto.slice(i, j < 0 ? undefined : j);
 };
+// v10.84.215 — sin comentarios: el «.limit(20000)» que ya no se usa sigue nombrado en los que explican por qué (como en carga.mjs)
+const sinComentarios = t => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+// la consulta a esa vista va dentro de todasLasFilas (por páginas, la regla 11)
+const porPaginas = (texto, vista) => new RegExp('todasLasFilas\\(\\s*\\(\\)\\s*=>\\s*\\{?[^;]*?\\.from\\(\\s*"' + vista + '"\\s*\\)').test(texto);
 
 // ── El código ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function revisarCodigo(archivos) {
@@ -56,6 +60,15 @@ function revisarCodigo(archivos) {
       detalle: cargaMant ? "loadCtpMaintenance lanza si la consulta falla (no devuelve [] y apaga la alarma de «vencido»)" : "no encontré db.loadCtpMaintenance" },
     { id: "ctp-contador-realtime", ok: !!contador && /table\s*:\s*"ctp_maintenance"/.test(contador),
       detalle: "el contador escucha ctp_maintenance: un mantenimiento registrado en otra sesión lo reinicia aquí" },
+    // v10.84.215 (Central, 16-dic) — PostgREST contesta 1,000 renglones como máximo aunque se le pida .limit(20000), en silencio (la regla 11):
+    //   con la «1a» van ~1,400 placas por ciclo de mantenimiento. Lo que ve Germán con más de 1,000, en la tanda sesion (ses-817 a ses-821).
+    (() => {
+      const cuerpo = sinComentarios(contador), placas = porPaginas(cuerpo, "v_ctp_placas"), fallas = porPaginas(cuerpo, "v_ctp_fallas"), limite = /\.limit\(/.test(cuerpo);
+      return { id: "ctp-contador-por-paginas", ok: !!contador && placas && fallas && !limite,
+        detalle: !contador ? "no encontré CTPMaintenanceCounter en src/App.jsx" : placas && fallas && !limite
+          ? "el contador pide v_ctp_placas y v_ctp_fallas por páginas (todasLasFilas): con más de 1,000 no se queda en 1,000"
+          : [!placas && "v_ctp_placas NO va por todasLasFilas", !fallas && "v_ctp_fallas NO va por todasLasFilas", limite && "todavía trae un .limit() (PostgREST corta en 1,000 igual)"].filter(Boolean).join("; ") };
+    })(),
   ];
 }
 
@@ -202,6 +215,13 @@ async function sabotajes(archivos) {
     { id: "ctp-contador-lee-v_ctp_fallas", src: con('.from("v_ctp_fallas")', '.from("ctp_errores")'), como: "las fallas vuelven a leerse crudas" },
     { id: "ctp-mantenimiento-falla-cerrada", src: con('if (error) throw new Error("loadCtpMaintenance: " + error.message);', ""), como: "loadCtpMaintenance ignora el error" },
     { id: "ctp-contador-realtime", src: con('table:"ctp_maintenance"', 'table:"ctp_mantenimiento"'), como: "el canal escucha otra tabla" },
+    // v10.84.215
+    { id: "ctp-contador-por-paginas", src: con('todasLasFilas(()=>{let q=supabase.schema("almacen").from("v_ctp_placas")', '(async()=>{let q=supabase.schema("almacen").from("v_ctp_placas")'),
+      como: "las placas se vuelven a pedir de una vez" },
+    { id: "ctp-contador-por-paginas", src: con('todasLasFilas(()=>supabase.schema("almacen").from("v_ctp_fallas")', '(()=>supabase.schema("almacen").from("v_ctp_fallas")'),
+      como: "las fallas se vuelven a pedir de una vez" },
+    { id: "ctp-contador-por-paginas", src: con('.from("v_ctp_placas").select("m2,tamano")', '.from("v_ctp_placas").select("m2,tamano").limit(20000)'),
+      como: "vuelve el .limit(20000)" },
   ];
   let mal = 0;
   for (const c of casos) {

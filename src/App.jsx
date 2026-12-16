@@ -9256,7 +9256,7 @@ function CTPMaintenanceCounter({user,userLogin}) {
   const [baseline,setBaseline]=useState(null);
   const [maints,setMaints]=useState([]);
   const [confirm,setConfirm]=useState(false);
-  const [loaded,setLoaded]=useState(false);   // v10.80.2 (/impeccable critique) — evita el parpadeo de ceros mientras carga
+  const [loaded,setLoaded]=useState(false);   // v10.80.2 (/impeccable critique) — evita el parpadeo de ceros mientras carga (v10.84.215: también al darle «Reintentar», ses-820)
   const [loadErr,setLoadErr]=useState(false); // v10.80.2 — fail-open→cerrado: si Supabase falla, se avisa en vez de mostrar 0
   const [pSince,setPSince]=useState(null); // v10.81.0 — m² desde el último mantenimiento, medido por Prinect (almacen.ctp_placas)
   const [fallas,setFallas]=useState(null); // v10.81.5 — placas fallidas (placa perdida/dañada, almacen.v_ctp_fallas): desde el mantenimiento + históricas
@@ -9265,11 +9265,15 @@ function CTPMaintenanceCounter({user,userLogin}) {
     //   ya NO de la captura manual de Germán (plate_log). El agente del CTP en la DELL lo alimenta cada hora.
     // v10.81.4 — se lee de almacen.v_ctp_placas (vista DEDUPLICADA por jid+tinta): el log de Prinect
     //   escribe la misma placa hasta 8 veces (un renglón por etapa del flujo) e inflaba conteo/m² ~2x.
-    //   La vista deja UNA fila por placa física. .limit(20000) por si un ciclo largo pasa el tope de 1000.
+    //   La vista deja UNA fila por placa física.
+    // v10.84.215 — POR PÁGINAS (todasLasFilas, la regla 11; Central, 16-dic): PostgREST contesta 1,000 renglones como máximo aunque se le pida
+    //   .limit(20000), y en silencio: el «.limit(20000) por si un ciclo largo pasa el tope» nunca sirvió. Las placas desde el mantenimiento del
+    //   25-ago iban en 981 el 16-dic, y con la «1a» de Marcelo (15-dic: cada exposición del CTP es una placa) son 1,388: el medidor se iba a quedar
+    //   en 1,000 placas y en el m² de esas mil, con el semáforo. Si una página falla, nada a medias: lanza y sale «No se pudo cargar» (ses-817 a 821).
     const lastM=(m&&m.length)?m[0]:null;
-    let q=supabase.schema("almacen").from("v_ctp_placas").select("m2,tamano").limit(20000);
-    if(lastM&&lastM.performed_at)q=q.gte("expuesta_at",lastM.performed_at);
-    const {data:pl,error:pe}=await q; if(pe)throw pe;
+    const {data:pl,error:pe}=await todasLasFilas(()=>{let q=supabase.schema("almacen").from("v_ctp_placas").select("m2,tamano");
+      if(lastM&&lastM.performed_at)q=q.gte("expuesta_at",lastM.performed_at); return q.order("expuesta_at").order("id");});
+    if(pe)throw pe;
     // v10.81.6 (scan) — total = chicas+grandes; las filas SIN tamaño (jid/tamano/m2 = null, basura de parseo
     //   del log de Prinect; aportan 0 m²) NO inflan el total — se cuentan aparte como "sin clasificar".
     const ag={ch:0,gr:0,total:0,m2:0,sc:0};(pl||[]).forEach(p=>{if(p.tamano==="chica")ag.ch++;else if(p.tamano==="grande")ag.gr++;else ag.sc++;ag.m2+=Number(p.m2)||0;});ag.total=ag.ch+ag.gr;
@@ -9281,7 +9285,8 @@ function CTPMaintenanceCounter({user,userLogin}) {
     //   v10.81.5 (scan adversarial wyygh2k7e) — degradación INDEPENDIENTE: una falla al leer v_ctp_fallas NO
     //   debe tumbar el medidor de m² (señal primaria de mantenimiento); se atrapa aquí, no en el catch global.
     try{
-      const {data:fl,error:fe}=await supabase.schema("almacen").from("v_ctp_fallas").select("id,ocurrio_at,texto,codigo").order("ocurrio_at",{ascending:false}).order("id",{ascending:false}).limit(5000);
+      // v10.84.215 — por páginas también (426 el 16-dic: un .limit(5000) se cortaba igual en 1,000, la regla 11; ses-821)
+      const {data:fl,error:fe}=await todasLasFilas(()=>supabase.schema("almacen").from("v_ctp_fallas").select("id,ocurrio_at,texto,codigo").order("ocurrio_at",{ascending:false}).order("id",{ascending:false}));
       if(fe)throw fe;
       const fperf=(lastM&&lastM.performed_at)?new Date(lastM.performed_at).getTime():null;
       const fSince=fperf?(fl||[]).filter(r=>new Date(r.ocurrio_at).getTime()>=fperf).length:(fl||[]).length;
@@ -9295,7 +9300,7 @@ function CTPMaintenanceCounter({user,userLogin}) {
   useEffect(()=>{const ch=supabase.channel("ctp-maint-rt").on("postgres_changes",{event:"*",schema:"public",table:"ctp_maintenance"},()=>{load();}).subscribe();return ()=>{supabase.removeChannel(ch);};},[]);
   const cardSt={background:C.card,borderRadius:16,boxShadow:C.sh2,border:"1.5px solid "+C.bd,padding:16,marginTop:16};
   if(!loaded)return <div style={cardSt}><div style={{fontSize:12,color:C.t3,display:"inline-flex",alignItems:"center",gap:6}}><DiscIcon size={14} weight="bold" color={C.ctp}/>Cargando medidor del CTP…</div></div>;
-  if(loadErr)return <div style={cardSt}><div style={{fontSize:13,fontWeight:700,color:C.dn,marginBottom:8,display:"flex",alignItems:"center",gap:6}}><WarningIcon size={14} weight="fill"/>No se pudo cargar el medidor del CTP</div><button onClick={load} style={{...bs(C.ctp+"12",C.ctp),border:"1px solid "+C.ctp+"33"}}>Reintentar</button></div>;
+  if(loadErr)return <div style={cardSt}><div style={{fontSize:13,fontWeight:700,color:C.dn,marginBottom:8,display:"flex",alignItems:"center",gap:6}}><WarningIcon size={14} weight="fill"/>No se pudo cargar el medidor del CTP</div><button onClick={()=>{setLoaded(false);load();}} style={{...bs(C.ctp+"12",C.ctp),border:"1px solid "+C.ctp+"33"}}>Reintentar</button></div>;
   const SOON=300, DUE=350;
   // v10.81.7 (scan) — se retiró código muerto (aCh/aGr/live/agg + prop `plates`): residuo del cálculo por
   //   plate_log previo a v10.81.0. El m²/placas del ciclo hoy salen de almacen.v_ctp_placas (pSince), no de

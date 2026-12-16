@@ -120,6 +120,7 @@ function simulada() {
     validar: null,     // v10.84.175 — { hechas: Set }: como la base de verdad, recuerda lo validado: el UPDATE que lleva su condición y ya estaba no toca nada (contesta [] sin error)
     contesta: {},      // v10.84.194 — { tabla: (método, cuerpo, url) => filas }: lo que contesta un POST o un PATCH a esa tabla (por omisión, [])
     retrasoEscritura: {}, // v10.84.195 — { tabla: ms }: un POST o un PATCH a esa tabla tarda en contestar (lo que se aprieta otra vez mientras guarda)
+    paginaFalla: null, // v10.84.215 — { tabla, desde }: leer esa tabla desde ese renglón (la segunda página, con desde 1000) contesta 500
     // v10.84.203 — el depósito de archivos (Storage), como contesta de verdad: lo que se subió (ruta, tipo, bytes, x-upsert), lo que ya existe (el mismo
     //   archivo otra vez contesta 400 con statusCode «409», como Supabase) y la red que se cae al subir («red»: siempre; «una»: sólo la primera vez)
     almacen: [], objetos: new Set(), subirFalla: null,
@@ -249,7 +250,7 @@ async function rutear(ctx, s) {
         const deUna = (RELACIONADAS.has(tabla) || tabla === "evidencias_autorizacion") && /^eq\./.test(pedida || "");   // v10.84.203 — y la evidencia de una orden
         if (deUna && s.relacionFalla && RELACIONADAS.has(tabla)) return J(500, { message: "falla de prueba al leer lo de una orden" });
         let filas = deUna && Array.isArray(s.filas[tabla]) ? s.filas[tabla].filter(f => f.order_id === pedida.slice(3)) : s.filas[tabla];
-        if (NUEVAS_204.has(tabla) && Array.isArray(filas)) {   // v10.84.204
+        if ((NUEVAS_204.has(tabla) || CON_FILTROS_215.has(tabla)) && Array.isArray(filas)) {   // v10.84.204 (y v10.84.215, el medidor del CTP)
           for (const [k, v] of url.searchParams) { if (["select", "order", "offset", "limit"].includes(k)) continue;
             if (v.startsWith("eq.")) filas = filas.filter(f => String(f[k]) === v.slice(3)); else if (v.startsWith("gte.")) filas = filas.filter(f => String(f[k] ?? "") >= v.slice(4)); }
           const ord = url.searchParams.get("order");
@@ -259,7 +260,10 @@ async function rutear(ctx, s) {
         if (filas === "falla") return J(503, { message: "upstream connect error (prueba)" });
         if (!filas) return J(200, [], { "content-range": "*/0" });
         // por páginas, como PostgREST (la app pide de 1,000 en 1,000 hasta que una página llega vacía)
-        const desde = Number(url.searchParams.get("offset") || 0), cuantas = Number(url.searchParams.get("limit") || 1000);
+        // v10.84.215 — y como el PostgREST de esta Supabase, 1,000 renglones como MÁXIMO aunque se pidan más (la regla 11; medido el 7-oct, order_timeline
+        //   «0-999/9053»): con `.limit(20000)` la simulada contestaba los 20,000 y ninguna prueba podía ver el medidor del CTP quedarse en 1,000
+        const desde = Number(url.searchParams.get("offset") || 0), cuantas = Math.min(Number(url.searchParams.get("limit") || TOPE_POSTGREST), TOPE_POSTGREST);
+        if (s.paginaFalla && s.paginaFalla.tabla === tabla && desde >= s.paginaFalla.desde) return J(500, { message: "falla de prueba al leer " + tabla + " desde el renglón " + desde });
         // v10.84.173 — y como PostgREST, sólo las columnas que la app pidió: con la fila entera, ninguna prueba podía ver una columna que la pantalla usa y la
         //   lectura no pide (`ligada`, desde v10.84.89). Con «*» o una relación, la fila tal cual.
         const sel = url.searchParams.get("select"), columnas = sel && /^\w+(,\w+)*$/.test(sel) ? sel.split(",") : null;
@@ -368,8 +372,11 @@ async function entrar(p, s, usuario = "karla", pass = "buena") {
   return esperarEntrada(p);
 }
 const RELACIONADAS = new Set(["order_timeline", "order_comments", "order_waste", "order_machine_log", "order_notes"]);
+const TOPE_POSTGREST = 1000;   // v10.84.215 — lo más que contesta PostgREST por consulta (el «max rows» del proyecto; la regla 11)
 // v10.84.204 — lo del cliente (versiones, enlaces, decisiones, códigos y fotos del celular): como PostgREST, con los filtros eq. y gte. que se pidan y su orden
 const NUEVAS_204 = new Set(["pruebas_cliente", "enlaces_cliente", "decisiones_cliente", "codigos_foto", "fotos_celular"]);
+// v10.84.215 — el medidor del CTP: las placas desde el mantenimiento (gte.) y los mantenimientos en su orden, como PostgREST; así «Registrar y reiniciar» cuenta desde el nuevo
+const CON_FILTROS_215 = new Set(["v_ctp_placas", "v_ctp_fallas", "ctp_maintenance"]);
 // v10.84.190 — las dos maneras de pedir el perfil: por la cuenta (la de hoy) y por el nombre (la de antes; la corrida doble y la vuelta atrás la siguen usando)
 function esPerfil(ruta) { return ruta === "/rest/v1/rpc/get_user_session" || ruta === "/rest/v1/rpc/get_my_session"; }
 async function abrirYEntrar(p, s, usuario = "karla") {
@@ -6486,6 +6493,162 @@ await caso("ses-815-sin-candado-el-tope-no-sale", async ({ p, s }) => {
   await p.waitForTimeout(12000);
   const aviso = await avisoDelTope(p);
   ok(n, aviso === "", `la pantalla de entrar sin candado, 12 s después: ${aviso ? "salió «" + aviso.slice(0, 100) + "»" : "sin aviso"}`);
+});
+
+// ── v10.84.215 — el medidor del CTP con más de 1,000 placas (Central, 16-dic) ──
+// CTPMaintenanceCounter (el tablero de Germán) leía almacen.v_ctp_placas con .limit(20000) y v_ctp_fallas con .limit(5000), y PostgREST contesta 1,000
+// renglones como máximo, en silencio (la regla 11). Las placas únicas desde el mantenimiento del 25-ago iban en 981 el 16-dic, y con la «1a» de Marcelo
+// (15-dic: cada exposición del CTP es una placa) son 1,388: el medidor se iba a quedar en 1,000 placas y en el m² de esas mil, sin decirlo, y el semáforo
+// del mantenimiento con ellas. Lo que debe ver Germán: TODAS las placas desde el mantenimiento, su m² y el semáforo con ellas, y todas las fallas; si una
+// página no llega, «No se pudo cargar el medidor del CTP» con «Reintentar», nunca una cifra a medias (la regla 12), y mientras vuelve a leer, «Cargando»,
+// no un medidor en ceros y en verde. Las cifras de ses-817 son las de producción del 16-dic con la 1a (567 chicas, 818 grandes y 3 sin tamaño).
+// Vuelta 1: escritas contra el código de antes, con la simulada cortando en 1,000 como PostgREST.
+const MANT_CTP = [{ id: "mant-25-ago", performed_at: "2026-08-25T15:30:17.652Z", registered_by: "german", notes: null, voided_at: null }];
+const M2_PLACA = { chica: 0.204, grande: 0.450725 };   // 510×400 y 745×605 mm
+// las placas desde el mantenimiento, intercaladas como salen del CTP: la página que corta en 1,000 se lleva de las tres clases, no las de una sola
+function placasCTP(chicas, grandes, sinTamano = 0) {
+  const tipos = [...Array(chicas).fill("chica"), ...Array(grandes).fill("grande"), ...Array(sinTamano).fill(null)], n = tipos.length;
+  const t0 = Date.parse("2026-08-25T16:00:00Z");
+  return tipos.map((t, i) => ({ t, k: (i * 7919) % n })).sort((a, b) => a.k - b.k)
+    .map(({ t }, i) => ({ id: 500000 + i, expuesta_at: new Date(t0 + i * 7000000).toISOString(), tamano: t, m2: t ? M2_PLACA[t] : null }));
+}
+// las fallas, la más nueva primero (así las pide la app); `desdeMant` de ellas, después del mantenimiento del 25-ago
+function fallasCTP(n, desdeMant) {
+  const nueva = Date.parse("2026-12-15T18:00:00Z"), antes = Date.parse("2026-08-25T15:00:00Z");
+  return Array.from({ length: n }, (_, i) => ({ id: 900000 + n - i, codigo: 7806, texto: i === 0 ? "La placa se soltó del tambor (prueba)" : "Placa perdida",
+    ocurrio_at: new Date(i < desdeMant ? nueva - i * 3600000 : antes - (i - desdeMant + 1) * 5 * 3600000).toISOString() }));
+}
+const nfMX = n => n.toLocaleString("es-MX"), m2MX = n => n.toLocaleString("es-MX", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// la tarjeta del medidor como se lee (cargando, con error o con sus cifras), desde su título
+const tarjetaCTP = t => { const i = t.search(/Mantenimiento CTP m² medidos por Prinect|Cargando medidor del CTP|No se pudo cargar el medidor del CTP/); return i < 0 ? "(no está el medidor)" : t.slice(i, i + 700); };
+// (los rótulos van en mayúsculas por CSS, y innerText los da así: se buscan sin distinguir)
+const medidorLeido = p => p.waitForFunction(() => /placas desde el mantenimiento|placas registradas \(sin base\)|No se pudo cargar el medidor del CTP/i.test(document.body.innerText),
+  null, { timeout: 15000, polling: 100 }).then(() => true, () => false);
+async function tableroDeGerman(p, s) {
+  await abrirYEntrar(p, s, "german");
+  await esperarMenu(p, /^Tablero/); await despertar(p);
+  await p.locator('button[title="Tablero"]').first().click();
+  await medidorLeido(p);
+  return tarjetaCTP(await texto(p));
+}
+const lecturasCTP = (s, tabla) => s.peticiones.filter(x => x.m === "GET" && x.ruta === "/rest/v1/" + tabla).length;
+const reintentarMedidor = p => p.locator("div", { hasText: /^No se pudo cargar el medidor del CTP/ }).first().getByRole("button", { name: "Reintentar" });
+await caso("ses-817-el-medidor-cuenta-todas-las-placas-desde-el-mantenimiento", async ({ p, s }) => {
+  const n = "ses-817-el-medidor-cuenta-todas-las-placas-desde-el-mantenimiento";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: placasCTP(567, 818, 3) };
+  const t = await tableroDeGerman(p, s);
+  const dice = [nfMX(1385) + " placas", "567 chicas · 818 grandes · 3 sin clasificar", m2MX(567 * M2_PLACA.chica + 818 * M2_PLACA.grande) + " m² desde el último mantenimiento", "Mantenimiento vencido"];
+  const faltan = dice.filter(x => !t.includes(x));
+  ok(n, !faltan.length, `con 1,388 renglones desde el mantenimiento (${lecturasCTP(s, "v_ctp_placas")} lectura(s) de v_ctp_placas): `
+    + (faltan.length ? "NO dice «" + faltan.join("», «") + "»; dice «" + t.slice(0, 360) + "»" : "dice «" + dice.join("», «") + "»"));
+});
+await caso("ses-818-con-1001-placas-cuenta-la-1001", async ({ p, s }) => {
+  const n = "ses-818-con-1001-placas-cuenta-la-1001";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: placasCTP(501, 500) };
+  const t = await tableroDeGerman(p, s);
+  const dice = [nfMX(1001) + " placas", "501 chicas · 500 grandes", m2MX(501 * M2_PLACA.chica + 500 * M2_PLACA.grande) + " m² desde el último mantenimiento", "Se acerca el mantenimiento"];
+  const faltan = dice.filter(x => !t.includes(x));
+  ok(n, !faltan.length && !/sin clasificar|Mantenimiento vencido/.test(t), `a 1920, una placa más que el tope (${lecturasCTP(s, "v_ctp_placas")} lectura(s)): `
+    + (faltan.length ? "NO dice «" + faltan.join("», «") + "»; dice «" + t.slice(0, 360) + "»" : "dice «" + dice.join("», «") + "»") + (/sin clasificar|Mantenimiento vencido/.test(t) ? " · y dice de más" : ""));
+}, { viewport: { width: 1920, height: 1080 } });
+await caso("ses-819-si-la-segunda-pagina-no-llega-no-cuenta-a-medias", async ({ p, s }) => {
+  const n = "ses-819-si-la-segunda-pagina-no-llega-no-cuenta-a-medias";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: placasCTP(567, 818, 3) };
+  s.paginaFalla = { tabla: "v_ctp_placas", desde: 1000 };
+  const t = await tableroDeGerman(p, s);
+  const dice = /^No se pudo cargar el medidor del CTP/.test(t), cifra = (/([\d,]+) placas/.exec(t) || [])[1];
+  let despues = "(no hubo «Reintentar»)";
+  if (dice && await reintentarMedidor(p).count()) {
+    s.paginaFalla = null; await reintentarMedidor(p).click();
+    await p.waitForFunction(() => /1,385 placas/.test(document.body.innerText), null, { timeout: 10000, polling: 100 }).catch(() => {});
+    despues = tarjetaCTP(await texto(p));
+  }
+  const bien = /1,385 placas/.test(despues);
+  ok(n, dice && !cifra && bien, `la segunda página de v_ctp_placas falla: ${dice ? "«No se pudo cargar el medidor del CTP»" : "NO lo dice («" + t.slice(0, 200) + "»)"}`
+    + (cifra ? " · y enseña «" + cifra + " placas», una cifra a medias" : "") + ` · «Reintentar» con la base bien: ${bien ? "1,385 placas" : "«" + despues.slice(0, 160) + "»"}`);
+});
+await caso("ses-820-reintentar-no-ensena-ceros-mientras-lee", async ({ p, s }) => {
+  const n = "ses-820-reintentar-no-ensena-ceros-mientras-lee";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: placasCTP(12, 8) };
+  s.paginaFalla = { tabla: "v_ctp_placas", desde: 0 };
+  const t = await tableroDeGerman(p, s);
+  if (!/^No se pudo cargar el medidor del CTP/.test(t)) throw new Error("con la lectura de v_ctp_placas fallando no salió «No se pudo cargar el medidor»: «" + t.slice(0, 160) + "»");
+  s.paginaFalla = null; s.retraso.v_ctp_placas = 1500;
+  await reintentarMedidor(p).click(); await p.waitForTimeout(500);
+  const durante = tarjetaCTP(await texto(p));
+  await p.waitForFunction(() => /\b20 placas/.test(document.body.innerText), null, { timeout: 10000, polling: 100 }).catch(() => {});
+  const despues = tarjetaCTP(await texto(p));
+  const ceros = /\b0 placas|\b0\.0 m² desde/.test(durante);
+  ok(n, /^Cargando medidor del CTP/.test(durante) && !ceros && /\b20 placas/.test(despues),
+    `al darle «Reintentar», mientras lee: «${durante.slice(0, 120)}»${ceros ? " (el medidor en ceros, como si el CTP no hubiera hecho nada)" : ""} · después: ${/\b20 placas/.test(despues) ? "20 placas" : "«" + despues.slice(0, 120) + "»"}`);
+});
+await caso("ses-821-las-fallas-historicas-pasan-de-mil", async ({ p, s }) => {
+  const n = "ses-821-las-fallas-historicas-pasan-de-mil";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: placasCTP(5, 5), v_ctp_fallas: fallasCTP(1200, 30) };
+  const t = await tableroDeGerman(p, s);
+  const dice = [nfMX(1200) + " históricas", "30 desde el mantenimiento", "La placa se soltó del tambor (prueba)"];
+  const faltan = dice.filter(x => !t.includes(x));
+  ok(n, !faltan.length, `1,200 fallas, 30 desde el mantenimiento (${lecturasCTP(s, "v_ctp_fallas")} lectura(s) de v_ctp_fallas): `
+    + (faltan.length ? "NO dice «" + faltan.join("», «") + "»; dice «" + t.slice(t.search(/placas fallidas/i), t.search(/placas fallidas/i) + 220) + "»" : "dice «" + dice.join("», «") + "»"));
+});
+// la vuelta 2, por donde no se diseñó: ninguna placa, sin mantenimiento anotado (toda la historia), registrar el mantenimiento con el medidor
+//   vencido (lo primero que hará Germán con la 1a), el doble clic en «Reintentar» y la página de las fallas que no llega
+await caso("ses-822-sin-placas-desde-el-mantenimiento-cero-y-en-calma", async ({ p, s }) => {
+  const n = "ses-822-sin-placas-desde-el-mantenimiento-cero-y-en-calma";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: [] };
+  const t = await tableroDeGerman(p, s);
+  const bien = /\b0 placas/.test(t) && /\b0\.0 m² desde el último mantenimiento/.test(t) && !/Mantenimiento vencido|Se acerca el mantenimiento|sin clasificar|No se pudo cargar/.test(t);
+  ok(n, bien, `sin placas desde el mantenimiento (${lecturasCTP(s, "v_ctp_placas")} lectura(s)): «${t.slice(0, 300)}»`);
+});
+await caso("ses-823-sin-mantenimiento-anotado-cuenta-toda-la-historia", async ({ p, s }) => {
+  const n = "ses-823-sin-mantenimiento-anotado-cuenta-toda-la-historia";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: [], v_ctp_placas: placasCTP(1500, 1000) };
+  const t = await tableroDeGerman(p, s);
+  const dice = [nfMX(2500) + " placas", "1,500 chicas · 1,000 grandes", m2MX(1500 * M2_PLACA.chica + 1000 * M2_PLACA.grande) + " m² registrados (sin mantenimiento base aún)"];
+  const faltan = dice.filter(x => !t.includes(x)), alarma = /Mantenimiento vencido|Se acerca el mantenimiento/.test(t);
+  ok(n, !faltan.length && !alarma && /placas registradas \(sin base\)/i.test(t), `sin ningún mantenimiento anotado, 2,500 placas (${lecturasCTP(s, "v_ctp_placas")} lecturas): `
+    + (faltan.length ? "NO dice «" + faltan.join("», «") + "»" : "dice «" + dice.join("», «") + "»") + (alarma ? " · y suena la alarma sin ciclo que medir" : "") + ` («${t.slice(0, 200)}»)`);
+});
+await caso("ses-824-registrar-el-mantenimiento-con-el-medidor-vencido", async ({ p, s }) => {
+  const n = "ses-824-registrar-el-mantenimiento-con-el-medidor-vencido";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP.slice(), v_ctp_placas: placasCTP(567, 818, 3) };
+  let registrado = null;
+  s.contesta.ctp_maintenance = (m, cuerpo) => { if (m === "POST") { registrado = { id: "mant-nuevo", performed_at: new Date().toISOString(), voided_at: null, ...(Array.isArray(cuerpo) ? cuerpo[0] : cuerpo) }; s.filas.ctp_maintenance.unshift(registrado); } return []; };
+  const t0 = await tableroDeGerman(p, s);
+  await p.getByRole("button", { name: "Registrar mantenimiento" }).first().click();
+  const dlg = p.getByRole("dialog", { name: "Registrar mantenimiento del CTP" });
+  const enElDialogo = ((await dlg.innerText({ timeout: 5000 }).catch(() => "")) || "").replace(/\s+/g, " ");
+  await dlg.getByRole("button", { name: /Registrar y reiniciar/ }).click();
+  await dlg.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+  await p.waitForFunction(() => /\b0 placas/.test(document.body.innerText), null, { timeout: 8000, polling: 100 }).catch(() => {});
+  const t1 = tarjetaCTP(await texto(p));
+  const antes = /1,385 placas/.test(t0) && /Mantenimiento vencido/.test(t0), dialogo = /484\.4 m² \(1,385 placas\)/.test(enElDialogo);
+  const despues = /\b0 placas/.test(t1) && /\b0\.0 m² desde el último mantenimiento/.test(t1) && !/Mantenimiento vencido/.test(t1);
+  ok(n, antes && dialogo && !!registrado && despues, `antes: ${antes ? "1,385 placas y vencido" : "«" + t0.slice(0, 160) + "»"} · la ventana: «${enElDialogo.slice(0, 200)}» · `
+    + `${registrado ? "se registró (por " + registrado.registered_by + ")" : "NO se registró"} · después: ${despues ? "0 placas y en calma" : "«" + t1.slice(0, 200) + "»"}`);
+});
+await caso("ses-825-doble-clic-en-reintentar-cuenta-una-vez", async ({ p, s }) => {
+  const n = "ses-825-doble-clic-en-reintentar-cuenta-una-vez";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: placasCTP(567, 818, 3) };
+  s.paginaFalla = { tabla: "v_ctp_placas", desde: 1000 };
+  const t = await tableroDeGerman(p, s);
+  if (!/^No se pudo cargar el medidor del CTP/.test(t)) throw new Error("con la segunda página fallando no salió «No se pudo cargar el medidor»: «" + t.slice(0, 160) + "»");
+  s.paginaFalla = null;
+  await reintentarMedidor(p).dblclick();
+  await p.waitForFunction(() => /1,385 placas/.test(document.body.innerText), null, { timeout: 10000, polling: 100 }).catch(() => {});
+  await p.waitForTimeout(1500);
+  const t1 = tarjetaCTP(await texto(p));
+  ok(n, /1,385 placas/.test(t1) && /567 chicas · 818 grandes · 3 sin clasificar/.test(t1) && !/No se pudo cargar/.test(t1),
+    `doble clic en «Reintentar»: «${t1.slice(0, 260)}» (${lecturasCTP(s, "v_ctp_placas")} lecturas de v_ctp_placas en total)`);
+});
+await caso("ses-826-si-las-fallas-no-llegan-el-medidor-sigue", async ({ p, s }) => {
+  const n = "ses-826-si-las-fallas-no-llegan-el-medidor-sigue";
+  s.filas = { orders: ORDENES_GERMAN(), ctp_maintenance: MANT_CTP, v_ctp_placas: placasCTP(567, 818, 3), v_ctp_fallas: fallasCTP(1200, 30) };
+  s.paginaFalla = { tabla: "v_ctp_fallas", desde: 1000 };
+  const t = await tableroDeGerman(p, s);
+  const medidor = /1,385 placas/.test(t) && /Mantenimiento vencido/.test(t), fallas = /No se pudieron cargar las fallas ahora/.test(t), cifra = /([\d,]+) históricas/.exec(t);
+  ok(n, medidor && fallas && !cifra, `la segunda página de v_ctp_fallas falla: el medidor ${medidor ? "sigue (1,385 placas, vencido)" : "NO sigue"}; las fallas `
+    + (fallas ? "dicen que no se pudieron cargar" : "NO lo dicen") + (cifra ? " y enseñan «" + cifra[1] + " históricas», a medias" : "") + ` («${t.slice(t.search(/placas fallidas/i), t.search(/placas fallidas/i) + 160)}»)`);
 });
 
 
