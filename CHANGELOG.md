@@ -12,6 +12,41 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.216b (datos) — GAS NOEL: las 12 facturas de los calendarios 2027, ligadas a su producción — 16-dic-2026
+
+Marcelo, 16-dic (a Central, ~11:2x): «revisa descargas es un tema de gas noel. comunicate con las sesiones correspondientes para que te ayuden». El documento lo escribió la sesión de la laptop, sólo leyendo («Contexto Gas Noel para la PC.md»). Sus decisiones, en la conversación de PrintFlow: «haz tú la orden de Gas de Lagos (6,000 calendarios, ligada a F-248); las entregas con la fecha en que llegaron a Salidas; márcalas como inventario (Lagos y P-0921). Ensaya todo y enséñame el resultado antes de aplicar» y, con el ensayo a la vista, «sí, aplica GAS NOEL» (12:05:06). Sin cambio de código ni de la base: sólo datos.
+
+**Qué pasaba.**
+- Los calendarios de DISTRIBUIDORA DE GAS NOEL se facturaron por adelantado en 12 facturas ($673,002.04; $244,873.30 por cobrar), y Karla no podía ligarlas a P-0712 (NOEL) y P-0713 (GAS ROSA). Había dos frenos:
+  - **Las piezas.** El plan matriz no deja pedir más piezas de las que tiene la orden: las facturas llevaban 48,400 NOEL contra las 45,000 de P-0712. La segunda tirada del 2-dic (3,400) no tenía orden, y con la orden en Salidas la cantidad sólo la cambia Dirección.
+  - **F-248** es de DISTRIBUIDORA DE GAS DE LAGOS (la planta Lagos, pagada desde su cuenta): no se liga a una OC de GAS NOEL.
+- Las piezas: NOEL, 48,400 impresas y facturadas; GAS ROSA, 10,100 impresas, de las que 6,700 se facturaron, 3,000 son el sobrante de P-0921 (se factura el 4-ene, Marcelo) y 400 fueron merma.
+
+**Qué se hizo** (por la API, como Marcelo —la cuenta de Dirección, firmado «admin»—, los 8 pasos en UNA transacción, todo o nada; 12:05:36, con el ENTRA de Central):
+1. P-0712: 45,000 → 42,400 y $473,400.00 → $446,454.00; P-0713: 10,100 → 6,700 y $106,774.17 → $70,540.17 (como «Editar» de Dirección, con «✏️ Editada»).
+2. La merma de P-0713: 400 piezas, con su nota.
+3. **La orden de Lagos: P-0936** (`OP-MXQFY5G56L6`, OC-1336): DISTRIBUIDORA DE GAS DE LAGOS, Genaro, 6,000 a $63,180.00, con el producto, las medidas y la foto de P-0712, placa existente, la nota «YA IMPRESO: son 6,000 de la tirada de P-0712. No producir.», vence el 18-nov como P-0712, y a Salidas sin pasar por la planta. Sin avisos a Producción ni a Pre-prensa (no hay nada que producir).
+4. El plan matriz de la OC-1307 con las 11 facturas «Ya existe» (F-171, F-172, F-174 a F-178 y F-422 a F-425), con las piezas y pesos de sus conceptos timbrados: las liga y entrega P-0712 y P-0713.
+5. F-248 ligada a P-0936 (`link_invoice_to_order`), que queda entregada.
+6. P-0921 en espera hasta el domingo 3-ene, «Se factura el 4 de enero»: vuelve sola a la cola de Karla el lunes 4.
+7. P-0712 y P-0713, entregadas con la fecha en que llegaron a Salidas (9-dic y 25-nov), no con la del día en que se ligaron sus facturas.
+8. P-0936 y P-0921, venta de inventario (`source = 'stock'`): sus piezas se imprimieron en P-0712 y P-0713. No cuentan en «Indicadores del mes» (el 9.1.3), ni en el detector de entregas tarde, ni en los impresos sin vale de Almacén (A9). No cambia su número, su factura, el vendedor, las comisiones ni cómo los cuenta Analytics (eso sale del tipo de producto).
+
+**Cómo se probó.**
+- Medido antes, sólo leyendo (11:48): las órdenes, su bitácora, las 12 facturas, la OC, las funciones vivas (`assign_oc_invoice_split_plan`, `link_invoice_to_order`, `indicadores_calcular`, `nc_detectar`) y los 33 disparadores de `orders`. El número P- sale de `next_production_number` (el máximo; un ensayo no lo gasta) y la OC de `invoice_counters` (tabla: el rollback la regresa).
+- **El ensayo** (12:01:49, todo en una transacción que terminó en RAISE): los 8 pasos sin error; fuera, el último P-, el contador de OC y el número de órdenes, iguales antes y después. Central verificó que no quedó nada.
+- **Al aplicar**, el bloque comprueba al final lo mismo y, si algo no cuadra, se deshace: el total ($673,002.04) y lo por cobrar ($244,873.30) iguales; los vendedores iguales (las 12 de Genaro); las 3 comisiones por pagar iguales (F-171 $7,923.83, F-174 $7,371.00, F-248 $3,159.00); ninguna factura de GAS esperando orden (de 12 a 0); las 12 ligadas; P-0712, P-0713 y P-0936 entregadas. Pasó.
+- «Indicadores del mes»: noviembre igual (59 vencen, 44 a tiempo, 74.6 %); diciembre igual (101 y 97), sin P-0921 por vencer.
+
+**Lo que hay que saber.**
+- **P-0713 sale en «No conformidades» como entrega tarde** (vencía el 18-nov y quedó lista el 25-nov). Es real.
+- La base marca «reimprimir» a P-0712 por el cambio de cantidad; entregada, nadie lo ve.
+- P-0936 quedó entregada hoy (el día en que se ligó), no el 9-dic, para que no salga entregada antes de existir; en Analytics es igual (diciembre).
+- Analytics: diciembre lleva P-0712 ($446,454) y P-0936 ($63,180); noviembre, P-0713 ($70,540.17).
+- **Para Karla:** ninguna de estas órdenes se folia (ya están facturadas y entregadas). P-0921 vuelve sola el lunes 4-ene: ese día se folia normal ($33,872.00 con IVA). La comisión de esa venta la ve CobranzaFlow (Marcelo: Genaro no cobra comisión por P-0921).
+
+**Vuelta atrás.** No hay un botón: cada paso tiene su camino (desligar el plan con «Cancelar factura del plan» → la desliga; `revert_order_from_terminal` para regresar una entregada; la cantidad y el precio, «Editar»), cada uno con el OK de Marcelo. Lo de antes está en esta entrada (cantidades, precios, etapas) y en la bitácora y el historial de cambios de cada orden (`order_change_log`).
+
 ## v10.84.216 — Cada exposición del CTP es una placa: `v_ctp_placas` deja de quitar las «repetidas» (la base) — 16-dic-2026
 
 Marcelo, 15-dic ~17:19, en la conversación de Almacén: la «1a» (Central la verificó en su transcripción y la pasó a PrintFlow el 16-dic). OK de esta migración, en la conversación de PrintFlow: «sí, aplica la 216; fue limpieza de rutina» (16-dic, 11:18:01). Lo de «limpieza de rutina» contesta lo que preguntó Central: el rodillo y el desperdicio del perforador se reiniciaron juntos el 11-nov y el 15-dic, y no fue un mantenimiento sin anotar; el «vencido» que ve Germán es real.
