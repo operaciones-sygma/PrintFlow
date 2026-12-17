@@ -10,7 +10,7 @@ avisos se quedaron sin salir y nadie se enteró en dos meses y medio. Marcelo, 1
 3. La función de Supabase `telegram-avisos` espera 3 segundos, toma lo que haya en la fila, junta los de cada persona en un mensaje y los manda.
 4. La función anota en la fila cómo le fue a cada uno. Si Telegram no contestó, el aviso se queda en la fila para la siguiente.
 5. Cada hora, al minuto 35, `telegram_revisar()` vuelve a tocar la función si algo se quedó, y avisa si a alguien no le están llegando: en la campana de
-   Dirección y, desde la v10.84.219, en su Despertador.
+   Dirección y, desde la v10.84.219, en su Despertador. Cuando ya se arregló, ese aviso se marca leído solo (v10.84.220).
 
 Un aviso que lleva más de una hora sin salir ya no se manda: en el teléfono ya no sirve, y en la campana sigue.
 
@@ -29,8 +29,8 @@ A la misma persona que ve el aviso en su campana: por su rol y, si es vendedor, 
 | Llave | Qué hace |
 |---|---|
 | `telegram_enabled_globally` | `false` lo apaga todo. La campana sigue igual. |
-| `telegram_solo_a` | Si está, sólo le llega a ese usuario. Así empieza (`"admin"`); para abrirlo a todos se borra la llave. |
-| `telegram_solo_campana` | Lista de tipos que se quedan sólo en la campana, para todos. Por ejemplo `["validation", "oc_change"]`. |
+| `telegram_solo_a` | Si está, sólo le llega a ese usuario. Así empezó el 17-dic-2026 (`"admin"`); la v10.84.220 la borró para abrirlo a todos. |
+| `telegram_solo_campana` | Lista de tipos que se quedan sólo en la campana, para todos. Desde la v10.84.220, `["validation", "oc_change"]`: «ya validó la orden» y «cambió de OC» nada más informan, y eran 1 de cada 5 mensajes. |
 | `telegram_webhook_url` | La dirección de la función. |
 | `telegram_webhook_secret` | Lo que demuestra que la llamada viene de la base. Se genera en la migración; nadie lo necesita ver. |
 | `telegram_alarmas` | De quién ya se avisó que no le llegan, y qué día. La escribe `telegram_revisar()`. |
@@ -75,5 +75,5 @@ Los renglones de `telegram_log` sin `usuario` son de antes: los 4,270 que n8n no
 
 ## Cómo se quita
 
-Para apagarlo basta `telegram_enabled_globally = false`. La vuelta atrás completa es `docs/migrations/v10.84.218_telegram_sin_n8n_vuelta_atras.sql`: deja el
-disparador como estaba y Telegram apagado, porque el n8n de antes ya no existe. Las dos, con el OK de Marcelo.
+Para apagarlo basta `telegram_enabled_globally = false`. Para regresarlo a sólo Dirección, `docs/migrations/v10.84.220_telegram_a_todos_vuelta_atras.sql`. La vuelta atrás completa es `docs/migrations/v10.84.218_telegram_sin_n8n_vuelta_atras.sql`: deja el
+disparador como estaba y Telegram apagado, porque el n8n de antes ya no existe. Todas, con el OK de Marcelo.

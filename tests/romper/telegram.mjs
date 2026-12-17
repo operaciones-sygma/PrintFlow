@@ -23,6 +23,8 @@ const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const PROYECTO = "uvhardaeooaxjrrgdjwa";
 const enMigraciones = f => path.join(RAIZ, "docs", "migrations", f);
 const MIGRACION = enMigraciones("v10.84.218_telegram_sin_n8n.sql"), VUELTA_ATRAS = enMigraciones("v10.84.218_telegram_sin_n8n_vuelta_atras.sql");
+// v10.84.220 — abierto a todos, dos tipos sólo en la campana, y la alarma que ya se arregló se marca leída (trae telegram_revisar completa: manda sobre la de la 218)
+const ABIERTA = enMigraciones("v10.84.220_telegram_a_todos.sql"), ABIERTA_ATRAS = enMigraciones("v10.84.220_telegram_a_todos_vuelta_atras.sql");
 const LOGICA = path.join(RAIZ, "supabase", "functions", "telegram-avisos", "logica.js");
 const DIRECCION = `https://${PROYECTO}.supabase.co/functions/v1/telegram-avisos`;
 const MD5_DE_ANTES = "b0c5362c01f937eba95068a5e41a4c3f";   // el disparador de antes, como estaba en la base el 16-dic (la vuelta atrás lo deja letra por letra)
@@ -69,7 +71,7 @@ async function palabras(L) {
 }
 
 // ── De punta a punta ──
-async function local({ migracion = leerLF(MIGRACION), L }) {
+async function local({ migracion = leerLF(MIGRACION), abierta = leerLF(ABIERTA), L }) {
   const base = await abrirBaseDeAvisos(RAIZ);
   if (!base) return ok("tel-09-sin-pglite", true, "no se corrió lo local: esta copia no tiene ../sygma-almacen con PGlite");
   const { db, q, reloj } = base;
@@ -94,7 +96,7 @@ async function local({ migracion = leerLF(MIGRACION), L }) {
   await db.exec(deAntes);
   await db.exec("create trigger trg_telegram_notify after insert on public.notifications for each row execute function public.trigger_telegram_notify();");
   const md5Vivo = async () => (await q("select md5(prosrc) as m from pg_proc where oid = 'public.trigger_telegram_notify()'::regprocedure"))[0].m;
-  const aplicable = migracion.replace(/\bnow\(\)/g, "public.reloj()");   // el mismo reloj de prueba para la base y la función
+  const conReloj = t => t.replace(/\bnow\(\)/g, "public.reloj()"), aplicable = conReloj(migracion), aplicable220 = conReloj(abierta);   // el mismo reloj de prueba para la base y la función
 
   // lo que dejó el n8n muerto: miles de avisos en «queued», con la forma que tenían
   await q("insert into public.telegram_log (notification_id, request_id, status, payload, sent_at) select gen_random_uuid(), g, 'queued', jsonb_build_object('target_role', 'secretaria', 'type', 'new_order', 'message', 'ATRASADO ' || g), now() from generate_series(1, 4270) g");
@@ -106,6 +108,13 @@ async function local({ migracion = leerLF(MIGRACION), L }) {
     const [{ n }] = await q("select count(*)::int as n from pg_proc where proname like 'telegram\\_%'");
     return [antes === MD5_DE_ANTES && /ya no es la que se revisó/.test(truena) && n === 0, `la de antes: ${antes === MD5_DE_ANTES ? "letra por letra la de la base" : "NO es la de la base (" + antes + ")"} · cambiada: «${truena.split("\n")[0]}», ${n} funciones puestas`]; });
   await db.exec(aplicable);
+  await prueba("tel-68-si-la-revision-viva-cambio-no-se-abre", async () => { const [{ m: h }] = await q("select md5(prosrc) as m from pg_proc where oid = 'public.telegram_revisar()'::regprocedure"), pide = /is distinct from '([0-9a-f]{32})'/.exec(leerLF(ABIERTA))?.[1];
+    const nuestra = cuerpoDe(MIGRACION, "telegram_revisar"), [{ h: deArchivo }] = await q("select md5($1) as h", [nuestra]); let truena = "";   // en la base viva es la del archivo; aquí lleva el reloj de prueba
+    try { await db.exec("begin;" + aplicable220 + "commit;"); } catch (e) { truena = e.message; } await db.exec("rollback;"); const [{ solo }] = await q("select value #>> '{}' as solo from public.app_config where key = 'telegram_solo_a'");
+    return [pide === deArchivo && h !== pide && /ya no es la de la v10\.84\.218/.test(truena) && solo === "admin", `la huella que pide es ${pide === deArchivo ? "la del archivo de la 218" : "OTRA"} · con una distinta: «${truena.split("\n")[0]}», sigue sólo con ${solo}`]; });
+  await db.exec(aplicable220.replace(/is distinct from '[0-9a-f]{32}'/, "is null"));   // aquí la función lleva el reloj de prueba: su huella no es la de la base (tel-68)
+
+  const AJUSTES_220 = Object.fromEntries((await q("select key, value from public.app_config where key in ('telegram_solo_a', 'telegram_solo_campana')")).map(x => [x.key, x.value]));   // lo que deja puesto, leído de la base
 
   // ── el mundo de mentira ──
   const m = { T: 0 };
@@ -318,6 +327,40 @@ async function local({ migracion = leerLF(MIGRACION), L }) {
     await limpio(); m.regla = () => error(403, "Forbidden"); await avisa("karla"); await entregar(); await hora("2027-01-20 10:35"); await revisar(); v.push((await alarmas()).length);
     return [v.every(x => x === 0), `alarmas: ${v.join(", ")}`]; });
 
+  // ── v10.84.220: abierto a todos, y la alarma que ya se arregló se marca leída ──
+  const ponerLosDeLa220 = async () => { await ajuste("telegram_solo_campana", AJUSTES_220.telegram_solo_campana); if (AJUSTES_220.telegram_solo_a !== undefined) await ajuste("telegram_solo_a", AJUSTES_220.telegram_solo_a); };
+  const sinLeer = () => q("select message from public.notifications where target_role = 'admin' and read is not true order by created_at, message").then(r => r.map(x => x.message));
+  await prueba("tel-63-abierto-a-todos-menos-dos-tipos", async () => { await limpio(); await ponerLosDeLa220(); for (const a of ["admin", "secretaria", "produccion", "preprensa", "german", "karla", "genaro"]) for (const t of ["new_order", "validation", "oc_change"]) await avisa(a, t, t + " de " + a); await todo();
+    const a = m.enviados.map(x => x.a).sort().join(), raros = m.enviados.filter(x => /validation|oc_change/.test(x.texto)).length;
+    return [a === "admin,genaro,gerardo,german,karla,noemi,secretaria" && raros === 0 && (await campana()) === 21, `les llega a: ${a} · «validó» y «cambió de OC» al teléfono: ${raros} · en la campana, los ${await campana()}`]; });
+  await prueba("tel-64-lo-que-ya-se-arreglo-se-marca-leido", async () => { await limpio(); m.funcion = "no existe"; for (const a of ["secretaria", "karla"]) await avisa(a); await avisa("admin", "salidas", "Otro aviso sin leer"); await entregar();
+    await hora("2027-01-20 11:35"); await revisar(); await entregar(); await hora("2027-01-21 09:35"); await avisa("secretaria"); await avisa("karla"); await entregar(); await revisar(); await entregar(); const antes = (await sinLeer()).filter(x => x.startsWith("Telegram no está")).length;
+    m.funcion = null; await hora("2027-01-21 10:10"); const r1 = await revisar(); await entregar(); const durante = (await sinLeer()).length; await hora("2027-01-21 10:35"); const r2 = await revisar(), ya = await sinLeer(), [{ v }] = await q("select value as v from public.app_config where key = 'telegram_alarmas'");
+    return [antes === 2 && r1.leidas === 0 && durante === 3 && r2.leidas === 2 && J(ya) === '["Otro aviso sin leer"]' && J(v) === "{}", `dos días caído: ${antes} alarmas sin leer · arreglado, en la revisión en que todavía no sale nada: marca ${r1.leidas} · ya que salió: marca ${r2.leidas}; sin leer queda ${J(ya)}`]; });
+  await prueba("tel-65-solo-la-de-quien-ya-recibe", async () => { await limpio(); let malas = ["noemi", "karla"]; m.regla = (met, a) => (malas.includes(a) ? error(403, "Forbidden: bot was blocked by the user") : null); await avisa("admin", "new_order", "Uno bueno"); await entregar();
+    for (let i = 0; i < 3; i++) { await pasan(1); await avisa("preprensa"); await avisa("karla"); await avisa("secretaria"); await entregar(); } await hora("2027-01-20 10:35"); await revisar(); await entregar(); const a1 = await sinLeer();
+    malas = ["karla"]; await pasan(5); await avisa("preprensa"); await entregar(); await hora("2027-01-20 11:35"); const r = await revisar(), a2 = (await sinLeer()).filter(x => /^A /.test(x));
+    return [a1.filter(x => /^A (Noemí|Karla) no le/.test(x)).length === 2 && r.leidas === 1 && a2.length === 1 && a2[0].startsWith("A Karla no le"), `avisó de Noemí y de Karla; Noemí lo desbloqueó: marca ${r.leidas}, sin leer queda «${a2.map(x => x.slice(0, 22)).join("», «")}…»`]; });
+  await prueba("tel-66-la-que-sigue-no-se-marca", async () => { await limpio({ abierto: false }); m.env.TELEGRAM_BOT_TOKEN = ""; await avisa("admin"); await entregar(); const v = []; for (const f of ["2027-01-20 11:35", "2027-01-20 12:35", "2027-01-21 09:35", "2027-01-21 19:35"]) { await hora(f); const r = await revisar(); await entregar(); v.push(r.leidas); }
+    const n = (await sinLeer()).filter(x => x.startsWith("No te están")).length; m.env.TELEGRAM_BOT_TOKEN = LLAVE; await hora("2027-01-22 09:20"); await avisa("admin"); await entregar(); await hora("2027-01-22 09:35"); const r = await revisar();
+    return [J(v) === "[0,0,0,0]" && n === 2 && r.leidas === 2 && (await sinLeer()).filter(x => x.startsWith("No te están")).length === 0, `sin la llave dos días: marca ${v.join(", ")} y hay ${n} sin leer · puesta la llave: marca ${r.leidas}`]; });
+  await prueba("tel-67-la-vuelta-atras-de-la-220", async () => { await limpio(); await ponerLosDeLa220(); await db.exec(conReloj(leerLF(ABIERTA_ATRAS))); const c = Object.fromEntries((await q("select key, value from public.app_config")).map(x => [x.key, x.value])), [{ p }] = await q("select prosrc as p from pg_proc where oid = 'public.telegram_revisar()'::regprocedure");
+    const igual = p === conReloj(cuerpoDe(MIGRACION, "telegram_revisar")); await avisa("secretaria"); await avisa("admin"); await todo(); await db.exec(aplicable220.replace(/is distinct from '[0-9a-f]{32}'/, "is null"));
+    return [c.telegram_solo_a === "admin" && c.telegram_solo_campana === undefined && igual && enviados() === "admin", `sólo a ${c.telegram_solo_a}, sin tipos apartados, la revisión ${igual ? "letra por letra la de la 218" : "DISTINTA"} · les llega a: ${enviados()}`]; });
+  await prueba("tel-69-si-la-persona-ya-no-esta", async () => { await limpio(); await ajuste("telegram_alarmas", { "se-fue": "2027-01-19", noemi: "2027-01-19" }); await q("insert into public.notifications (target_role, type, message, by_user) values ('admin', 'telegram_caido', 'A Noemí no le están llegando por Telegram los avisos de PrintFlow desde el 19 de enero a las 10:00 a.m.: x. En su campana sí están.', 'sistema')"); await entregar(); await hora("2027-01-20 11:35"); const r = await revisar(), [{ v }] = await q("select value as v from public.app_config where key = 'telegram_alarmas'");
+    return [r.leidas === 1 && J(v) === "{}", `una alarma de un usuario que ya no existe y la de Noemí, que ya no falla: marca ${r.leidas} y las olvida (${J(v)})`]; });
+
+  await prueba("tel-90-un-nombre-dentro-de-otro", async () => { const v = [];   // «Ana» y «Ana Lucía»: se arregla una y la otra sigue, en los dos sentidos
+    for (const seArregla of ["karla", "noemi"]) { await limpio(); await q("update public.users set display_name = case username when 'karla' then 'Ana' else 'Ana Lucía' end where username in ('karla', 'noemi')"); let malas = ["karla", "noemi"];
+      m.regla = (met, a) => (malas.includes(a) ? error(403, "Forbidden: bot was blocked by the user") : null); for (let i = 0; i < 3; i++) { await avisa("preprensa"); await avisa("karla"); await avisa("secretaria"); await entregar(); await pasan(1); } await hora("2027-01-20 10:35"); await revisar(); await entregar();
+      malas = malas.filter(x => x !== seArregla); await pasan(5); await avisa(seArregla === "karla" ? "karla" : "preprensa"); await entregar(); await hora("2027-01-20 11:35"); const r = await revisar(); v.push(r.leidas + " " + (await sinLeer()).filter(x => /^A Ana/.test(x)).map(x => x.slice(0, x.indexOf(" no le"))).join()); }
+    await q("update public.users set display_name = case username when 'karla' then 'Karla' else 'Noemí' end where username in ('karla', 'noemi')");
+    return [J(v) === '["1 A Ana Lucía","1 A Ana"]', `se arregla Ana: sigue sin leer «${v[0].slice(2)}» · se arregla Ana Lucía: sigue sin leer «${v[1].slice(2)}»`]; });
+  await prueba("tel-91-nunca-otro-tipo-ni-la-campana-de-otro", async () => { await limpio(); m.funcion = "no existe"; for (const a of ["secretaria", "karla"]) await avisa(a); await entregar(); await hora("2027-01-20 11:35"); await revisar(); await entregar(); const [al] = await alarmas();
+    m.funcion = null; await avisa("admin", "ctp_mantenimiento", al); await avisa("german", "telegram_caido", al); await avisa("secretaria"); await avisa("karla"); await entregar(); await hora("2027-01-20 12:35"); const r = await revisar();
+    const quedan = (await q("select target_role || ' ' || type as x from public.notifications where message = $1 and read is not true order by 1", [al])).map(x => x.x);
+    return [r.leidas === 1 && J(quedan) === '["admin ctp_mantenimiento","german telegram_caido"]', `con el mismo texto de la alarma, uno del CTP en la campana de Dirección y uno en la de Germán: marca ${r.leidas}; siguen sin leer: ${quedan.join(", ")}`]; });
+
   // ── lo demás ──
   await prueba("tel-44-quien-puede-correr-cada-cosa", async () => { const p = (await q(SQL_EXECUTE([...PARA_LA_FUNCION, ...SOLO_LA_BASE]))).filter(x => x.si), deMas = p.filter(x => x.r !== "service_role" || SOLO_LA_BASE.includes(x.f)), falta = PARA_LA_FUNCION.filter(f => !p.some(x => x.f === f && x.r === "service_role"));
     const t = await q("select r, p from unnest(array['anon','authenticated']) r, unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p where has_table_privilege(r, 'public.telegram_log', p)"); await limpio();
@@ -330,8 +373,8 @@ async function local({ migracion = leerLF(MIGRACION), L }) {
     const pide = async h => { const r = await servir(new Request(DIRECCION, { method: "POST", headers: { "X-Webhook-Secret": h }, body: J({ accion: "quienes" }) })); return [r.status, await r.text()]; }; const [e1, t1] = await pide(s), [e2] = await pide("otro"), r = JSON.parse(t1);
     return [e1 === 200 && e2 === 401 && r.bot === "@SygmaPrintFlowBot" && r.personas.length === 7 && r.personas.find(x => x.en_printflow === "Noemí")?.en_telegram === "De noemi Apellido (@noemi)" && r.personas.find(x => x.en_printflow === "Karla")?.porque === "Telegram no encuentra el chat" && !CHATS.some(c => t1.includes(c)) && !m.llamadas.some(x => x.startsWith("send")),
       `${r.bot}: ${r.personas.map(x => x.en_printflow + " = " + (x.en_telegram || x.porque)).join(" · ")} · sin chats en la respuesta y sin mandar nada`]; });
-  await prueba("tel-49-la-vuelta-atras-y-volver-a-aplicarla", async () => { await limpio(); await avisa("karla"); await entregar(); await db.exec(vueltaAtras.replace(/\bnow\(\)/g, "public.reloj()")); const a = await md5Vivo(), [f] = await q("select (select count(*)::int from pg_proc where proname like 'telegram\\_%') as f, (select count(*)::int from cron.job) as j"), id = await avisa("karla"), cola = (await q("select count(*)::int as n from net.http_request_queue"))[0].n;
-    await db.exec(aplicable); await ajuste("telegram_enabled_globally", true); await avisa("admin", "new_order", "De regreso"); await entregar();
+  await prueba("tel-49-la-vuelta-atras-y-volver-a-aplicarla", async () => { await limpio(); await avisa("karla"); await entregar(); await db.exec(conReloj(vueltaAtras)); const a = await md5Vivo(), [f] = await q("select (select count(*)::int from pg_proc where proname like 'telegram\\_%') as f, (select count(*)::int from cron.job) as j"), id = await avisa("karla"), cola = (await q("select count(*)::int as n from net.http_request_queue"))[0].n;
+    await db.exec(aplicable); await db.exec(aplicable220.replace(/is distinct from '[0-9a-f]{32}'/, "is null")); await ajuste("telegram_enabled_globally", true); await avisa("admin", "new_order", "De regreso"); await entregar();
     return [a === MD5_DE_ANTES && f.f === 0 && f.j === 0 && !!id && cola === 0 && m.enviados.at(-1)?.texto === "De regreso", `quitada: el disparador ${a === MD5_DE_ANTES ? "letra por letra" : "DISTINTO"}, ${f.f} funciones, ${f.j} trabajos, la campana guarda y no llama a nadie (${cola}) · puesta otra vez: «${m.enviados.at(-1)?.texto}»`]; });
   await prueba("tel-50-la-campana-y-telegram-a-la-misma-persona", async () => { const app = leerLF(path.join(RAIZ, "src", "App.jsx")); return [app.includes('const notifKey=user==="vendedor"?userLogin:user;'), "la campana de la app es la del rol y, en el vendedor, la de su usuario: si cambia, cambia telegram_personas()"]; });
   await db.close();
@@ -350,7 +393,7 @@ const cuerpoDe = (archivo, funcion) => { const t = leerLF(archivo), i = t.indexO
 async function enLaBase() {
   const funciones = [...[...PARA_LA_FUNCION, ...SOLO_LA_BASE].map(f => /public\.(\w+)/.exec(f)[1]), "trigger_telegram_notify"];
   await prueba("tel-60-lo-instalado-es-lo-del-archivo", async () => { const filas = await sql(`select proname, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in (${funciones.map(f => `'${f}'`).join(",")})`);
-    const malas = funciones.filter(f => (filas.find(x => x.proname === f)?.prosrc || "").replace(/\r\n/g, "\n") !== cuerpoDe(MIGRACION, f));
+    const malas = funciones.filter(f => (filas.find(x => x.proname === f)?.prosrc || "").replace(/\r\n/g, "\n") !== cuerpoDe(f === "telegram_revisar" ? ABIERTA : MIGRACION, f));
     return [filas.length === funciones.length && malas.length === 0, malas.length ? `NO es la del archivo: ${malas.join(", ")} (¿sin aplicar?)` : `las ${funciones.length} funciones, como en el archivo`]; });
   await prueba("tel-61-programada-y-nadie-mas-la-corre", async () => { const p = (await sql(SQL_EXECUTE([...PARA_LA_FUNCION, ...SOLO_LA_BASE]))).filter(x => x.si), deMas = p.filter(x => x.r !== "service_role" || SOLO_LA_BASE.includes(x.f));
     const [j] = await sql(`select (select json_build_object('schedule', schedule, 'command', command, 'active', active, 'username', username) from cron.job where jobname = 'printflow-telegram-revisar') as job,
@@ -397,16 +440,49 @@ begin
     'ms', round(extract(epoch from clock_timestamp() - now()) * 1000));
   raise exception 'ENSAYO %', r;
 end $e$;`;
+// v10.84.220: ya está la 218 y sólo con Dirección. Abierta a todos, los dos tipos, la alarma que se marca leída, y los permisos que no cambian
+const sqlDelEnsayo220 = antes => `set local lock_timeout = '3s'; set local statement_timeout = '20s';\n${antes}
+create or replace function public.is_business_hours() returns boolean language sql stable as $bh$ select true $bh$;
+do $e$ declare r jsonb := '{}'; o text; i0 bigint; v jsonb;
+begin
+  select id into o from public.orders where production_number is not null order by created_at desc limit 1; select coalesce(max(id), 0) into i0 from public.telegram_log;
+  insert into public.notifications (target_role, order_id, type, message, by_user) select x, o, t, 'ENSAYO ' || t, 'sistema' from unnest(array['admin','secretaria','produccion','preprensa','german','karla','genaro','vendedor','almacen']) x, unnest(array['new_order','validation','oc_change']) t;
+  r := r || jsonb_build_object('en_la_fila', (select jsonb_agg(usuario || ':' || (payload ->> 'type') order by usuario) from public.telegram_log where id > i0 and status = 'queued'), 'solo_campana', (select count(*) from public.telegram_log where id > i0 and status = 'skipped'));
+  -- nadie recibe en dos horas: la alarma; luego sale a todos: se marca leída, y lo demás sin leer se queda
+  update public.telegram_log set creado_at = creado_at - interval '2 hours' where id > i0 and status = 'queued'; v := public.telegram_revisar();
+  r := r || jsonb_build_object('caida', v - 'alarmas' - 'tocada', 'alarma_sin_leer', (select count(*) from public.notifications where type = 'telegram_caido' and created_at = now() and read is not true));
+  insert into public.notifications (target_role, type, message, by_user) select x, t, (select message from public.notifications where type = 'telegram_caido' and created_at = now() limit 1), 'sistema' from (values ('admin', 'ctp_mantenimiento'), ('german', 'telegram_caido')) v(x, t);
+  insert into public.telegram_log (usuario, status, creado_at, sent_at) select distinct usuario, 'sent', now(), now() from public.telegram_log where id > i0 and usuario is not null; v := public.telegram_revisar();
+  r := r || jsonb_build_object('arreglada', v - 'tocada', 'alarma_sin_leer_ya', (select count(*) from public.notifications where type = 'telegram_caido' and target_role = 'admin' and created_at = now() and read is not true),
+    'ni_se_tocan', (select jsonb_agg(target_role || ' ' || type order by target_role) from public.notifications where message like 'Telegram no está%' and created_at = now() and read is not true), 'lo_demas_sin_leer', (select count(*) from public.notifications where message like 'ENSAYO%' and created_at = now() and read is not true));
+  r := r || jsonb_build_object('personas', (select count(*) from public.telegram_personas()), 'chats', (select count(distinct chat) from public.telegram_personas()), 'huella', (select md5(string_agg(usuario || ':' || chat, ',' order by usuario)) from public.telegram_personas()),
+    'inactivas', (select count(*) from public.telegram_personas() p join public.users u on u.username = p.usuario where u.active is not true));
+  r := r || jsonb_build_object('corre', (select jsonb_agg(x) from unnest(array['anon','authenticated','service_role']) x where has_function_privilege(x, 'public.telegram_revisar()', 'EXECUTE')), 'ajustes', (select jsonb_object_agg(key, value) from public.app_config where key in ('telegram_solo_a', 'telegram_solo_campana')),
+    'viejos', (select count(*) from public.telegram_log where usuario is null and status = 'queued'), 'ms', round(extract(epoch from clock_timestamp() - now()) * 1000));
+  raise exception 'ENSAYO %', r;
+end $e$;`;
+async function ensayar220(antes, r, f0, f1) {
+  const siete = ["admin", "genaro", "gerardo", "german", "karla", "noemi", "secretaria"];
+  ok("tel-80-les-llega-a-los-siete-y-dos-tipos-no", J(r.en_la_fila) === J(siete.map(x => x + ":new_order")) && r.solo_campana === 18, `en la fila: ${J(r.en_la_fila)} · sólo en la campana: ${r.solo_campana} (2 tipos a 9 destinos)`);
+  const [g] = await sql("select count(*)::int as n, md5(string_agg(username || ':' || telegram_chat_id, ',' order by username)) as huella from public.users where active and coalesce(telegram_enabled, true) and coalesce(telegram_chat_id, '') <> ''");
+  ok("tel-84-los-mismos-siete-chats", r.personas === 7 && r.chats === 7 && g.n === 7 && r.huella === g.huella && r.inactivas === 0, `con la llave fuera: ${r.personas} personas con ${r.chats} chats distintos, ${r.huella === g.huella ? "los mismos que hoy en public.users" : "NO SON los de public.users"}; de cuentas inactivas, ${r.inactivas}`);
+  ok("tel-85-ni-el-del-ctp-ni-la-campana-de-otro", J(r.ni_se_tocan) === '["admin ctp_mantenimiento","german telegram_caido"]', `con el texto de la alarma, siguen sin leer: ${J(r.ni_se_tocan)}`);
+  ok("tel-81-la-alarma-y-cuando-se-arregla", J(r.caida?.avise_de) === '["todos"]' && r.alarma_sin_leer === 1 && r.arreglada?.leidas === 1 && J(r.arreglada?.alarmas) === "{}" && r.alarma_sin_leer_ya === 0 && r.lo_demas_sin_leer === 27, `caída: ${J(r.caida)}, sin leer ${r.alarma_sin_leer} · arreglada: ${J(r.arreglada)}, sin leer ${r.alarma_sin_leer_ya} · los otros avisos siguen sin leer: ${r.lo_demas_sin_leer} de 27`);
+  ok("tel-82-permisos-y-ajustes", !r.corre && J(r.ajustes) === '{"telegram_solo_campana":["validation","oc_change"]}' && r.viejos === f0.viejos, `la corre además del dueño: ${J(r.corre) || "nadie"} · ajustes ${J(r.ajustes)} · los atrasados, ${r.viejos} de ${f0.viejos} · la transacción, ${r.ms} ms`);
+  ok("tel-83-no-quedo-nada", J(f0.f) === J(f1.f), `antes ${J(f0.f)} · después ${J(f1.f)}`);
+}
 async function ensayar(archivos) {
+  const la220 = archivos.length === 1 && path.basename(archivos[0]) === path.basename(ABIERTA);
   const antes = archivos.map(leerLF).join("\n");
   if (/^\s*(begin\s*;|commit\b|rollback\b|start\s+transaction\b)/im.test(antes)) return ok("tel-70-el-ensayo-no-confirma", false, "la migración trae su propio begin/commit: se confirmaría en vez de deshacerse; no se corrió");
-  const [f0] = await sql(`select ${FOTO} as f, (select count(*)::int from public.telegram_log where status = 'queued') as viejos`);
-  const { txt } = await pedirALaBase(sqlDelEnsayo(antes));
+  const [f0] = await sql(`select ${FOTO} as f, (select count(*)::int from public.telegram_log l where status = 'queued' and to_jsonb(l) ->> 'usuario' is null) as viejos`);
+  const { txt } = await pedirALaBase(la220 ? sqlDelEnsayo220(antes) : sqlDelEnsayo(antes));
   const [f1] = await sql(`select ${FOTO} as f`);
   let msg = txt; try { msg = JSON.parse(txt).message || txt; } catch { /* no era JSON */ }
   const i = msg.indexOf("ENSAYO {");
   if (i < 0) return ok("tel-70-el-ensayo-llega-al-final", false, "la migración no llegó a los casos: " + msg.slice(0, 500));
   let c = msg.slice(i + 7); const k = c.indexOf("\n"); if (k >= 0) c = c.slice(0, k);
+  if (la220) return ensayar220(antes, JSON.parse(c), f0, f1);
   const r = JSON.parse(c), siete = ["admin", "genaro", "gerardo", "german", "karla", "noemi", "secretaria"];
   ok("tel-70-primero-solo-direccion", J(r.piloto) === J(["admin:queued", "-:skipped"]) && r.llamadas === 1, `${J(r.piloto)}, ${r.llamadas} llamada a la función (encolada y deshecha)`);
   ok("tel-71-abierta-a-los-siete-y-a-nadie-mas", J(r.abierta) === J(siete), J(r.abierta));
@@ -435,18 +511,28 @@ const SIN = [
   ["base", "abierta a todos desde el principio", "and (p_todas or u.username = coalesce(public.telegram_ajuste('telegram_solo_a'), u.username))", "", ["tel-36"]],
   ["base", "sin atrapar la falla de pg_net", "  exception when others then v_detalle := sqlerrm;   -- se queda en la fila: la revisión de cada hora la vuelve a tocar\n", "", ["tel-32"]],
   ["base", "si falla la bitácora, falla la campana", "  exception when others then null;\n  end;\n  return new;", "  end;\n  return new;", ["tel-33"]],
-  ["base", "repitiendo lo que no se supo", "update public.telegram_log set status = 'failed', error_message = 'no se supo", "update public.telegram_log set status = 'queued', error_message = 'no se supo", ["tel-28"]],
-  ["base", "sin volver a tocar cada hora", "    begin v_tocada := public.telegram_tocar(); exception when others then v_tocada := null; end;\n", "    null;\n", ["tel-30", "tel-32"]],
-  ["base", "la alarma a cada rato", "if (v_antes ->> r.clave) is not null and v_hoy - (v_antes ->> r.clave)::date < r.cada then", "if false then", ["tel-38", "tel-40", "tel-41"]],
-  ["base", "la alarma sin acordarse de lo arreglado", "v_alarmas jsonb := '{}'; v_avisados", "v_alarmas jsonb := coalesce((select value from public.app_config where key = 'telegram_alarmas'), '{}'); v_avisados", ["tel-38"]],
-  ["base", "diciendo «a nadie» cuando es una persona", "select count(*) >= 2 and not exists (select 1 from bueno where id > (select min(primero) from malo)) as es", "select count(*) >= 1 as es", ["tel-41"]],
-  ["base", "alarma con el primer tropiezo", "having count(*) >= 3 or min(l.creado_at) < now() - interval '1 hour')", "having true)", ["tel-43"]],
-  ["base", "contando lo que falló antes del último bueno", "and l.id > coalesce(b.id, 0)", "", ["tel-43"]],
-  ["base", "con la fecha en UTC", "v_desde := r.desde at time zone 'America/Mexico_City';", "v_desde := r.desde at time zone 'UTC';", ["tel-38", "tel-39"]],
+  ["abierta", "repitiendo lo que no se supo", "update public.telegram_log set status = 'failed', error_message = 'no se supo", "update public.telegram_log set status = 'queued', error_message = 'no se supo", ["tel-28"]],
+  ["abierta", "sin volver a tocar cada hora", "    begin v_tocada := public.telegram_tocar(); exception when others then v_tocada := null; end;\n", "    null;\n", ["tel-30", "tel-32"]],
+  ["abierta", "la alarma a cada rato", "if (v_antes ->> r.clave) is not null and v_hoy - (v_antes ->> r.clave)::date < r.cada then", "if false then", ["tel-38", "tel-40", "tel-41"]],
+  ["abierta", "la alarma sin acordarse de lo arreglado", "v_alarmas jsonb := '{}'; v_avisados", "v_alarmas jsonb := coalesce((select value from public.app_config where key = 'telegram_alarmas'), '{}'); v_avisados", ["tel-38"]],
+  ["abierta", "diciendo «a nadie» cuando es una persona", "select count(*) >= 2 and not exists (select 1 from bueno where id > (select min(primero) from malo)) as es", "select count(*) >= 1 as es", ["tel-41"]],
+  ["abierta", "alarma con el primer tropiezo", "having count(*) >= 3 or min(l.creado_at) < now() - interval '1 hour')", "having true)", ["tel-43"]],
+  ["abierta", "contando lo que falló antes del último bueno", "and l.id > coalesce(b.id, 0)", "", ["tel-43"]],
+  ["abierta", "con la fecha en UTC", "v_desde := r.desde at time zone 'America/Mexico_City';", "v_desde := r.desde at time zone 'UTC';", ["tel-38", "tel-39"]],
   ["base", "con los permisos que da Supabase", "from public, anon, authenticated, service_role;\ngrant", "from public;\ngrant", ["tel-44"]],
   ["base", "la bitácora abierta", "revoke all on public.telegram_log from anon, authenticated;", "", ["tel-44"]],
   ["base", "con el secreto de antes", "  ('telegram_webhook_secret', to_jsonb(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')), now(), 'v10.84.218'),\n", "", ["tel-45"]],
   ["base", "sin revisar el disparador vivo", "is distinct from 'b0c5362c01f937eba95068a5e41a4c3f'", "is null", ["tel-48"]],
+  ["abierta", "sin abrirla a todos", "delete from public.app_config where key = 'telegram_solo_a';\n", "", ["tel-63"]],
+  ["abierta", "sin apartar los dos tipos", `'["validation", "oc_change"]'::jsonb`, "'[]'::jsonb", ["tel-63"]],
+  ["abierta", "sin marcar leído lo que ya se arregló", "where not v_alarmas ? k loop", "where false loop", ["tel-64", "tel-65", "tel-66"]],
+  ["abierta", "marcando también la que sigue", "where not v_alarmas ? k loop", "loop", ["tel-65", "tel-66"]],
+  ["abierta", "marcando las de todos al arreglarse una", "\n         and starts_with(message, case r.clave when 'todos' then c_a_nadie when 'admin' then c_a_ti else 'A ' || (select display_name from public.users where username = r.clave limit 1) || c_a_el end);", ";", ["tel-65"]],
+  ["abierta", "marcando todo lo de la campana", "and type = 'telegram_caido' and read is not true\n         and starts_with(message, case r.clave when 'todos' then c_a_nadie when 'admin' then c_a_ti else 'A ' || (select display_name from public.users where username = r.clave limit 1) || c_a_el end);", "and read is not true;", ["tel-64"]],
+  ["abierta", "sin mirar de qué tipo es", "where target_role = 'admin' and type = 'telegram_caido' and read is not true", "where target_role = 'admin' and read is not true", ["tel-91"]],
+  ["abierta", "sin mirar de quién es la campana", "where target_role = 'admin' and type = 'telegram_caido' and read is not true", "where type = 'telegram_caido' and read is not true", ["tel-91"]],
+  ["abierta", "con el puro nombre, sin lo que sigue", "where username = r.clave limit 1) || c_a_el end)", "where username = r.clave limit 1) end)", ["tel-90"]],
+  ["abierta", "sin revisar la función viva", "is distinct from '5e21c730249ff21ef0e0f347fba2f66b'", "is null", ["tel-68"]],
   ["funcion", "sin esperar a la ráfaga", "await esperar(ESPERA_RAFAGA);", "", ["tel-52"]],
   ["funcion", "sin espaciar los mensajes a un chat", "if (!bot && falta > 0) await esperar(falta);", "", ["tel-51", "tel-53"]],
   ["funcion", "guardando el error de la red tal cual", `catch { return { ok: false, otra_vez: true, porque: "Telegram no contestó" }; }`, `catch (e) { return { ok: false, otra_vez: true, porque: "Telegram no contestó " + e.message }; }`, ["tel-26"]],
@@ -458,12 +544,12 @@ const SIN = [
 ];
 const cargar = async (texto, nombre) => { if (texto === null) return import(pathToFileURL(LOGICA).href); const dir = path.join(RAIZ, "tests", "salida"); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, `telegram-${nombre}.mjs`); fs.writeFileSync(f, texto, "utf8"); try { return await import(pathToFileURL(f).href + "?" + nombre); } finally { fs.unlinkSync(f); } };
 async function sabotajes() {
-  const buenas = { base: leerLF(MIGRACION), funcion: leerLF(LOGICA) }, L = await cargar(null); let mal = 0, n = 0;
+  const buenas = { base: leerLF(MIGRACION), abierta: leerLF(ABIERTA), funcion: leerLF(LOGICA) }, L = await cargar(null); let mal = 0, n = 0;
   for (const [donde, que, antes, despues, deben] of SIN) {
     n++;
     if (buenas[donde].split(antes).length !== 2) { mal++; console.log(`MAL  sabotaje «${que}»: su ancla no está una vez (${buenas[donde].split(antes).length - 1})`); continue; }
     const rotoTexto = buenas[donde].replace(antes, () => despues), guardados = res; res = [];
-    try { const LL = donde === "funcion" ? await cargar(rotoTexto, "sabotaje-" + n) : L; await palabras(LL); await local({ migracion: donde === "base" ? rotoTexto : buenas.base, L: LL }); } catch (e) { res.push({ ok: false, t: "FALLA tel-00 se cayó todo: " + e.message }); }
+    try { const LL = donde === "funcion" ? await cargar(rotoTexto, "sabotaje-" + n) : L; await palabras(LL); await local({ migracion: donde === "base" ? rotoTexto : buenas.base, abierta: donde === "abierta" ? rotoTexto : buenas.abierta, L: LL }); } catch (e) { res.push({ ok: false, t: "FALLA tel-00 se cayó todo: " + e.message }); }
     const rojas = res.filter(r => !r.ok).map(r => /tel-\d+/.exec(r.t)?.[0]); res = guardados;
     const faltan = deben.filter(x => !rojas.includes(x)); if (faltan.length) mal++;
     console.log(`${faltan.length ? "MAL " : "ok  "} sabotaje «${que}»: ${faltan.length ? "SIGUEN EN VERDE " + faltan.join(", ") + "; " : ""}caen ${rojas.join(", ") || "ninguna"}`);
