@@ -301,6 +301,15 @@ contestaría a Karla (con la cuenta de pruebas, la de verdad diría «sólo Karl
 
 Contra v10.84.117 fallaban A y C (B pasaba); con el cambio, 11 de 11. Se corre a mano antes de subir algo de «Corregir precio».
 
+### Cada botón que mueve una orden manda su petición (`tests/recorrido/mover-etapas.mjs`)
+
+Central, 17-dic-2026: la bitácora traía 13 renglones en todo el día (lo normal, de 40 a 140), y desde la base no se distingue un día flojo de un botón que no
+hace nada. Con la app real, como Producción, Pre-prensa y Germán, aprieta cada botón de diario (y arrastra una orden a la GTO) sobre órdenes de prueba que sólo
+existen en ese navegador, y mira que salga UN cambio de etapa, con el candado de la etapa de donde sale, y su renglón de bitácora. Toda escritura se corta ahí.
+Lo de Karla, abajo (`SOLO=BG`). Faltan las que abren ventana al salir de Diseño («Directo a CTP», «Sin CTP, Lista»): las cubren las tandas.
+
+    node tests/recorrido/mover-etapas.mjs https://print-flow-eosin.vercel.app      # SOLO=german corre sólo ese rol
+
 ### Karla pasa a Salidas lo que ya está listo (`tests/recorrido/karla-planta.mjs`)
 
 Desde v10.84.67. Con la app REAL (compilada en `127.0.0.1:4278`, o la publicada) contra la base real, como Karla y sin escribir nada.
