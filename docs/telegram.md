@@ -9,7 +9,8 @@ avisos se quedaron sin salir y nadie se enteró en dos meses y medio. Marcelo, 1
 2. El disparador `trigger_telegram_notify` ve si esa persona recibe por Telegram. Si sí, deja un renglón en `public.telegram_log` (la fila) y toca la función.
 3. La función de Supabase `telegram-avisos` espera 3 segundos, toma lo que haya en la fila, junta los de cada persona en un mensaje y los manda.
 4. La función anota en la fila cómo le fue a cada uno. Si Telegram no contestó, el aviso se queda en la fila para la siguiente.
-5. Cada hora, al minuto 35, `telegram_revisar()` vuelve a tocar la función si algo se quedó, y avisa si a alguien no le están llegando.
+5. Cada hora, al minuto 35, `telegram_revisar()` vuelve a tocar la función si algo se quedó, y avisa si a alguien no le están llegando: en la campana de
+   Dirección y, desde la v10.84.219, en su Despertador.
 
 Un aviso que lleva más de una hora sin salir ya no se manda: en el teléfono ya no sirve, y en la campana sigue.
 
@@ -44,9 +45,10 @@ código, en la base ni en los registros. Para cambiarla:
 1. En Telegram, con `@BotFather`: `/revoke` y escoger el bot. La llave anterior deja de servir. Los chats ligados siguen igual: nadie tiene que hacer nada.
 2. En Supabase, Edge Functions → Secrets: `TELEGRAM_BOT_TOKEN`, con la llave nueva. No hace falta volver a desplegar.
 
-## Si la campana dice que Telegram no está saliendo
+## Si la campana o el Despertador dicen que Telegram no está saliendo
 
-El aviso dice desde cuándo y por qué. Sale una vez al día si es a todos o a Marcelo, y una vez por semana si es una persona.
+El aviso dice desde cuándo y por qué. Sale una vez al día si es a todos o a Marcelo, y una vez por semana si es una persona. En el Despertador de Marcelo sale el
+último sin leer, arriba de las órdenes; al escribir SI ENTIENDO se marca leído, y si la falla sigue, al otro día hay uno nuevo.
 
 | Lo que dice | Qué hacer |
 |---|---|

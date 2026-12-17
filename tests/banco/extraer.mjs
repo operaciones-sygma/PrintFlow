@@ -67,6 +67,18 @@ export function extraer(fuente, raices, { simulados = [] } = {}) {
   return { codigo, nombres: [...nombres], simuladosUsados: [...simuladosUsados], lineas };
 }
 
+// v10.84.219 — métodos sueltos del objeto `db` de App.jsx, tal cual, para correr el de verdad contra una base de mentira (no una copia que se quede
+// vieja). Los que esa versión no tiene no salen: la corrida «antes» arma igual.
+export function metodosDeDb(fuente, nombres) {
+  const src = fuente.replace(/\r\n/g, "\n");
+  const ast = parse(src, { sourceType: "module", plugins: ["jsx"] });
+  for (const n of ast.program.body) {
+    const d = n.type === "VariableDeclaration" && n.declarations.find(x => x.id.name === "db" && x.init?.type === "ObjectExpression");
+    if (d) return d.init.properties.filter(p => nombres.includes(p.key?.name)).map(p => src.slice(p.start, p.end));
+  }
+  throw new Error("no encuentro el objeto db en App.jsx");
+}
+
 if (process.argv[1] && process.argv[1].endsWith("extraer.mjs")) {
   const [, , app, raices, simulados = ""] = process.argv;
   const t0 = Date.now();

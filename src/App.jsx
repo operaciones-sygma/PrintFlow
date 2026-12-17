@@ -1851,6 +1851,17 @@ const db = {
     const {error}=await supabase.from("notifications").update({ read: true }).eq("id", id);
     if(error)throw new Error("markRead: "+error.message);
   },
+  // v10.84.219 — los avisos que también salen en el Despertador (AVISOS_AL_DESPERTADOR), sin leer. Con su propia lectura: la campana trae los 50 últimos y a Dirección le llegan unos 40 al día.
+  //   De los últimos 30 días: uno más viejo ya no dice cómo están las cosas hoy (la alarma de Telegram se repite mientras siga fallando; dsp-59)
+  async loadAvisosDelDespertador(role) {
+    const {data,error}=await supabase.from("notifications").select("id,type,message,created_at").eq("target_role",role).eq("read",false).in("type",Object.keys(AVISOS_AL_DESPERTADOR)).gte("created_at",new Date(Date.now()-30*864e5).toISOString()).order("created_at",{ascending:false}).limit(50);
+    if(error)throw new Error("loadAvisosDelDespertador: "+error.message);
+    return data||[];
+  },
+  async markReadVarios(ids) {
+    const {error}=await supabase.from("notifications").update({ read: true }).in("id",ids);
+    if(error)throw new Error("markReadVarios: "+error.message);
+  },
   async markAllRead(role) {
     const {error}=await supabase.from("notifications").update({ read: true }).eq("target_role", role).eq("read", false);
     if(error)throw new Error("markAllRead: "+error.message);
@@ -4006,6 +4017,24 @@ function getWakeupItems(role, userLogin, orders){
   return items;
 }
 
+// v10.84.219 — los avisos que también salen en el Despertador, sólo a Dirección (Marcelo, 17-dic: «sí a las tres»): Telegram que no está saliendo
+//   (telegram_revisar, v10.84.218) y el CTP que llegó a 300 m² (ctp_avisar_mantenimiento, v10.84.217). En su campana no se ven: tenía 1,762 sin leer desde el
+//   17-oct, y Telegram estuvo caído dos meses y medio sin que nadie lo supiera. Los deja la base; al confirmar se marcan leídos, y si la falla sigue, la base
+//   deja otro al día siguiente. Los tipos los vigila dsp-53 contra las migraciones.
+const AVISOS_AL_DESPERTADOR={telegram_caido:"Telegram",ctp_mantenimiento:"Mantenimiento del CTP"};
+// del mismo asunto (lo que dice antes de « desde el »), sólo el más nuevo: la alarma de Telegram se repite cada día. Los de antes se marcan leídos con él
+function avisosDelDespertador(role, filas){
+  if(role!=="admin")return [];
+  const porAsunto=new Map();
+  for(const n of [...(filas||[])].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))){
+    const titulo=AVISOS_AL_DESPERTADOR[n.type]; if(!titulo)continue;
+    const asunto=n.type+" "+String(n.message||"").split(" desde el ")[0], ya=porAsunto.get(asunto);
+    if(ya){ya.aviso.ids.push(n.id);continue}
+    porAsunto.set(asunto,{aviso:{ids:[n.id],titulo,fecha:n.created_at},why:String(n.message||"").trim(),late:0});
+  }
+  return [...porAsunto.values()];
+}
+
 // v10.84.128 — EL DESPERTADOR SE PUEDE USAR (la octava pasada de /impeccable critique, 16-oct): cada pendiente es un botón y, al escribir
 //   SI ENTIENDO, se abre el que se tocó (antes decía «Ábrela…» y no abría nada, y al cerrarse la lista se iba por el resto del día); «Sí,
 //   entiendo», con signos o sin espacio, también cierra (antes la coma o el «¡» no pasaban y no decía por qué), y si lo escrito se desvía lo
@@ -4016,8 +4045,11 @@ function getWakeupItems(role, userLogin, orders){
 //   pendiente abre su orden, Esc y «Cerrar» la cierran; no se registra como confirmación.
 function WakeupModal({user, userLogin, items, onAck, repaso=false, onCerrar}){
   const [text,setText]=useState("");
-  const listaRef=useRef(null);
-  useEffect(()=>{if(repaso)try{listaRef.current?.querySelector("button")?.focus({preventScroll:true})}catch(e){}},[repaso]);
+  const listaRef=useRef(null), cerrarRef=useRef(null);
+  useEffect(()=>{if(repaso)try{(listaRef.current?.querySelector("button")||cerrarRef.current)?.focus({preventScroll:true})}catch(e){}},[repaso]);   // v10.84.219 — si sólo hay avisos no hay qué abrir: a «Cerrar»
+  // v10.84.219 — los avisos van arriba y no se abren: se leen. Los pendientes (las órdenes), como siempre
+  const avisos=items.filter(x=>x.aviso), pendientes=useMemo(()=>items.filter(x=>x.o),[items]);
+  const nAvisos=avisos.length===1?"1 aviso":avisos.length+" avisos", nPendientes=pendientes.length===1?"1 pendiente":pendientes.length+" pendientes";
   const [elegida,setElegida]=useState(null);     // la orden que se abre al confirmar (su id)
   const [recordar,setRecordar]=useState(false);  // con Esc se recuerda cómo se cierra
   const campoRef=useRef(null), yaRef=useRef(false);
@@ -4033,12 +4065,12 @@ function WakeupModal({user, userLogin, items, onAck, repaso=false, onCerrar}){
   const esDir=user==="admin";
   // Dirección va a ver a cada quien: por persona, primero la que tiene lo más viejo; los demás, lo más viejo primero (como llegan)
   const grupos=useMemo(()=>{
-    if(!esDir)return [{quien:null,items}];
+    if(!esDir)return [{quien:null,items:pendientes}];
     const m=new Map();
-    for(const it of items){const q=(it.quien&&it.quien!=="—")?it.quien:"Sin responsable";if(!m.has(q))m.set(q,[]);m.get(q).push(it)}
+    for(const it of pendientes){const q=(it.quien&&it.quien!=="—")?it.quien:"Sin responsable";if(!m.has(q))m.set(q,[]);m.get(q).push(it)}
     return [...m].map(([quien,its])=>({quien,items:its,max:Math.max(0,...its.map(x=>x.late||0))})).sort((a,b)=>b.max-a.max||b.items.length-a.items.length);
-  },[items,esDir]);
-  const pnElegida=elegida?(items.find(x=>x.o.id===elegida)?.o.production_number||elegida):null;
+  },[pendientes,esDir]);
+  const pnElegida=elegida?(pendientes.find(x=>x.o.id===elegida)?.o.production_number||elegida):null;
   return <div style={{position:"fixed",inset:0,background:"rgba(10,10,20,0.78)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:3000,padding:16}}>
     <div role="dialog" aria-modal="true" aria-labelledby="pf-despertador-titulo" aria-describedby="pf-despertador-como"
       onKeyDown={e=>{atraparTab(e);if(e.key==="Escape"){e.preventDefault();e.stopPropagation();if(repaso){onCerrar&&onCerrar();return}setRecordar(true);campoRef.current?.focus({preventScroll:true})}}}
@@ -4046,9 +4078,20 @@ function WakeupModal({user, userLogin, items, onAck, repaso=false, onCerrar}){
       <h2 id="pf-despertador-titulo" style={{margin:0,fontSize:28,fontWeight:900,color:C.tx,lineHeight:1.15,display:"flex",alignItems:"center",gap:10}}><SunIcon size={26} weight="fill" color="#f59e0b" aria-hidden="true"/>{repaso?"Tus pendientes de hoy":saludo+", "+userDisplayName(user)}</h2>
       <div style={{fontSize:12,color:C.t2,marginTop:4}}>{fecha}</div>
       <div style={{fontSize:14,fontWeight:700,color:C.wnInk,background:C.bg,border:"1px solid "+C.wn,borderRadius:12,padding:"10px 14px",marginTop:14}}>
-        {items.length===0?"Ya no tienes pendientes del Despertador.":items.length===1?"1 pendiente espera tu acción.":items.length+" pendientes esperan tu acción."}{items.length>0&&<>{" "}<span style={{fontWeight:500,color:C.t2}}>{repaso?"Toca el que quieras abrir.":"Toca el que quieras abrir primero."}</span></>}
+        {items.length===0?"Ya no tienes pendientes del Despertador.":!pendientes.length?nAvisos+" para ti.":avisos.length?nAvisos+" y "+nPendientes+" esperan tu acción.":nPendientes+(pendientes.length===1?" espera tu acción.":" esperan tu acción.")}{pendientes.length>0&&<>{" "}<span style={{fontWeight:500,color:C.t2}}>{(avisos.length?"Toca el pendiente":"Toca el")+" que quieras abrir"+(repaso?".":" primero.")}</span></>}
       </div>
       <div ref={listaRef} style={{overflowY:"auto",marginTop:10,flex:1,minHeight:0,display:"flex",flexDirection:"column",gap:8,paddingRight:4}}>
+        {avisos.length>0&&<div role="group" aria-label={"Avisos: "+avisos.length} style={{display:"flex",flexDirection:"column",gap:8}}>
+          <h3 style={{margin:"6px 0 0",fontSize:12,fontWeight:800,color:C.t2,letterSpacing:.3}}>Avisos · {avisos.length}</h3>
+          {avisos.map(({aviso,why})=><div key={aviso.ids[0]} data-aviso="" style={{background:C.sf,borderRadius:10,padding:"10px 14px",overflowWrap:"anywhere"}}>
+            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+              <WarningIcon size={14} weight="fill" color={C.wnInk} style={{flexShrink:0}} aria-hidden="true"/>
+              <span style={{fontSize:13,fontWeight:800,color:C.tx}}>{aviso.titulo}</span>
+              <span style={{fontSize:11,color:C.t2,marginLeft:"auto"}}>{fDT(aviso.fecha)}</span>
+            </div>
+            <div style={{fontSize:12,color:C.tx,marginTop:4,whiteSpace:"pre-line"}}>{why}</div>
+          </div>)}
+        </div>}
         {grupos.map(g=><div key={g.quien||"todos"} role={g.quien?"group":undefined} aria-label={g.quien?"Con "+g.quien:undefined} style={{display:"flex",flexDirection:"column",gap:8}}>
           {g.quien&&<h3 style={{margin:"6px 0 0",fontSize:12,fontWeight:800,color:C.t2,letterSpacing:.3}}>Con {g.quien} · {g.items.length}</h3>}
           {g.items.map(({o,why,action,late})=>{const sel=elegida===o.id,rojo=late>3,vencida=isOverdue(o.due_date);return(
@@ -4068,7 +4111,7 @@ function WakeupModal({user, userLogin, items, onAck, repaso=false, onCerrar}){
         </div>)}
       </div>
       {repaso?<div style={{marginTop:16,borderTop:"1px solid "+C.bd,paddingTop:14,display:"flex",justifyContent:"flex-end"}}>
-        <button type="button" onClick={()=>onCerrar&&onCerrar()} style={{...bt(C.sf,C.tx),border:"0.5px solid "+C.bd,padding:"8px 16px",fontSize:13}}>Cerrar</button>
+        <button ref={cerrarRef} type="button" onClick={()=>onCerrar&&onCerrar()} style={{...bt(C.sf,C.tx),border:"0.5px solid "+C.bd,padding:"8px 16px",fontSize:13}}>Cerrar</button>
       </div>:<div style={{marginTop:16,borderTop:"1px solid "+C.bd,paddingTop:14}}>
         <label id="pf-despertador-como" htmlFor="pf-despertador-campo" style={{display:"block",fontSize:12,color:C.t2,marginBottom:8}}>Para continuar escribe <b style={{color:C.tx,letterSpacing:1}}>SI ENTIENDO</b>: la ventana se cierra sola y queda registrado que lo viste{pnElegida?<>; se abre <b style={{color:C.tx}}>{pnElegida}</b></>:null}.</label>
         <input id="pf-despertador-campo" ref={campoRef} autoFocus autoComplete="off" value={text} onChange={e=>setText(e.target.value)} placeholder="Escribe aquí..." aria-invalid={desvio||undefined} aria-describedby="pf-despertador-pista"
@@ -22987,32 +23030,51 @@ export default function PrintFlow() {
       }
     }catch(e){}
   },[]);
+  // v10.84.219 — los avisos del Despertador de Dirección. null = todavía no se leen, y el Despertador los espera con tope de 8 s: las órdenes no se quedan sin
+  //   salir por ellos. Si la lectura falla, se queda lo último bueno (o nada)
+  const [avisosDespertador,setAvisosDespertador]=useState(null);
+  const leyendoAvisos=useRef(0);
+  const leerAvisosDespertador=useCallback(async()=>{
+    if(user!=="admin")return;
+    const n=++leyendoAvisos.current;
+    let r=null;
+    try{r=await Promise.race([db.loadAvisosDelDespertador(user),new Promise((_,no)=>setTimeout(()=>no(new Error("no contestó en 8 s")),8000))])}
+    catch(e){console.warn("[wakeup] no se leyeron los avisos:",e?.message)}
+    if(n===leyendoAvisos.current)setAvisosDespertador(a=>r||a||[]);
+  },[user]);
+  useEffect(()=>{leyendoAvisos.current++;setAvisosDespertador(user&&user!=="admin"?[]:null);leerAvisosDespertador()},[user,leerAvisosDespertador]);
   useEffect(()=>{
     // v10.84.128 — el Despertador espera una lectura BUENA de la base (la regla 12): si la primera fallaba se armaba con cero órdenes, no salía,
     //   y la lectura buena de después ya no lo volvía a armar: ese día no había Despertador
-    if(!loaded||!user||!lectura.ok){setWakeupItems(null);return}
+    if(!loaded||!user||!lectura.ok||avisosDespertador===null){setWakeupItems(null);return}
     try{
       const key="pf_wakeup_"+(userLogin||user)+"_"+localDayStr();
       if(localStorage.getItem(key)){setWakeupItems([]);return}
-      setWakeupItems(getWakeupItems(user,userLogin,orders));
+      setWakeupItems([...avisosDelDespertador(user,avisosDespertador),...getWakeupItems(user,userLogin,orders)]);
     }catch(e){console.warn("[wakeup]",e);setWakeupItems([])}
     // Evalúa al completar la carga inicial o cambiar de usuario — no con cada reload
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[loaded,user,userLogin,!!lectura.ok]);
+  },[loaded,user,userLogin,!!lectura.ok,avisosDespertador!==null]);
   const ackWakeup=useCallback(()=>{
     try{
       const key="pf_wakeup_"+(userLogin||user)+"_"+localDayStr();
       localStorage.setItem(key,"1");
     }catch(e){}
-    const compact=(wakeupItems||[]).map(({o,why})=>({pn:o.production_number||o.id,why}));
+    const compact=(wakeupItems||[]).map(({o,aviso,why})=>({pn:aviso?aviso.titulo:(o.production_number||o.id),why}));
     // Registro best-effort de la confirmación (no bloquea el cierre)
     supabase.rpc("log_wakeup_ack",{p_user:userLogin||user,p_items_count:compact.length,p_items:compact}).then(({error})=>{if(error)console.warn("[wakeup] no se guardó el registro:",error.message)},e=>console.warn("[wakeup]",e?.message));   // v10.84.128 — supabase-js no lanza (la regla 2): el error se ve; la ventana se cierra igual
+    // v10.84.219 — los avisos que enseñó quedan leídos, también en la campana. Si la base no los marca, siguen en «Tus pendientes de hoy» y vuelven mañana
+    const vistos=(wakeupItems||[]).flatMap(x=>x.aviso?x.aviso.ids:[]);
+    if(vistos.length)db.markReadVarios(vistos).then(()=>{
+      setAvisosDespertador(a=>(a||[]).filter(n=>!vistos.includes(n.id)));
+      setNotifications(p=>p.map(n=>vistos.includes(n.id)?{...n,read:true}:n));
+    },e=>console.warn("[wakeup] no se marcaron leídos los avisos:",e?.message));
     setWakeupItems([]);
   },[user,userLogin,wakeupItems]);
   // v10.84.134 — el Despertador se puede volver a abrir en el día (Marcelo, 16-oct): «Tus pendientes de hoy» es lo que sigue pendiente AHORA (se recalcula
   //   con cada lectura buena), sin pedir SI ENTIENDO; cada pendiente abre su orden. El botón vive en la barra mientras el Despertador no está abierto.
   const [repasoDespertador,setRepasoDespertador]=useState(false);
-  const pendientesDeHoy=useMemo(()=>{try{return (loaded&&user&&lectura.ok)?getWakeupItems(user,userLogin,orders):[]}catch(e){return []}},[loaded,user,userLogin,orders,lectura.ok]);
+  const pendientesDeHoy=useMemo(()=>{try{return (loaded&&user&&lectura.ok)?[...avisosDelDespertador(user,avisosDespertador),...getWakeupItems(user,userLogin,orders)]:[]}catch(e){return []}},[loaded,user,userLogin,orders,lectura.ok,avisosDespertador]);   // v10.84.219 — y los avisos sin leer (el que llega en el día)
   const [notifications,setNotifications]=useState([]);const [showNotifs,setShowNotifs]=useState(false);
   // v10.84.127 — si los avisos se leyeron (null = todavía; true = sí; false = la última lectura falló): sin eso la bandeja decía «Sin notificaciones»
   const [avisosLeidos,setAvisosLeidos]=useState(null);
@@ -23584,6 +23646,7 @@ export default function PrintFlow() {
       notifDebounceRef.current = setTimeout(() => {
         notifDebounceRef.current = null;
         db.loadNotifications(notifKey).then(n=>{setNotifications(n);setAvisosLeidos(true)}).catch(()=>setAvisosLeidos(false));
+        leerAvisosDespertador();   // v10.84.219
       }, 400);
     };
     const channel = supabase.channel("orders-realtime")
@@ -23643,6 +23706,7 @@ export default function PrintFlow() {
       if (document.visibilityState === "visible") {
         reloadRef.current();
         db.loadNotifications(notifKey).then(n=>{setNotifications(n);setAvisosLeidos(true)}).catch(()=>setAvisosLeidos(false));
+        leerAvisosDespertador();   // v10.84.219
       }
     };
     document.addEventListener("visibilitychange", onReturn);

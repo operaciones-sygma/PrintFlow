@@ -252,7 +252,7 @@ async function rutear(ctx, s) {
         let filas = deUna && Array.isArray(s.filas[tabla]) ? s.filas[tabla].filter(f => f.order_id === pedida.slice(3)) : s.filas[tabla];
         if ((NUEVAS_204.has(tabla) || CON_FILTROS_215.has(tabla)) && Array.isArray(filas)) {   // v10.84.204 (y v10.84.215, el medidor del CTP)
           for (const [k, v] of url.searchParams) { if (["select", "order", "offset", "limit"].includes(k)) continue;
-            if (v.startsWith("eq.")) filas = filas.filter(f => String(f[k]) === v.slice(3)); else if (v.startsWith("gte.")) filas = filas.filter(f => String(f[k] ?? "") >= v.slice(4)); }
+            if (v.startsWith("eq.")) filas = filas.filter(f => String(f[k]) === v.slice(3)); else if (v.startsWith("in.(")) { const q = v.slice(4, -1).split(",").map(x => x.replace(/^"|"$/g, "")); filas = filas.filter(f => q.includes(String(f[k]))); } else if (v.startsWith("gte.")) filas = filas.filter(f => String(f[k] ?? "") >= v.slice(4)); }
           const ord = url.searchParams.get("order");
           if (ord) { const [col, dir] = ord.split(",")[0].split("."); filas = filas.slice().sort((a, b) => (String(a[col] ?? "") < String(b[col] ?? "") ? -1 : String(a[col] ?? "") > String(b[col] ?? "") ? 1 : 0) * (dir === "desc" ? -1 : 1)); }
         }
@@ -376,7 +376,7 @@ const TOPE_POSTGREST = 1000;   // v10.84.215 — lo más que contesta PostgREST 
 // v10.84.204 — lo del cliente (versiones, enlaces, decisiones, códigos y fotos del celular): como PostgREST, con los filtros eq. y gte. que se pidan y su orden
 const NUEVAS_204 = new Set(["pruebas_cliente", "enlaces_cliente", "decisiones_cliente", "codigos_foto", "fotos_celular"]);
 // v10.84.215 — el medidor del CTP: las placas desde el mantenimiento (gte.) y los mantenimientos en su orden, como PostgREST; así «Registrar y reiniciar» cuenta desde el nuevo
-const CON_FILTROS_215 = new Set(["v_ctp_placas", "v_ctp_fallas", "ctp_maintenance"]);
+const CON_FILTROS_215 = new Set(["v_ctp_placas", "v_ctp_fallas", "ctp_maintenance", "notifications"]);   // v10.84.219: y los avisos (read=eq.false, type=in.(…))
 // v10.84.190 — las dos maneras de pedir el perfil: por la cuenta (la de hoy) y por el nombre (la de antes; la corrida doble y la vuelta atrás la siguen usando)
 function esPerfil(ruta) { return ruta === "/rest/v1/rpc/get_user_session" || ruta === "/rest/v1/rpc/get_my_session"; }
 async function abrirYEntrar(p, s, usuario = "karla") {
@@ -6649,6 +6649,65 @@ await caso("ses-826-si-las-fallas-no-llegan-el-medidor-sigue", async ({ p, s }) 
   const medidor = /1,385 placas/.test(t) && /Mantenimiento vencido/.test(t), fallas = /No se pudieron cargar las fallas ahora/.test(t), cifra = /([\d,]+) históricas/.exec(t);
   ok(n, medidor && fallas && !cifra, `la segunda página de v_ctp_fallas falla: el medidor ${medidor ? "sigue (1,385 placas, vencido)" : "NO sigue"}; las fallas `
     + (fallas ? "dicen que no se pudieron cargar" : "NO lo dicen") + (cifra ? " y enseñan «" + cifra[1] + " históricas», a medias" : "") + ` («${t.slice(t.search(/placas fallidas/i), t.search(/placas fallidas/i) + 160)}»)`);
+});
+
+// ── v10.84.219 — la falla de Telegram y los 300 m² del CTP, también en el Despertador de Dirección (Marcelo, 17-dic), con la app real y lo que de verdad le pide a la base
+const avisoPara = (id, type, message, horas, x = {}) => ({ id, target_role: "admin", order_id: null, type, message, reason: null, by_user: "sistema", by_uid: null, read: false, created_at: haceH(horas), ...x });
+const ALARMA_219 = "No te están llegando por Telegram los avisos de PrintFlow desde el 15 de diciembre a las 10:05 a.m.: la llave del bot no sirve: hay que ponerla otra vez en Supabase. En la campana sí están.";
+const AVISOS_219 = () => [avisoPara("a-tel", "telegram_caido", ALARMA_219, 20), ...Array.from({ length: 60 }, (_, i) => avisoPara("a-" + i, "order_edit", "✏️ Lupita editó la orden " + i, 1 + i / 10, { order_id: "OP-P-09" + String(i).padStart(2, "0"), by_user: "secretaria" }))];
+const PARADA_219 = () => [ordenK("P-0991", { stage: "packaging", needs_reprint: true, client: "REIMPRIMIR SA" })];
+const ventanaDespertador = p => p.getByRole("dialog", { name: /Buen(os|as) (días|tardes|noches)/ });
+const pideAvisosDelDespertador = s => s.peticiones.filter(x => x.m === "GET" && x.ruta === "/rest/v1/notifications" && /type=in\./.test(decodeURIComponent(x.qs))).map(x => decodeURIComponent(x.qs));
+const marcaLeidos = s => s.peticiones.filter(x => x.m === "PATCH" && x.ruta === "/rest/v1/notifications");
+await caso("ses-830-la-alarma-con-sesenta-avisos-encima", async ({ p, s }) => {
+  const n = "ses-830-la-alarma-con-sesenta-avisos-encima";
+  s.filas = { orders: PARADA_219(), notifications: AVISOS_219() };
+  await abrirYEntrar(p, s, "marcelo");
+  const sale = await ventanaDespertador(p).waitFor({ timeout: 12000 }).then(() => true, () => false), t = sale ? (await ventanaDespertador(p).innerText()).replace(/\s+/g, " ") : "";
+  const q = pideAvisosDelDespertador(s);
+  if (sale) { await p.getByPlaceholder(/Escribe aquí/).first().fill("SI ENTIENDO"); await esperarQue(() => marcaLeidos(s).length > 0, 5000); await p.waitForTimeout(600); }
+  const m = marcaLeidos(s), cerro = !(await ventanaDespertador(p).count());
+  ok(n, t.includes(ALARMA_219) && /P-0991/.test(t) && /1 aviso y 1 pendiente esperan tu acción/.test(t) && q.length >= 1 && /read=eq\.false/.test(q[0]) && /target_role=eq\.admin/.test(q[0]) && cerro
+    && m.length === 1 && /^\?id=in\.\("?a-tel"?\)$/.test(decodeURIComponent(m[0].qs)) && JSON.stringify(m[0].cuerpo) === '{"read":true}',
+    `la campana trae 50 y la alarma es la 61: el Despertador ${t.includes(ALARMA_219) ? "la dice completa, con la orden parada" : "NO la dice («" + t.slice(0, 140) + "»)"}; pide ${q[0] || "nada"}; al confirmar ${cerro ? "se cierra" : "NO se cierra"} y marca ${m.map(x => decodeURIComponent(x.qs) + " " + JSON.stringify(x.cuerpo)).join(" | ") || "nada"}`);
+});
+await caso("ses-831-la-base-tarda-en-dar-los-avisos", async ({ p, s }) => {
+  const n = "ses-831-la-base-tarda-en-dar-los-avisos";
+  s.filas = { orders: PARADA_219(), notifications: AVISOS_219() }; s.retraso = { notifications: 3500 };
+  await abrirYEntrar(p, s, "marcelo");
+  const sale = await ventanaDespertador(p).waitFor({ timeout: 12000 }).then(() => true, () => false), t = sale ? (await ventanaDespertador(p).innerText()).replace(/\s+/g, " ") : "";
+  ok(n, sale && t.includes(ALARMA_219) && /P-0991/.test(t), `los avisos tardan 3.5 s: el Despertador ${!sale ? "NO sale" : t.includes(ALARMA_219) ? "los espera y sale una vez, con todo" : "salió SIN la alarma, y ya no la diría hasta mañana"}`);
+});
+await caso("ses-832-no-se-pudo-marcar-y-se-trabaja", async ({ p, s }) => {
+  const n = "ses-832-no-se-pudo-marcar-y-se-trabaja";
+  s.filas = { orders: PARADA_219(), notifications: AVISOS_219() }; s.escrituraFalla = "notifications";
+  await abrirYEntrar(p, s, "marcelo");
+  await ventanaDespertador(p).waitFor({ timeout: 12000 }); await p.getByPlaceholder(/Escribe aquí/).first().fill("SI ENTIENDO"); await esperarQue(() => marcaLeidos(s).length > 0, 5000); await p.waitForTimeout(800);
+  const cerro = !(await ventanaDespertador(p).count());
+  await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await p.waitForTimeout(1500);   // vuelve a la pestaña: la app lee otra vez
+  const vuelve = await ventanaDespertador(p).count(), dia = p.getByRole("button", { name: /Tus pendientes de hoy/ }), cuenta = (await dia.count()) ? await dia.first().getAttribute("aria-label") : "";
+  await p.locator('button[title="Dashboard"]').first().click({ timeout: 3000 }).catch(() => {}); const abre = await p.locator('button[title="Dashboard"]').first().isVisible();
+  ok(n, cerro && !vuelve && /: 2$/.test(cuenta || "") && abre, `la base no guarda el «leído»: la ventana ${cerro ? "se cierra" : "NO se cierra"}${vuelve ? " y VUELVE a salir" : " y no vuelve a salir hoy"}; «${cuenta || "sin botón del día"}» (la orden y el aviso, que sigue pendiente); la app se usa`);
+});
+await caso("ses-833-sale-direccion-y-entra-karla", async ({ p, s }) => {
+  const n = "ses-833-sale-direccion-y-entra-karla";
+  s.filas = { orders: [...PARADA_219(), ...ORDENES_KARLA()], notifications: AVISOS_219() };
+  await abrirYEntrar(p, s, "marcelo"); await ventanaDespertador(p).waitFor({ timeout: 12000 }); await despertar(p);
+  const pidio = pideAvisosDelDespertador(s).length; s.peticiones.length = 0;
+  await p.getByRole("button", { name: "Salir", exact: true }).click(); await esperarLogin(p);
+  await entrar(p, s, "karla"); await p.waitForTimeout(2500);
+  const t = await texto(p), suya = pideAvisosDelDespertador(s).length;
+  ok(n, pidio >= 1 && !/No te están llegando por Telegram/.test(t) && suya === 0, `en la misma pestaña: Karla ${/No te están llegando por Telegram/.test(t) ? "VE la alarma de Dirección" : "no ve la alarma de Dirección"}; la pidió ${suya} veces`);
+});
+
+await caso("ses-834-sale-karla-y-entra-direccion", async ({ p, s }) => {
+  const n = "ses-834-sale-karla-y-entra-direccion";
+  s.filas = { orders: [...PARADA_219(), ...ORDENES_KARLA()], notifications: AVISOS_219() };
+  await abrirYEntrar(p, s, "karla"); await despertar(p); await p.getByRole("button", { name: "Salir", exact: true }).click(); await esperarLogin(p);
+  s.retraso = { notifications: 3500 };   // los de Dirección tardan: lo que quedó de Karla (que no los pide) no cuenta como «ya se leyeron»
+  await entrar(p, s, "marcelo");
+  const sale = await ventanaDespertador(p).waitFor({ timeout: 12000 }).then(() => true, () => false), t = sale ? (await ventanaDespertador(p).innerText()).replace(/\s+/g, " ") : "";
+  ok(n, sale && t.includes(ALARMA_219), `en la misma pestaña, después de Karla: el Despertador de Dirección ${!sale ? "NO sale" : t.includes(ALARMA_219) ? "dice la alarma" : "salió SIN la alarma"}`);
 });
 
 

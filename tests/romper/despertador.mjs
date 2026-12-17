@@ -4,6 +4,7 @@
 // En el banco: 6 paradas de verdad (P-0611 reimprimir, P-0612 sin folio, P-0613 vencida —de Manuel: Lupita la persigue—, P-0614 cinco días sin
 // avanzar, P-0615 por validar, P-0616 el cliente no aprueba), 3 con datos por capturar (P-0704/P-0705 sin fecha, P-0707 sin precio: el Despertador no
 // las pide) y 2 sanas (P-0620 en máquina). Detrás, una «app» con su buscador y dos botones (#atras-*).
+// Desde dsp-32 (v10.84.219), los avisos que Dirección no ve en su campana: Telegram que no sale y los 300 m² del CTP.
 // Uso: node despertador.mjs <dir-capturas> [puerto=5179]   ·   SOLO=<regex> corre sólo los casos que coinciden
 import { chromium } from "playwright";
 import { deFuera } from "../consola.mjs";
@@ -236,6 +237,156 @@ await caso("dsp-31-confirmado-hoy-boton", "caso=confirmado", async p => {
   const hay = await botonDelDia(p).count(), nombre = hay ? await botonDelDia(p).first().getAttribute("aria-label") : "";
   ok("dsp-31-confirmado-hoy-boton", hay >= 1 && /\b2\b/.test(nombre || ""), `ya confirmó hoy (otra vez entra): el botón ${hay ? "sí, «" + nombre + "»" : "NO"} (Lupita tiene 2: P-0613 y P-0616)`);
 }, { esperar: false });
+
+// ── v10.84.219 — lo que su campana no le enseña: si Telegram no sale y los 300 m² del CTP, también en el Despertador de Dirección (Marcelo, 17-dic: «sí a las
+//   tres»; su campana tenía 1,762 avisos sin leer desde el 17-oct y Telegram estuvo dos meses y medio caído sin que nadie lo viera). Vuelta 1: antes del código ──
+const dialogo = p => p.getByRole("dialog").first();
+const enLaVentana = async p => ((await dialogo(p).innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+const losAvisos = p => dialogo(p).getByRole("group", { name: /^Avisos/ });
+const marcados = async p => (await lineas(p, "marcar ")).map(l => l.slice(7));
+const sinLeer = p => p.evaluate(() => window.__base().filter(x => !x.read).map(x => x.id).sort().join(","));
+const delBoton = async p => { const b = botonDelDia(p); return (await b.count()) ? Number(((await b.first().getAttribute("aria-label")) || "").match(/\d+/)?.[0] ?? -1) : 0; };
+await caso("dsp-32-telegram-no-sale", "rol=admin&avisos=telegram", async p => {
+  const g = await losAvisos(p).count(), t = g ? (await losAvisos(p).first().innerText()).replace(/\s+/g, " ") : "";
+  ok("dsp-32-telegram-no-sale", /No te están llegando por Telegram los avisos de PrintFlow desde el 12 de octubre a las 10:05 a\.m\.: falta la llave del bot en Supabase/.test(t) && /\bTelegram\b/.test(t) && /14.oct/.test(t),
+    `el Despertador de Dirección: ${g ? "«" + t.slice(0, 200) + "»" : "no dice nada de Telegram"}`);
+});
+await caso("dsp-33-los-300-del-ctp", "rol=admin&avisos=ctp", async p => {
+  const g = await losAvisos(p).count(), t = g ? (await losAvisos(p).first().innerText()).replace(/\s+/g, " ") : "";
+  ok("dsp-33-los-300-del-ctp", /El CTP llegó a 300 m² de placa desde el mantenimiento del 25 de agosto\. Toca llamar a Scan Pro/.test(t) && /Mantenimiento del CTP/.test(t) && /13.oct/.test(t),
+    `${g ? "«" + t.slice(0, 200) + "»" : "no dice nada del CTP"}`);
+});
+await caso("dsp-34-los-avisos-primero", "rol=admin&avisos=ambos", async p => {
+  const v = await p.evaluate(() => { const d = document.querySelector("[role=dialog]"), g = [...d.querySelectorAll("[role=group]")], a = g.findIndex(x => /^Avisos/.test(x.getAttribute("aria-label") || ""));
+    const r = a >= 0 && g[a].getBoundingClientRect(), o = [...d.querySelectorAll("button")].find(b => /P-06/.test(b.textContent))?.getBoundingClientRect(); return { a, n: a >= 0 ? g[a].querySelectorAll("[data-aviso]").length : 0, antes: !!r && !!o && r.bottom <= o.top + 1 }; });
+  ok("dsp-34-los-avisos-primero", v.a === 0 && v.n === 2 && v.antes, v.a < 0 ? "sin grupo de avisos" : `el grupo de avisos es el ${v.a + 1}.º, con ${v.n}; ${v.antes ? "arriba de las órdenes" : "NO está arriba de las órdenes"}`);
+});
+await caso("dsp-35-la-cuenta-los-dice", "rol=admin&avisos=ambos", async p => {
+  const t = await enLaVentana(p), ordenes = await dialogo(p).getByRole("button", { name: /P-06\d\d/ }).count();
+  const m = /(\d+) avisos? y (\d+) pendientes esperan tu acción/.exec(t);
+  ok("dsp-35-la-cuenta-los-dice", !!m && m[1] === "2" && Number(m[2]) === ordenes && ordenes > 0, `${m ? "«" + m[0] + "»" : "dice «" + ((/[^.]*(espera|esperan) tu acción/.exec(t) || ["nada"])[0]).trim().slice(-80) + "»"}; órdenes en la lista: ${ordenes}`);
+});
+await caso("dsp-36-solo-hay-avisos", "rol=admin&caso=sana&avisos=ctp", async p => {
+  await espera(p, 1200);
+  const abre = await abierto(p), t = abre ? await enLaVentana(p) : "";
+  if (abre) await escribir(p, "SI ENTIENDO");
+  ok("dsp-36-solo-hay-avisos", abre && /1 aviso para ti\./.test(t) && !/pendiente/.test(t) && !/Toca el/.test(t) && !(await abierto(p)), abre ? `sin órdenes paradas, sale con el aviso: «${t.slice(0, 160)}»; al confirmar ${(await abierto(p)) ? "NO se cierra" : "se cierra"}` : "sin órdenes paradas, el aviso NO sale");
+}, { esperar: false });
+await caso("dsp-37-al-confirmar-se-marcan-leidos", "rol=admin&avisos=ambos", async p => {
+  const antes = await sinLeer(p); await escribir(p, "SI ENTIENDO");
+  const m = await marcados(p), queda = await sinLeer(p);
+  const campana = (await lineas(p, "campana ")).map(l => l.slice(8)).join(" | ");
+  ok("dsp-37-al-confirmar-se-marcan-leidos", m.length === 1 && m[0] === "c1,t14" && antes === "c1,o1,o2,o4,t14" && queda === "o1,o2,o4" && campana === "c1,t14", `sin leer antes: ${antes}; marcados: ${m.join(" | ") || "ninguno"}; siguen sin leer (los que no enseñó): ${queda}; en la campana quedan leídos: ${campana || "ninguno"}`);
+});
+await caso("dsp-38-el-registro-dice-cuales", "rol=admin&avisos=ctp", async p => {
+  const ordenes = await dialogo(p).getByRole("button", { name: /P-06\d\d/ }).count(); await escribir(p, "SI ENTIENDO");
+  const r = await p.evaluate(() => window.__registro), a = (r?.p_items || []).find(x => /CTP/.test(x.pn || ""));
+  ok("dsp-38-el-registro-dice-cuales", r?.p_items_count === ordenes + 1 && r.p_items.length === ordenes + 1 && /300 m²/.test(a?.why || ""), `el registro: ${r?.p_items_count} cosas (${ordenes} órdenes y 1 aviso); el aviso: ${JSON.stringify(a || null).slice(0, 120)}`);
+});
+await caso("dsp-39-la-que-se-repite-una-vez", "rol=admin&avisos=repetidos", async p => {
+  const n = await p.locator("[data-aviso]").count(), t = n ? (await losAvisos(p).first().innerText()).replace(/\s+/g, " ") : "";
+  await escribir(p, "SI ENTIENDO"); const m = await marcados(p);
+  ok("dsp-39-la-que-se-repite-una-vez", n === 1 && /14.oct/.test(t) && m.length === 1 && m[0] === "t12,t13,t14", `la misma alarma de tres días: sale ${n} vez${n === 1 ? ", la más nueva (" + (/\d\d.oct[^A-Z]*m\./.exec(t) || ["?"])[0] + ")" : ""}; al confirmar marca ${m.join(" | ") || "ninguna"}`);
+});
+await caso("dsp-40-lo-demas-se-queda-en-la-campana", "rol=admin&avisos=otros", async p => {
+  const t = await enLaVentana(p);
+  ok("dsp-40-lo-demas-se-queda-en-la-campana", !/Telegram|300 m²|ANDRES MATA|\baviso/i.test(t) && (await losAvisos(p).count()) === 0 && (await marcados(p)).length === 0, `órdenes nuevas, uno ya leído y el de la campana de Germán: ${/Telegram|300 m²|ANDRES MATA|\baviso/i.test(t) ? "ENTRARON" : "no entran"}`);
+});
+for (const rol of ["secretaria", "german", "produccion"]) await caso("dsp-41-a-los-demas-no-" + rol, `rol=${rol}&avisos=ambos`, async p => {
+  await espera(p, 900); const t = (await abierto(p)) ? await enLaVentana(p) : "";
+  ok("dsp-41-a-los-demas-no-" + rol, !/Telegram|300 m²|\baviso/i.test(t) && (await lineas(p, "leer avisos")).length === 0, `${rol}: ${/Telegram|300 m²|\baviso/i.test(t) ? "le salen los de Dirección" : "sin avisos de Dirección"}; los pide ${(await lineas(p, "leer avisos")).length} veces`);
+}, { esperar: false });
+await caso("dsp-42-no-se-pudieron-leer", "rol=admin&avisos=ambos&lectura=avisos-falla", async p => {
+  await espera(p, 1500); const abre = await abierto(p), t = abre ? await enLaVentana(p) : "", leyo = (await lineas(p, "leer avisos")).length;
+  ok("dsp-42-no-se-pudieron-leer", abre && leyo >= 1 && /P-0616/.test(t) && !/\baviso/i.test(t), `la base no los da (los pidió ${leyo} veces): el Despertador ${abre ? "sale con sus órdenes" : "NO sale"}${/\baviso/i.test(t) ? " y habla de avisos" : ""}`);
+}, { esperar: false });
+await caso("dsp-43-no-contesta-y-no-se-queda-esperando", "rol=admin&avisos=ambos&lectura=avisos-nunca", async p => {
+  const t0 = Date.now(), sale = await campo(p).waitFor({ timeout: 11000 }).then(() => true, () => false), s = (Date.now() - t0) / 1000, t = sale ? await enLaVentana(p) : "", leyo = (await lineas(p, "leer avisos")).length;
+  ok("dsp-43-no-contesta-y-no-se-queda-esperando", sale && leyo >= 1 && s < 10 && /P-0616/.test(t), `la lectura de los avisos no contesta (pedida ${leyo} veces): el Despertador ${sale ? "sale a los " + s.toFixed(1) + " s con sus órdenes" : "NO sale"}`);
+}, { esperar: false });
+await caso("dsp-44-no-se-pudieron-marcar", "rol=admin&avisos=ctp&falla=marcar", async p => {
+  const ordenes = await dialogo(p).getByRole("button", { name: /P-06\d\d/ }).count(); await escribir(p, "SI ENTIENDO");
+  const cerro = !(await abierto(p)), n = await delBoton(p);
+  ok("dsp-44-no-se-pudieron-marcar", cerro && n === ordenes + 1 && (await marcados(p)).length === 1, `la base no los marca: la ventana ${cerro ? "se cierra" : "NO se cierra"}; «Tus pendientes de hoy» cuenta ${n} (${ordenes} órdenes y el aviso, que sigue sin leer)`);
+});
+await caso("dsp-45-llega-uno-durante-el-dia", "rol=admin", async p => {
+  await escribir(p, "SI ENTIENDO"); const antes = await delBoton(p);
+  await p.evaluate(() => window.__llega({ id: "nuevo", type: "ctp_mantenimiento", message: "El CTP llegó a 300 m² de placa desde el mantenimiento del 25 de agosto. Toca llamar a Scan Pro para la visita de la póliza.", created_at: "2026-10-14T11:55:00-06:00" }));
+  await espera(p, 400); const despues = await delBoton(p), solo = !(await abierto(p));
+  await botonDelDia(p).first().click(); await espera(p, 400); const t = await enLaVentana(p); await p.keyboard.press("Escape"); await espera(p);
+  ok("dsp-45-llega-uno-durante-el-dia", antes > 0 && despues === antes + 1 && solo && /300 m²/.test(t) && (await marcados(p)).length === 0, `ya confirmado: el botón pasa de ${antes} a ${despues}${solo ? "" : " y la ventana SE ABRIÓ SOLA"}; en «Tus pendientes de hoy» ${/300 m²/.test(t) ? "está" : "NO está"}; verlo ahí marca ${(await marcados(p)).length}`);
+});
+await caso("dsp-46-repasar-cuando-solo-hay-avisos", "rol=admin&caso=confirmado-sana&avisos=ctp", async p => {
+  await espera(p, 1000); const n = await delBoton(p); let dentro = null, cerro = null;
+  if (n) { await botonDelDia(p).first().click(); await espera(p, 400); dentro = await p.evaluate(() => !!document.querySelector("[role=dialog]")?.contains(document.activeElement)); await p.keyboard.press("Escape"); await espera(p); cerro = !(await p.getByRole("dialog").count()); }
+  ok("dsp-46-repasar-cuando-solo-hay-avisos", n === 1 && dentro === true && cerro === true, `el botón cuenta ${n}; el teclado ${dentro ? "entra a la ventana" : "NO entra a la ventana"}; Esc ${cerro ? "la cierra" : "no la cierra"}`);
+}, { esperar: false });
+for (const [ancho, alto] of [[1366, 768], [1920, 1080], [390, 844]]) await caso("dsp-47-textos-largos-" + ancho, "rol=admin&avisos=largo", async p => {
+  const r = await campo(p).boundingBox(), v = await p.evaluate(() => { const d = document.querySelector("[role=dialog]"); return { pagina: document.documentElement.scrollWidth > innerWidth + 1, adentro: [...d.querySelectorAll("*")].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible" && e.tagName !== "INPUT").length, n: d.querySelectorAll("[data-aviso]").length, se_sale: [...d.querySelectorAll("[data-aviso] *")].some(e => e.getBoundingClientRect().right > d.getBoundingClientRect().right) }; });
+  ok("dsp-47-textos-largos-" + ancho, v.n === 3 && !!r && r.y >= 0 && r.y + r.height <= alto && !v.pagina && !v.adentro && !v.se_sale, `${v.n} avisos; el campo ${r ? "de " + Math.round(r.y) + " a " + Math.round(r.y + r.height) + " de " + alto : "no está"}${v.pagina || v.adentro || v.se_sale ? "; algo SE SALE a lo ancho" : "; nada se sale"}`);
+}, { viewport: { width: ancho, height: alto } });
+await caso("dsp-48-avisos-con-AA", "rol=admin&avisos=ambos", async p => {
+  const m = await sinAA(p), n = await p.locator("[data-aviso]").count();
+  ok("dsp-48-avisos-con-AA", n === 2 && m.length === 0, m.length ? "sin AA o de menos de 11 px: " + m.slice(0, 8).join(" | ") : n + " avisos, todo con AA");
+});
+await caso("dsp-49-ya-confirmo-hoy-y-llega-uno", "rol=admin&caso=confirmado&avisos=telegram", async p => {
+  await espera(p, 1500); const abre = await abierto(p), n = await delBoton(p);
+  ok("dsp-49-ya-confirmo-hoy-y-llega-uno", !abre && n === 7 && (await lineas(p, "leer avisos")).length >= 1, `ya confirmó hoy: la ventana ${abre ? "SALE otra vez" : "no sale"}; el botón cuenta ${n} (6 órdenes y el aviso)`);
+}, { esperar: false });
+await caso("dsp-50-dos-personas-dos-avisos", "rol=admin&avisos=personas", async p => {
+  const t = await p.locator("[data-aviso]").allInnerTexts(); await escribir(p, "SI ENTIENDO");
+  ok("dsp-50-dos-personas-dos-avisos", t.length === 2 && t.some(x => /A Noemí no le/.test(x) && /13.oct/.test(x)) && t.some(x => /A Karla no le/.test(x)) && (await marcados(p))[0] === "k1,n1,n2", `a Noemí (dos veces) y a Karla no les llega: ${t.length} avisos; al confirmar marca ${(await marcados(p)).join(" | ") || "ninguno"}`);
+});
+await caso("dsp-51-confirmar-de-corrido-marca-una-vez", "rol=admin&avisos=ambos", async p => {
+  await campo(p).click(); await campo(p).pressSequentially("SI ENTIENDOO", { delay: 5 }); await espera(p, 800);
+  ok("dsp-51-confirmar-de-corrido-marca-una-vez", (await marcados(p)).length === 1 && (await registros(p)) === 1, `«SI ENTIENDOO» de corrido: marca ${(await marcados(p)).length} vez, registra ${await registros(p)}`);
+});
+await caso("dsp-52-elegir-una-orden-con-avisos", "rol=admin&avisos=ambos", async p => {
+  await p.locator("[data-aviso]").first().click().catch(() => {}); await p.getByText("P-0613", { exact: true }).first().click(); await espera(p, 150);
+  await campo(p).pressSequentially("SI ENTIENDO", { delay: 15 }); await espera(p, 450);
+  const abre = await lineas(p, "accion ");
+  ok("dsp-52-elegir-una-orden-con-avisos", abre.length === 1 && abre[0] === "accion OP-P-0613 detail" && (await marcados(p)).length === 1, `tocar un aviso (no abre nada) y luego P-0613: ${abre.join(", ") || "no abre nada"}`);
+});
+await caso("dsp-54-el-que-entra-mientras-lo-lee", "rol=admin&avisos=ambos", async p => {
+  const ordenes = await dialogo(p).getByRole("button", { name: /P-06\d\d/ }).count();
+  await campo(p).pressSequentially("SI ENT", { delay: 15 });
+  await p.evaluate(() => window.__llega({ id: "nuevo", type: "telegram_caido", message: "A Karla no le están llegando por Telegram los avisos de PrintFlow desde el 14 de octubre a las 10:05 a.m.: el bot está bloqueado o el chat se borró. En su campana sí están.", created_at: "2026-10-14T11:59:00-06:00" }));
+  await espera(p, 400); const aLaVista = await p.locator("[data-aviso]").count(), v = await campo(p).inputValue();
+  await campo(p).pressSequentially("IENDO", { delay: 15 }); await espera(p, 450);
+  const m = await marcados(p), queda = await sinLeer(p), n = await delBoton(p);
+  ok("dsp-54-el-que-entra-mientras-lo-lee", aLaVista === 2 && v === "SI ENT" && m.length === 1 && m[0] === "c1,t14" && /\bnuevo\b/.test(queda) && n === ordenes + 1, `entra uno a media frase (lo escrito sigue: «${v}»); a la vista ${aLaVista}; marca ${m.join(" | ") || "ninguno"}; el nuevo sigue sin leer (${queda}) y en «Tus pendientes de hoy» (${n}: ${ordenes} órdenes y él)`);
+});
+{ // los tipos son los que escribe la base: si uno cambia de nombre en su migración, su aviso dejaría de salir y nada más lo diría
+  const raiz = new URL("../../", import.meta.url), app = fs.readFileSync(new URL("src/App.jsx", raiz), "utf8"), tipos = [...(/const AVISOS_AL_DESPERTADOR=\{([^}]*)\}/.exec(app)?.[1] || "").matchAll(/(\w+):/g)].map(m => m[1]).sort();
+  const sql = ["v10.84.217_aviso_a_los_300_m2.sql", "v10.84.218_telegram_sin_n8n.sql"].map(f => fs.readFileSync(new URL("docs/migrations/" + f, raiz), "utf8")).join("\n"), escribe = [...new Set([...sql.matchAll(/\('admin', null, '(\w+)', v_msg/g)].map(m => m[1]))].sort();
+  if (!process.env.SOLO || new RegExp(process.env.SOLO).test("dsp-53-los-tipos-que-escribe-la-base")) ok("dsp-53-los-tipos-que-escribe-la-base", tipos.length === 2 && JSON.stringify(tipos) === JSON.stringify(escribe), `App: ${tipos.join(", ") || "ninguno"}; la base: ${escribe.join(", ")}`);
+}
+
+// vuelta 2: por donde no se diseñó (escrita con el código hecho)
+await caso("dsp-55-la-primera-lectura-falla-y-hay-avisos", "rol=admin&avisos=ambos&lectura=falla-primera", async p => {
+  await espera(p, 1000); const antes = await abierto(p); await campo(p).waitFor({ timeout: 8000 }).catch(() => {}); await espera(p, 300);
+  const t = (await abierto(p)) ? await enLaVentana(p) : "";
+  ok("dsp-55-la-primera-lectura-falla-y-hay-avisos", !antes && /2 avisos y 6 pendientes/.test(t) && /P-0616/.test(t), `sin una lectura buena de las órdenes ${antes ? "YA SALIÓ (con los avisos solos: ese día no diría las órdenes)" : "no sale"}; con la buena, ${/2 avisos y 6 pendientes/.test(t) ? "sale con los 2 avisos y las 6 órdenes" : "«" + t.slice(0, 120) + "»"}`);
+}, { esperar: false });
+await caso("dsp-56-el-tab-cuando-solo-hay-avisos", "rol=admin&caso=sana&avisos=ctp", async p => {
+  await campo(p).focus(); const fuera = [];
+  for (let i = 0; i < 8; i++) { await p.keyboard.press(i % 3 === 2 ? "Shift+Tab" : "Tab"); await espera(p, 30); const d = await p.evaluate(() => { const a = document.activeElement; return !a || a === document.body ? "body" : a.closest("#barra,#lista") ? a.id || a.tagName : ""; }); if (d) fuera.push(d); }
+  ok("dsp-56-el-tab-cuando-solo-hay-avisos", fuera.length === 0, fuera.length ? "el foco cayó en la app de atrás: " + [...new Set(fuera)].join(", ") : "el foco no sale de la ventana");
+});
+await caso("dsp-57-un-aviso-sin-texto-no-tumba-la-ventana", "rol=admin&avisos=nulo", async p => {
+  const n = await p.locator("[data-aviso]").count(); await escribir(p, "SI ENTIENDO");
+  ok("dsp-57-un-aviso-sin-texto-no-tumba-la-ventana", n === 1 && !(await abierto(p)) && (await marcados(p))[0] === "z1", `un aviso con el texto en nulo: ${n ? "sale con su título" : "no sale"}; la ventana ${(await abierto(p)) ? "NO se cierra" : "se cierra"}`);
+});
+await caso("dsp-58-lo-leen-en-otro-lado", "rol=admin&caso=confirmado-sana&avisos=ctp", async p => {
+  await espera(p, 900); await botonDelDia(p).first().click(); await espera(p, 300); const antes = await enLaVentana(p);
+  await p.evaluate(() => window.__leido("c1")); await espera(p, 400);
+  const t = await enLaVentana(p), dentro = await p.evaluate(() => !!document.querySelector("[role=dialog]")?.contains(document.activeElement)); await p.keyboard.press("Escape"); await espera(p);
+  ok("dsp-58-lo-leen-en-otro-lado", /1 aviso para ti/.test(antes) && /Ya no tienes pendientes/.test(t) && !/300 m²/.test(t) && dentro && !(await p.getByRole("dialog").count()) && !(await botonDelDia(p).count()), `con «Tus pendientes de hoy» abierto lo leen en la campana: dice «${(/Ya no tienes[^.]*\./.exec(t) || [t.slice(0, 80)])[0]}»; el teclado ${dentro ? "sigue adentro" : "SE SALIÓ"}; Esc la cierra y el botón se va`);
+}, { esperar: false });
+await caso("dsp-59-uno-de-hace-dos-meses", "rol=admin&avisos=viejo", async p => {
+  const t = await enLaVentana(p);
+  ok("dsp-59-uno-de-hace-dos-meses", !/Telegram/.test(t) && /6 pendientes esperan/.test(t), `una alarma de agosto que nadie leyó (si siguiera, habría una de ayer): ${/Telegram/.test(t) ? "SALE como si fuera de hoy" : "no sale"}`);
+});
 
 await browser.close();
 for (const r of res) console.log(r);
