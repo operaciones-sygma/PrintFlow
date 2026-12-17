@@ -34,6 +34,7 @@ const TANDAS = [
   { nombre: "detalle", gen: "tests/banco/gen-detalle.mjs", romper: "tests/romper/detalle.mjs", puerto: 5196 },
   // sin banco: revisa el código y la base (sólo lectura) para que el contador del CTP no vuelva a inflarse (v10.81.4-6)
   { nombre: "ctp", romper: "tests/romper/ctp.mjs" },
+  { nombre: "aviso-ctp", romper: "tests/romper/aviso-ctp.mjs" },   // v10.84.217: el aviso a los 300 m² del CTP, en PGlite con la migración real, y lo instalado en la base (sólo lectura)
   // sin banco: quién puede escribir con las RPC que no pasaban por pf_puede_escribir() (v10.84.39); cada caso se deshace
   { nombre: "permisos", romper: "tests/romper/permisos.mjs" },
   { nombre: "vendedor-al-ligar", romper: "tests/romper/vendedor-al-ligar.mjs" },   // v10.84.214: el vendedor al ligar, contra la base (se deshace)
