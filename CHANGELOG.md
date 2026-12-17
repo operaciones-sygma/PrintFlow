@@ -12,6 +12,51 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.221 — PrintFlow entra a Supabase con la llave nueva (publishable) — 17-dic-2026
+
+Central, 17-dic, para la meta del 31-dic: las llaves viejas de Supabase («anon» y «service_role») sirven hasta fin de 2026, sin día exacto, y PrintFlow era la única app que todavía entraba con la vieja (75,614 llamadas en 24 h el 16-dic). El día que la apaguen, nadie entraba. OK de Marcelo: «sí, súbelo» (17-dic, 14:41).
+
+**Qué se cambió.**
+- La llave pública va en el código (`LLAVE_PUBLICA` en `src/App.jsx`), como en CobranzaFlow y con la misma llave. Ya no sale de `VITE_SUPABASE_ANON_KEY`, la variable de Vercel. Es pública (viaja en el JS de la página): los datos los cuidan la sesión y el RLS. Así la prueba el candado y se regresa como cualquier cambio.
+- **El archivo de impresión ya no se manda sin sesión** (`FileUpload`). Antes, con la sesión cerrada, la llave de la app iba como si fuera la sesión; `order-files` la rechazaba y se leía «El servidor rechazó el archivo (código 400). Reintenta», que no se arregla reintentando. Ahora dice «Tu sesión se cerró y el archivo no se subió. Sal, vuelve a entrar y súbelo otra vez», o «No hay conexión».
+- Si la sesión se vence a media subida no pasa nada, antes ni ahora: la librería la renueva cuando le faltan menos de 90 segundos, y Storage la revisa al empezar.
+- Sólo en las pruebas: cada recorrido cierra al acabar la sesión que abrió. La cuenta de pruebas de PrintFlow ya tenía 1,386 abiertas.
+
+**Cómo se probó.**
+- Contra Supabase, con la cuenta de pruebas y sin escribir (17-dic, 11:25): la vieja y la nueva contestan igual en todo (entrar, confirmar, leer, firmar y abrir una foto, tiempo real, `cfdi-engine` con `mode`). Una sesión abierta con una sigue viva y se renueva con la otra, en los dos sentidos.
+- El día del cambio, con la app real y la pestaña abierta: se publica la nueva, se recarga y sigue adentro; y de regreso igual. Nadie tiene que volver a entrar.
+- `sesion.mjs` y el recorrido de los 8 roles con la llave nueva: nada truena.
+- Pruebas: 3 de la subida (2 fallaban antes; ord-400 a 402), la tanda `llave` (5; 3 fallaban antes): que no regrese una vieja, que la pública nunca vaya como la sesión de una persona y que siga viva; y 2 de los recorridos (mw-19 y mw-20). `revisar-produccion` mira qué llave lleva la app publicada.
+- Candado 4293 de 4293 a la primera (19 nuevas, con las 9 de la 220), de a 2 con Marcelo por Parsec, 2513 s, sin inestables.
+- En producción, sin escribir: READY 15:29:47 `dpl_GPjyGm1NDBDRU9hrmXoFe83g8NMK` (fe07186), `revisar-produccion` 157 de 157 y los dos dominios con `index-BMbhDwS4.js`, el de la compilación del candado: entra con la llave nueva y no lleva ninguna vieja. Contra eosin, con la cuenta de pruebas y las escrituras cortadas: el recorrido de sesión (A a E) y el de los 8 roles (112 pasos), nada truena; y 13 cambios de etapa de Producción, Pre-prensa, Germán y Karla, que sí mandan su petición.
+
+**Lo que hay que saber.** Una pestaña abierta desde antes sigue con la vieja hasta que se recarga, y funciona mientras la vieja exista. Antes de apagarla: medir en `edge_logs` que ya nadie la use.
+
+**Vuelta atrás.** Promover `dpl_3M1s2PFxmGET2DCammAaii1KEiMP` (390b3c9, la app de la 219), o `git revert --no-edit fe07186` y subir (ensayada en una copia aparte, sin conflictos: deja todo lo que prueba el candado como 9f4f876). Regresa a la llave vieja: sirve mientras la vieja exista, y nadie tiene que volver a entrar. La base no cambió.
+
+## v10.84.220 — Telegram, abierto a todos; y la falla que ya se arregló se marca leída sola (la base) — 17-dic-2026
+
+OK de Marcelo para abrirlo: «sí, es el de Lupita, ábrelo a todos» (17-dic, 14:39), a la pregunta que decía las dos cosas. Lo que se queda sólo en la campana lo había decidido antes: «sí a las tres» (17-dic, 09:42:08).
+
+**Antes de abrirlo.**
+- La llave del bot la guardó él a mano en los secretos de Supabase. Mientras no estuvo, la función lo dijo bien: «falta la llave del bot en Supabase».
+- La prueba, sólo a él: salió a las 14:34:13 y le llegó.
+- A nombre de quién está cada chat se lo preguntó la función a Telegram, sin mandar nada. Lo revisó él.
+
+**Qué se cambió.**
+- Ya no es sólo con Dirección (se fue `telegram_solo_a`): les llega a los siete que tienen su chat ligado.
+- «Ya validó la orden» y «cambió de OC» se quedan sólo en la campana (`telegram_solo_campana`). Nada más informan, y eran 1 de cada 5 mensajes: de unos 77 a unos 60 al día; a Lupita, de 24 a 11.
+- **La falla que ya se arregló se marca leída** en la campana de Dirección (`telegram_revisar()`). Lo que está sin leer sale en su Despertador desde la v10.84.219, y la falla de ayer, ya arreglada, le salía hoy.
+
+**Cómo se probó.**
+- La función y la base reales contra un Telegram de mentira: 65 casos (9 nuevos) y 46 sabotajes, todos cazados. Con lo que pidió Central: dos fallas a la vez, un nombre dentro de otro, y que nunca toque el aviso del CTP ni la campana de otro.
+- El ensayo contra la base viva, deshecho: 6 de 6 (17-dic 11:05, 130 ms). Los mismos siete chats de hoy, ninguno de una cuenta inactiva.
+- **Aplicada a las 14:40:23** (`20261217204023`), en un intento, 838 ms, con el ENTRA de Central. De 1 persona a 7. Después, contra lo vivo: 68 de 68.
+
+**Lo que no se tocó.** La campana, la función `telegram-avisos` (sigue en la versión 1) y la app. Los atrasados desde octubre no salen.
+
+**Vuelta atrás.** `docs/migrations/v10.84.220_telegram_a_todos_vuelta_atras.sql` lo regresa a sólo Dirección. `telegram_enabled_globally = false` lo apaga todo. Cada una con el OK de Marcelo.
+
 ## v10.84.219 — La falla de Telegram y los 300 m² del CTP, también en el Despertador de Dirección — 17-dic-2026
 
 Marcelo, 17-dic 09:42: «sí a las tres». La tercera pregunta era: «¿La falla de Telegram y los 300 m² del CTP te salen también en el Despertador? En tu campana hay 1,762 avisos sin leer desde el 17 de octubre, y ahí se pierden.»
