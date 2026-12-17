@@ -14,7 +14,7 @@
 //     falla la bitácora o el aviso) · cliente=nada|fuerte|parecido|exacto|falla|permiso (resolve_client_for_order) · crear=ok|falla
 //     (create_client_from_printflow) · editar=ok|falla|lento (el UPDATE de la orden) · precio=normal|cobrada|timbrada|falla|lento (lo que
 //     contesta pf_price_drop_check del folio de la orden: F-122 de P-0643, o F-200 de toda la OC-0950 de P-0644) ·
-//     agente=ok|falla (add_client_agent) · img=ok|falla|lento (Storage) · lento=N (los segundos de lo «lento»; 4 por omisión)
+//     agente=ok|falla (add_client_agent) · img=ok|falla|lento (Storage) · sesion=cerrada|sinred (al subir el archivo de impresión) · lento=N (los segundos de lo «lento»; 4 por omisión)
 // window.__cambiar({…}) cambia EN LA BASE la orden que se edita y la trae a App (como el tiempo real; la forma no se re-inicia, como en
 // App); window.__estado() da {vista, editO, ordenes, base}; window.__ir(vista) es un clic en el menú lateral (el navClick de App);
 // window.__editar(id, {…}) abre «Editar» de esa orden como la tenga la base (con `{_specsOnly:true}`, «Editar Specs»).
@@ -274,7 +274,9 @@ const supabase = {
     createSignedUrls: async ps => ({ data: ps.map(p => ({ path: p, signedUrl: "data:," })), error: null }),
     createSignedUrl: async () => ({ data: { signedUrl: "data:," }, error: null }),
   }) },
-  auth: { getSession: async () => ({ data: { session: { access_token: "falso" } } }) },
+  // v10.84.221 — sesion=cerrada (no hay) | sinred (no se pudo renovar: la red): lo que contesta supabase-js en cada caso
+  auth: { getSession: async () => { const x = new URLSearchParams(location.search).get("sesion");
+    return x === "cerrada" ? { data: { session: null }, error: null } : x === "sinred" ? { data: { session: null }, error: Object.assign(new Error("Failed to fetch"), { name: "AuthRetryableFetchError", status: 0 }) } : { data: { session: { access_token: "falso" } }, error: null }; } },
 };
 const db = {
   getClientBillingInfo: async () => ({ stock_pool_id: null }),
@@ -386,14 +388,17 @@ fs.writeFileSync(path.join(outDir, "index.html"), `<!doctype html><html lang="es
 ${LIGA_FUENTES}
 <style>body{margin:0;font-family:'Geist',sans-serif}*{box-sizing:border-box}@keyframes toastIn{from{opacity:0}to{opacity:1}}</style></head><body><div id="root"></div><script type="module" src="./banco.jsx"></script></body></html>`, "utf8");
 // el archivo de producción sube por XHR a VITE_SUPABASE_URL: aquí es el propio banco («/__storage», contesta 200), nunca Supabase
-fs.writeFileSync(path.join(outDir, ".env"), "VITE_SUPABASE_URL=/__storage\nVITE_SUPABASE_ANON_KEY=falsa\n", "utf8");
+fs.writeFileSync(path.join(outDir, ".env"), "VITE_SUPABASE_URL=/__storage\nVITE_SUPABASE_ANON_KEY=falsa\nVITE_SUPABASE_LLAVE=falsa\n", "utf8");
 fs.writeFileSync(path.join(outDir, "vite.config.mjs"), `import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 const raiz = path.dirname(fileURLToPath(import.meta.url));
 // (15-oct) también con el banco ARMADO (vite preview, scripts/servir-banco.mjs): configurePreviewServer contesta lo mismo
-const responder = (req, res) => { req.on("data", () => {}); req.on("end", () => { res.statusCode = 200; res.setHeader("content-type", "application/json"); res.end('{"Key":"order-files/simulado"}'); }); };
+const responder = (req, res) => { req.on("data", () => {}); req.on("end", () => { res.setHeader("content-type", "application/json");
+  // v10.84.221 — la llave de la app no es una sesión: mandada como Authorization, Storage la rechaza
+  if (req.headers.authorization === "Bearer falsa") { res.statusCode = 400; res.end('{"statusCode":"403","error":"Unauthorized","message":"Invalid Compact JWS"}'); return; }
+  res.statusCode = 200; res.end('{"Key":"order-files/simulado"}'); }); };
 const storageFalso = { name: "storage-falso", configureServer(s) { s.middlewares.use("/__storage", responder); }, configurePreviewServer(s) { s.middlewares.use("/__storage", responder); } };
 export default defineConfig({ root: raiz, envDir: raiz, plugins: [react(), storageFalso], server: { port: Number(process.env.BANCO_PORT || 5188), strictPort: true } });
 `, "utf8");

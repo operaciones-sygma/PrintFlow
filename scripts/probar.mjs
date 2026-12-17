@@ -42,6 +42,8 @@ const TANDAS = [
   { nombre: "vendedor-al-ligar", romper: "tests/romper/vendedor-al-ligar.mjs" },   // v10.84.214: el vendedor al ligar, contra la base (se deshace)
   // sin banco: cómo se firman las fotos (el código vivo de App.jsx contra un Storage simulado que cuenta peticiones)
   { nombre: "firmas", romper: "tests/romper/firmas.mjs" },
+  // v10.84.221: la llave pública de Supabase es la nueva, no viaja ninguna vieja, nunca va como la sesión de una persona, y sigue viva (sin banco)
+  { nombre: "llave", romper: "tests/romper/llave.mjs" },
   // sin banco: que las consultas grandes lleguen completas aunque el servidor conteste máximo 1,000 renglones (v10.84.61)
   { nombre: "carga", romper: "tests/romper/carga.mjs" },
   // «Archivos»: la lista y los huérfanos que decide la base (sin banco), y los botones que borran (con banco)

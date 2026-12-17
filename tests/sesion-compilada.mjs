@@ -44,7 +44,7 @@ export function carpetaLista(dir, raiz) {
 export async function compilarSesion(raiz, outDir) {
   // Vite deja ganar a las variables del proceso sobre .env.local: el compilado habla con la simulada, no con producción
   process.env.VITE_SUPABASE_URL = SIMULADA;
-  process.env.VITE_SUPABASE_ANON_KEY = ANON;
+  process.env.VITE_SUPABASE_LLAVE = ANON;
   const huella = huellaDeLaApp(raiz);
   fs.rmSync(path.join(outDir, MARCA), { force: true });
   const { build } = await import("vite");

@@ -14,14 +14,14 @@
 //     (STABLE/IMMUTABLE: Postgres no les deja escribir). Todo lo demás se contesta con 418 y queda en el reporte.
 //  2. la cuenta es `visor` en la base: aunque algo se colara, las tablas y las RPC con verify_actor_role la rechazan.
 //  3. el rol de la pantalla se cambia SÓLO en el navegador (la respuesta de get_my_session); la base sigue viendo un visor.
-// Nunca cierra sesión de verdad (POST /auth/v1/logout se contesta sin llegar). La contraseña vive sólo en
+// La app nunca cierra sesión de verdad (POST /auth/v1/logout se contesta sin llegar); al acabar, el recorrido cierra sólo las suyas (conSalida, scope=local). La contraseña vive sólo en
 // C:\Users\padil\claude-navegador\credencial-printflow.json (o PF_CREDENCIAL) y nunca se imprime.
 import { chromium } from "playwright";
 import { preview } from "vite";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { contextoDeSitio } from "./sitio.mjs";   // v10.84.162: la contraseña de sitio de produccion.sygma.mx (sólo contra la app publicada)
+import { contextoDeSitio, conSalida } from "./sitio.mjs";   // v10.84.162: la contraseña de sitio de produccion.sygma.mx (sólo contra la app publicada)
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const URL_ARG = process.argv[2];
@@ -100,7 +100,7 @@ function candado(ctx, rol, reg) {
 }
 
 async function recorrerRol(navegador, base, rol) {
-  const ctx = await navegador.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: false, ...contextoDeSitio(base) });
+  const ctx = conSalida(await navegador.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: false, ...contextoDeSitio(base) }));
   await ctx.addInitScript(() => { window.print = () => {}; });           // imprimir no abre nada
   const filas = [];
   let actual = null;

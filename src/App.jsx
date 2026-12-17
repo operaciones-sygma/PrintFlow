@@ -374,10 +374,13 @@ import { usePonLaTuya, useCapa, atraparTab as atraparTabDeLaCapa, MINIMO } from 
 //   renovar la sesión vencida y, si Auth la rechaza (la cerraron en otro lado), la borra antes de que la app pregunte; sin esto, la
 //   pantalla de entrar salía sin decir por qué (ses-23).
 const HABIA_SESION_AL_CARGAR=(()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{return false}})();
-const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY
-);
+// v10.84.221 — LA LLAVE PÚBLICA DE SUPABASE. La de antes («anon», un JWT) deja de servir a fin de 2026, sin día exacto: ese día nadie habría entrado a PrintFlow.
+//   La nueva (publishable) va aquí, como en CobranzaFlow, y no en una variable de Vercel: es pública (viaja en el JS de la página; los datos los cuidan la sesión
+//   y el RLS), así la prueba el candado y se regresa con un git revert. VITE_SUPABASE_ANON_KEY, la variable de Vercel con la vieja, ya no se usa.
+//   🔑 No es un JWT: va en el encabezado `apikey` y nunca como `Authorization: Bearer` (la librería lo resuelve sola; lo hecho a mano, como FileUpload, no).
+//   VITE_SUPABASE_LLAVE la cambia sin tocar el código (las pruebas ponen ahí la suya).
+const LLAVE_PUBLICA=import.meta.env.VITE_SUPABASE_LLAVE||"sb_publishable_ZY2CN_UuVgxZFGgQusJKaA_hpsejfbg";
+const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, LLAVE_PUBLICA);
 // v10.73.47 — AUTH F1: uid de la sesión Supabase Auth (null en sesión legacy pf-session). Se mantiene solo
 // vía onAuthStateChange (login/restore/refresh/signOut) y se DOBLE-ESCRIBE en las columnas *_uid aditivas
 // (timeline/comments/notes/notifications/logs + orders.created_by_uid/last_edited_by_uid) junto al string
@@ -14763,16 +14766,17 @@ function FileUpload({orderId,fileUrl,fileName,onUploaded,onRemoved,canUpload}) {
     try{
       // v10.73.49 — AUTH: el XHR de upload ahora manda el JWT del usuario (session.access_token), NO la anon
       //   key, para que el upload cuente como authenticated (permite re-candar order-files a empleados y
-      //   pasar a signed URLs). apikey sigue siendo la anon key (identifica el proyecto). Fallback a anon key
-      //   si por alguna razón no hubiera sesión (no debería, la app es auth-only desde F2-full).
-      const {data:{session}}=await supabase.auth.getSession();
-      const accessToken=session?.access_token||import.meta.env.VITE_SUPABASE_ANON_KEY;
+      //   pasar a signed URLs). En apikey va la llave pública (identifica el proyecto).
+      // v10.84.221 — sin sesión no se manda: antes iba la llave como si fuera la sesión, Storage la rechazaba y
+      //   sólo se leía «El servidor rechazó el archivo (código 400). Reintenta», que no se arregla reintentando (ord-401 y ord-402).
+      const {data:{session},error:sesErr}=await supabase.auth.getSession();
+      if(!session?.access_token){ cleanup(); setUpErr(esFallaDeRed(sesErr)?"No hay conexión: el archivo no se subió. Reintenta.":"Tu sesión se cerró y el archivo no se subió. Sal, vuelve a entrar y súbelo otra vez."); return; }
       // 1) Vía principal: XHR con progreso real por bytes + cancelable
       await new Promise((resolve,reject)=>{
         const xhr=new XMLHttpRequest(); xhrRef.current=xhr;
         xhr.open("POST", import.meta.env.VITE_SUPABASE_URL+"/storage/v1/object/order-files/"+path, true);
-        xhr.setRequestHeader("Authorization","Bearer "+accessToken);
-        xhr.setRequestHeader("apikey",import.meta.env.VITE_SUPABASE_ANON_KEY);
+        xhr.setRequestHeader("Authorization","Bearer "+session.access_token);
+        xhr.setRequestHeader("apikey",LLAVE_PUBLICA);
         xhr.setRequestHeader("x-upsert","true");
         if(file.type) xhr.setRequestHeader("Content-Type",file.type);
         xhr.upload.onprogress=(ev)=>{ if(ev.lengthComputable) setProgress(Math.round(ev.loaded/ev.total*100)); };

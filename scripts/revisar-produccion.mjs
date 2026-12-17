@@ -68,11 +68,15 @@ for (const base of DOMINIOS) {
       const principal = await pedir(js[0], true);
       for (const m of new Set([...principal.cuerpo.matchAll(/assets\/([A-Za-z0-9_.-]+\.js)/g)].map(m => "/assets/" + m[1]))) if (!js.includes(m)) js.push(m);
     }
+    let codigo = "";
     for (const ruta of js) {
       const r = await pedir(ruta, true);
       if (!ok(r.status === 200, `con la contraseña, ${ruta} baja`, `contestó ${r.status}`)) continue;
-      tipo(r, ruta, "js"); encabezados(r, ruta);
+      tipo(r, ruta, "js"); encabezados(r, ruta); codigo += r.cuerpo + "\n";
     }
+    // v10.84.221 — la llave con la que la app publicada entra a Supabase: la nueva, y ninguna vieja (un JWT «anon»), que deja de servir a fin de 2026. No se enseña ninguna
+    const viejas = [...codigo.matchAll(/eyJ[\w-]{10,}\.(eyJ[\w-]{10,})\.[\w-]{10,}/g)].map(m => { try { return JSON.parse(Buffer.from(m[1], "base64url")).role; } catch { return null; } }).filter(Boolean);
+    ok(/sb_publishable_[\w-]{20,}/.test(codigo) && viejas.length === 0, "la app publicada entra con la llave nueva de Supabase y no lleva ninguna vieja", viejas.length ? "todavía lleva la vieja (" + [...new Set(viejas)].join(", ") + ")" : "no trae la nueva");
 
     // 3. lo que abre sin la contraseña: el CSS y el logo de las hojas (las hojas impresas lo cargan desde una ventana en blanco)
     for (const [ruta, clase] of [...css.map(x => [x, "css"]), ["/sygma-logo.png", "png"]]) {

@@ -2815,6 +2815,20 @@ for (const [ancho, alto] of [[1366, 768], [1920, 1080]]) {
   }, { width: ancho, height: alto });
 }
 
+// ── v10.84.221 — la llave pública de Supabase no es una sesión: el archivo de impresión sube con la de la persona; sin ella no se manda, y se dice ──
+const subeElArte = async p => {
+  const pedidas = []; p.on("request", r => { if (r.url().includes("/__storage/")) pedidas.push(r.headers()); });
+  await abrirMas(p); await p.locator('input[type="file"]:not([accept="image/*"])').first().setInputFiles({ name: "arte.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 prueba") }); await espera(p, 1500);
+  return { pedidas, dice: ((await p.locator("body").innerText()).replace(/\s+/g, " ").match(/(Tu sesión se cerró|No hay conexión|El servidor rechazó)[^.]*\.[^.]*\./) || [""])[0], subido: (await p.getByRole("link", { name: /Descargar/ }).count()) > 0, otraVez: await p.locator('input[type="file"]:not([accept="image/*"])').count() };
+};
+await caso("ord-400 el archivo de impresión sube con la sesión de la persona y la llave sólo en apikey", "", async p => {
+  const r = await subeElArte(p), h = r.pedidas[0] || {};
+  ok("ord-400 el archivo de impresión sube con la sesión de la persona y la llave sólo en apikey", r.pedidas.length === 1 && h.authorization === "Bearer falso" && h.apikey === "falsa" && r.subido, `${r.pedidas.length} subida · Authorization ${h.authorization === "Bearer falso" ? "la sesión" : "OTRA COSA"} · apikey ${h.apikey === "falsa" ? "la llave" : "OTRA COSA"} · ${r.subido ? "queda en la orden" : "NO queda en la orden"}`);
+});
+for (const [n, x, re, que] of [["ord-401 sin sesión, el archivo no se manda y se dice", "cerrada", /Tu sesión se cerró y el archivo no se subió/, "la sesión se cerró"], ["ord-402 sin red al revisar la sesión, no se manda y se dice", "sinred", /No hay conexión: el archivo no se subió/, "no hay red"]])
+  await caso(n, "sesion=" + x, async p => { const r = await subeElArte(p), llave = r.pedidas.some(h => /falsa/.test(h.authorization || "")), por = (await lineas(p, "storage upload")).length;
+    ok(n, r.pedidas.length === 0 && por === 0 && re.test(r.dice) && !r.subido && r.otraVez > 0, `${que}: ${r.pedidas.length} subidas${llave ? ", con la LLAVE como si fuera la sesión" : ""}, ${por} por el respaldo · dice «${r.dice || "nada"}» · ${r.subido ? "la orden SE QUEDA con un archivo que no subió" : "la orden sigue sin archivo"}`); });
+
 await browser.close();
 const fallas = res.filter(r => r.startsWith("FALLA")).length;
 console.log(res.join("\n"));

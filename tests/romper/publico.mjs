@@ -26,7 +26,7 @@ const LIGA_FIRMA = SIMULADA + "/storage/v1/object/sign/evidencias-autorizacion/O
 const PNG_1x1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const PDF_MINIMO = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
 process.env.VITE_SUPABASE_URL = SIMULADA;   // Vite deja ganar a las variables del proceso sobre .env.local: lo compilado habla con la simulada
-process.env.VITE_SUPABASE_ANON_KEY = "llave-anon-simulada";
+process.env.VITE_SUPABASE_LLAVE = "llave-anon-simulada";
 
 const res = [];
 const ok = (n, c, x = "") => res.push((c ? "PASA  " : "FALLA ") + n + (x ? "  · " + x : ""));

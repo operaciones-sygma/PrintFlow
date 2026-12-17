@@ -51,7 +51,7 @@ function parteDelArchivo(buf, tipo) {
 }
 // Vite deja ganar a las variables del proceso sobre .env.local: el compilado habla con la simulada, no con producción.
 process.env.VITE_SUPABASE_URL = SIMULADA;
-process.env.VITE_SUPABASE_ANON_KEY = ANON;
+process.env.VITE_SUPABASE_LLAVE = ANON;
 
 const res = [];
 const ok = (n, c, x = "") => res.push((c ? "PASA  " : "FALLA ") + n + (x ? "  · " + x : ""));

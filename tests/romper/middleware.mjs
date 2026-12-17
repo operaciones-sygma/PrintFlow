@@ -158,6 +158,21 @@ const estado = (r) => (r === undefined ? "nada (dejó pasar)" : r?.status);
   ok("mw-08-los-recorridos-de-produccion-mandan-la-contrasena", fallas.length === 0, fallas.join("; "));
 }
 {
+  // v10.84.221 — cada recorrido cierra su sesión de claude-pruebas al acabar: la app no puede (su salida se corta en el navegador) y se quedaban abiertas en Auth
+  const dir = path.join(RAIZ, "tests", "recorrido"), fallas = []; let n = 0;
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith(".mjs") && x !== "sitio.mjs")) { const t = fs.readFileSync(path.join(dir, f), "utf8"), abre = (t.match(/newContext\(/g) || []).length, cierra = (t.match(/conSalida\(await \w+\.newContext\(/g) || []).length; n += abre; if (abre !== cierra) fallas.push(`${f}: ${abre} contextos, ${cierra} con salida`); }
+  ok("mw-19-cada-recorrido-cierra-su-sesion", n > 0 && fallas.length === 0, fallas.join("; ") || `${n} recorridos`);
+}
+{
+  // sólo la sesión que abrió ese contexto, con scope=local, una vez y con lo último que le dio Auth; lo que no es una sesión no cuenta; y si Auth falla, el contexto se cierra igual
+  const { conSalida } = await import(pathToFileURL(path.join(RAIZ, "tests", "recorrido", "sitio.mjs")).href), oyentes = [], pedidas = []; let cerrado = 0;
+  const jwt = (sid, v) => "eyJ9." + Buffer.from(JSON.stringify({ session_id: sid, v })).toString("base64url") + ".firma", resp = (url, estado, cuerpo) => ({ url: () => url, ok: () => estado < 400, json: async () => cuerpo, request: () => ({ headers: () => ({ apikey: "llave" }) }) });
+  const ctx = conSalida({ on: (q, fn) => oyentes.push(fn), close: async () => { cerrado++; } }, async (u, o) => { pedidas.push(u + " " + o.headers.Authorization); throw new Error("Auth no contesta"); }), A = "https://x.supabase.co";
+  for (const r of [resp(A + "/auth/v1/token?grant_type=password", 200, { access_token: jwt("s1", 1) }), resp(A + "/auth/v1/token?grant_type=refresh_token", 200, { access_token: jwt("s1", 2) }), resp(A + "/auth/v1/token?grant_type=refresh_token", 400, { code: "x" }), resp(A + "/rest/v1/orders?select=id", 200, []), resp(A + "/auth/v1/token?grant_type=password", 200, { raro: true }), resp(A + "/auth/v1/token?grant_type=password", 200, { access_token: jwt("s2", 1) })]) for (const fn of oyentes) await fn(r);
+  await ctx.close(); await ctx.close();
+  ok("mw-20-cierra-solo-las-suyas-y-una-vez", pedidas.length === 2 && pedidas.every(x => x.startsWith(A + "/auth/v1/logout?scope=local ")) && pedidas[0].endsWith(jwt("s1", 2)) && pedidas[1].endsWith(jwt("s2", 1)) && cerrado === 2, `${pedidas.length} salidas, ${pedidas.filter(x => /scope=local/.test(x)).length} con scope=local; el contexto se cierra aunque Auth no conteste: ${cerrado === 2}`);
+}
+{
   // El ayudante: contra la copia local nada; contra producción, la credencial del archivo, limitada a ese dominio; sin el archivo, se
   // detiene diciendo qué falta y SIN escribir la contraseña en ningún lado.
   const fallas = [];

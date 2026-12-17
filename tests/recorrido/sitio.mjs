@@ -30,3 +30,26 @@ export function contextoDeSitio(url) {
   }
   return { httpCredentials: { username: cred.usuario, password: cred.contrasena, origin: new URL(url).origin } };
 }
+
+// v10.84.221 — cada recorrido cierra SU sesión al acabar. La app que se recorre no puede: su salida se corta en el navegador, como toda escritura, y cada corrida dejaba
+// abiertas las suyas en Auth (17-dic: 1,386 sesiones abiertas de la cuenta de pruebas de PrintFlow). Aquí se anotan las que abrió ESTE contexto y, al cerrarlo, se cierran por
+// fuera, una por una y con scope=local: nunca las demás de esa cuenta. Si una falla, el recorrido sigue igual. No imprime nada.
+// Va envolviendo el contexto: conSalida(await nav.newContext({ ... })). Lo vigila mw-19 y mw-20.
+export function conSalida(ctx, pedir = fetch) {
+  const abiertas = new Map();   // la sesión (session_id) → con qué se cierra: lo último que le dio Auth
+  ctx.on("response", async r => {
+    if (!/\/auth\/v1\/token\?/.test(r.url()) || !r.ok()) return;
+    try {
+      const { access_token: token } = await r.json(), { session_id } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+      abiertas.set(session_id, { token, base: new URL(r.url()).origin, llave: r.request().headers().apikey });
+    } catch { /* una respuesta que no es una sesión */ }
+  });
+  const cerrar = ctx.close.bind(ctx);
+  ctx.close = async opciones => {
+    for (const { token, base, llave } of abiertas.values())
+      await pedir(base + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: llave, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(10000) }).catch(() => null);
+    abiertas.clear();
+    return cerrar(opciones);
+  };
+  return ctx;
+}
