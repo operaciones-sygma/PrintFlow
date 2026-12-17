@@ -358,8 +358,9 @@ async function enLaBase() {
       (select value #>> '{}' from public.app_config where key = 'telegram_webhook_url') as url, (select length(value #>> '{}') from public.app_config where key = 'telegram_webhook_secret') as largo`), g = j.job || {};
     return [deMas.length === 0 && p.length === PARA_LA_FUNCION.length && g.schedule === "35 * * * *" && g.command === "select public.telegram_revisar()" && g.active === true && g.username === "postgres" && j.toca === false && j.url === DIRECCION && j.largo === 64,
       `trabajo ${J(g)} · de más: ${deMas.map(x => x.r + " " + x.f).join(", ") || "nadie"} · la bitácora ${j.toca ? "ABIERTA" : "cerrada"} · la dirección ${j.url === DIRECCION ? "es la de la función" : "NO es la de la función"}, secreto de ${j.largo} letras`]; });
+  // la medianoche de México: los 15 últimos que mandó n8n son del 1-oct, de 18:08 a 18:36, y con la medianoche UTC parecían atrasados que salieron (17-dic, al aplicarla)
   await prueba("tel-62-los-atrasados-siguen-sin-salir", async () => { const [v] = await sql(`select (select count(*)::int from public.telegram_log where usuario is null and status in ('queued', 'sending')) as viejos,
-      (select count(*)::int from public.telegram_log where usuario is null and status = 'sent' and sent_at > '2026-10-02') as salieron, (select count(*)::int from public.telegram_log where usuario is not null and creado_at is null) as raros`);
+      (select count(*)::int from public.telegram_log where usuario is null and status = 'sent' and sent_at >= '2026-10-02 00:00:00-06') as salieron, (select count(*)::int from public.telegram_log where usuario is not null and creado_at is null) as raros`);
     return [v.salieron === 0 && v.raros === 0, `${v.viejos} de antes, en su lugar; ${v.salieron} salieron`]; });
 }
 
