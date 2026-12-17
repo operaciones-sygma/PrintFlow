@@ -12,6 +12,86 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.219 — La falla de Telegram y los 300 m² del CTP, también en el Despertador de Dirección — 17-dic-2026
+
+Marcelo, 17-dic 09:42: «sí a las tres». La tercera pregunta era: «¿La falla de Telegram y los 300 m² del CTP te salen también en el Despertador? En tu campana hay 1,762 avisos sin leer desde el 17 de octubre, y ahí se pierden.»
+
+**Qué pasaba.**
+- Telegram estuvo caído dos meses y medio y nadie lo supo. Desde la v10.84.218 la base lo avisa, y desde la 217 avisa cuando el CTP llega a 300 m²; los dos avisos llegan a la campana, y Marcelo no la revisa (30 días: 0 de 461 atendidos, medido por Central). El Despertador sí lo firma.
+- A los demás su campana sí les sirve, o les llega por Telegram: Gerardo y Germán borran cada aviso al atenderlo (311 de 311 y 71 de 72). Por eso contar «sin leer» no dice quién la atiende.
+
+**Qué se cambió (sólo la app, sólo Dirección; la base no cambia).**
+- El Despertador pone arriba, en «Avisos», los que la base dejó sin leer de esos dos tipos (`AVISOS_AL_DESPERTADOR`), con su fecha. Sale también cuando no hay órdenes paradas.
+- Los lee aparte (`db.loadAvisosDelDespertador`): la campana sólo trae los 50 últimos y a Dirección le llegan unos 40 al día. De los últimos 30 días.
+- Del mismo asunto, sólo el más nuevo: la alarma de Telegram se repite cada día mientras siga fallando.
+- Al escribir SI ENTIENDO se marcan leídos los que enseñó (y los repetidos de antes), también en la campana, y quedan en el registro (`log_wakeup_ack`). El que entra mientras lo lee sigue sin leer.
+- El que llega durante el día se suma a «Tus pendientes de hoy».
+- El Despertador espera esa lectura 8 segundos a lo más; si la base no contesta, sale con sus órdenes. Si no puede marcarlos, la ventana se cierra igual y el aviso sigue pendiente.
+
+**Cómo se probó.**
+- Vuelta 1, escrita antes: 27 casos nuevos en el banco del Despertador; 23 fallaban contra la app de antes y los 32 que ya había pasaban. Con el cambio, todos.
+- Vuelta 2, por donde no se diseñó: 5 en el banco y 5 con la app real (`sesion-9`). Encontró una falla de fondo: una alarma de hace dos meses que nadie leyó salía como si fuera de hoy. De ahí los 30 días.
+- 21 sabotajes (18 en el banco y 3 con la app real), todos cazados; uno destapó un caso flojo (dsp-49), que se apretó.
+- `gen-despertador.mjs` corre los métodos de `db` de App.jsx tal cual (`metodosDeDb` en `extraer.mjs`), no una copia.
+- Candado 4274 de 4274 (129 nuevas con las de la 217 y la 218), de a 2 con Marcelo por Parsec, 2529 s. Una pasó a la segunda y se revisó: cancelar/can-07, la red de Windows (`ERR_NO_BUFFER_SPACE` al abrir el banco, ni empezó; sola, 3 de 3).
+- En producción, sin escribir: READY 10:54:33 `dpl_cmjNq6HtfUvqJCKnWs5mfSiaXRkw` (74ba27a), `revisar-produccion` 155 de 155 y los dos dominios con `index-BYDWqo84.js`, el de la compilación de la PC.
+
+**Lo que no se tocó.** Lo que ya salía en el Despertador, la campana y el Despertador de los demás.
+
+**Vuelta atrás.** Promover `dpl_4ZRo47oYJ3MSu8ZJKgxr8PGjX1xH` (f5952d6, la app de la 215), o `git revert --no-edit 74ba27a` y subir. La base se queda como está: la app de antes no lee estos avisos en el Despertador, y en la campana siguen.
+
+## v10.84.218 — Telegram sin n8n: PrintFlow le habla directo a Telegram (la base y una función) — 17-dic-2026
+
+Marcelo, 16-dic 21:23: «creo que telegram esta caigo ya no he recibido notificaciones de sygma telegram desde el 1ro de octubre». 21:27: «si ya no usamos n8n, hay manera de renaudarlo sin usar n8n? hagamoslo sin n8n». OK para ponerlo, con todo a la vista: «sí a las tres, ponlo en marcha primero sólo conmigo» (17-dic, 09:42:08).
+
+**Qué pasaba.**
+- El disparador de `public.notifications` le mandaba cada aviso a un flujo de n8n que dejó de existir el 2-oct («Couldn't resolve host name»). El último que salió es del 1-oct a las 18:36. Desde entonces, 4,270 avisos encolados y ninguno enviado, a las 7 personas, y nada lo decía.
+- La llave del bot y los chats estaban bien. Nada más en producción usa n8n (lo revisó Central).
+
+**Qué se cambió.**
+- **La función `telegram-avisos`** (`supabase/functions/telegram-avisos/`, guía en `docs/telegram.md`). La base la toca cuando hay algo en la fila; ella pide los avisos, junta los de cada persona en un mensaje, los manda y anota cómo le fue a cada uno. Cada aviso lleva el folio de su orden. La llamada no trae textos: nadie puede usarla para mandar otra cosa.
+- **La migración `v10.84.218_telegram_sin_n8n.sql`:** `telegram_log` es ahora la fila, quién recibe vive en `telegram_personas()`, y `telegram_revisar()` (cada hora al minuto 35) vuelve a tocar lo que se quedó, vence lo de más de una hora y avisa si a alguien no le están llegando, con desde cuándo y por qué. Así, otra caída se sabe el mismo día.
+- **La 217b:** `service_role` ya no corre el aviso del CTP (lo destapó avi-31 al aplicar la 217: Supabase también le da EXECUTE a esa llave en toda función nueva).
+- Empieza sólo con Marcelo (`telegram_solo_a`). Los atrasados no pueden salir: sus renglones no tienen persona ni fecha.
+- La llave del bot es el secreto `TELEGRAM_BOT_TOKEN` de las funciones. La escribe Marcelo: no está en el código, en la base ni en los registros.
+
+**Cómo se puso.** La función, versión 1, a las 09:45:08, desde los archivos del commit ca0a3b6 (401 sin el secreto, 405 a un GET). Las dos migraciones, en una transacción a las 09:47:15: `20261217154714` (217b) y `20261217154715` (218), con el ENTRA de Central, que lo comprobó a las 09:48. Antes y después, iguales: 11,217 avisos, la cola en 0 y los 18,617 atrasados en su lugar.
+
+**Cómo se probó.**
+- La función y la migración reales contra un Telegram de mentira, en PGlite: 56 casos y 3 contra la base; 36 sabotajes, todos cazados. La segunda vuelta encontró que el primer mensaje de cada tanda de 200 no respetaba el segundo de espera de Telegram.
+- El ensayo contra la base viva, deshecho: 7 de 7 (16-dic 22:04, 117 ms).
+- Al aplicarla, tel-62 falló por la prueba: comparaba con la medianoche UTC y los 15 últimos de n8n (1-oct, de 18:08 a 18:36) parecían atrasados que salieron.
+
+**Lo que falta, al 17-dic en la mañana.** La llave del bot (Marcelo), la prueba a su teléfono cuando la pida, y abrirlo a los demás con su OK; ese día, «ya validó la orden» y «cambió de OC» se quedan sólo en la campana (de unos 77 a unos 60 mensajes al día; a Lupita, de 24 a 11).
+
+**Vuelta atrás.** Para apagarlo basta `telegram_enabled_globally = false`. La completa es `docs/migrations/v10.84.218_telegram_sin_n8n_vuelta_atras.sql`: deja el disparador letra por letra y Telegram apagado, porque el n8n de antes ya no existe. Cada una con el OK de Marcelo. La campana nunca depende de esto.
+
+## v10.84.217 — PrintFlow avisa solo cuando el CTP llega a 300 m² de placa desde su último mantenimiento (la base) — 16-dic-2026
+
+Marcelo, 16-dic, en Central: «sí, que PrintFlow nos avise al llegar a 300 m²» («nos»: él y Germán). OK de la migración: «sí, aplica la 217 y mándame también el Telegram, aunque creo que telegram esta caigo…» (16-dic, 21:23:39).
+
+**Por qué.**
+- SYGMA tiene una póliza con Scan Pro, con visitas que se usan cada 300 a 350 m². En noviembre nadie llamó: el medidor contaba de menos (v10.84.215 y 216) y el aviso sólo se veía si alguien abría la tarjeta «Mantenimiento CTP».
+
+**Qué pone (sólo la base; la app no cambia: la campana ya acepta avisos sin orden).**
+- `public.ctp_avisar_mantenimiento()`, que corre el trabajo `printflow-ctp-aviso` cada hora al minuto 25, después de que entran las placas del colector (~:16). Cuando el ciclo llega a 300 m², deja un aviso en la campana de Dirección y otro en la de Germán: «El CTP llegó a 300 m² de placa desde el mantenimiento del 15 de enero. Toca llamar a Scan Pro para la visita de la póliza.»
+- Por Telegram les llega a los dos con la v10.84.218: a Marcelo en cuanto esté la llave del bot, y a Germán cuando se abra a todos. Desde la 219 le sale también a Marcelo en su Despertador.
+- `public.ctp_m2_desde_mantenimiento()`: la cuenta, la misma de la tarjeta (la suma de m² de `v_ctp_placas` desde el último `ctp_maintenance` sin anular).
+- `public.ctp_avisos_mantenimiento`: qué ciclo ya se avisó, por mantenimiento. Nadie más la lee ni la escribe, ni puede correr las funciones (sólo el dueño: el trabajo).
+- **Un trabajo aparte y no un disparador de `almacen.ctp_placas`:** una falla del aviso no puede tumbar la carga del colector.
+- **El ciclo de hoy no avisa** (desde el 25-ago, 485.4 m²): la visita ya se agenda para enero. El primer aviso es el del ciclo que empiece con ella.
+
+**Ni se repite ni se pierde.**
+- Fuera de horario la base descarta los avisos (lunes a viernes, 9:00 a 18:59, sin festivos). La función pregunta antes y, si no es hora, no lo da por hecho: lo intenta la siguiente corrida en horario. Y si la base descartara uno de los dos, se deshace y lo intenta después.
+- Anular el mantenimiento de un ciclo ya avisado no repite el aviso; anular uno que no se avisó hace que vuelva el anterior con su cuenta completa, y avisa si ya pasó. Corregir la fecha (anular y registrar otra vez, a no más de 15 días) es el mismo ciclo. Un mantenimiento registrado tarde cuenta desde su fecha. Las placas que entran tarde cuentan desde la fecha del ciclo.
+
+**Cómo se probó.**
+- La migración real en PGlite, con el horario, los festivos y la vista de la 216: 30 casos, y 12 sabotajes, todos cazados. El ensayo contra la base viva, deshecho: 7 de 7.
+- Aplicada a las 21:24:40 por la API (`20261217032439`), con el ENTRA de Central. Los avisos, la cola y los mantenimientos, iguales antes y después.
+- Después, contra la base: lo instalado es lo del archivo, el trabajo programado y su cuenta, la de la tarjeta (487.2 m² y 1,397 placas el 17-dic a las 09:47). avi-31 destapó el permiso de más que quita la 217b.
+
+**Vuelta atrás.** `docs/migrations/v10.84.217_aviso_a_los_300_m2_vuelta_atras.sql`, con el OK de Marcelo: quita el trabajo, las funciones y la tabla. Los avisos que ya salieron se quedan en la campana.
+
 ## v10.84.216b (datos) — GAS NOEL: las 12 facturas de los calendarios 2027, ligadas a su producción — 16-dic-2026
 
 Marcelo, 16-dic (a Central, ~11:2x): «revisa descargas es un tema de gas noel. comunicate con las sesiones correspondientes para que te ayuden». El documento lo escribió la sesión de la laptop, sólo leyendo («Contexto Gas Noel para la PC.md»). Sus decisiones, en la conversación de PrintFlow: «haz tú la orden de Gas de Lagos (6,000 calendarios, ligada a F-248); las entregas con la fecha en que llegaron a Salidas; márcalas como inventario (Lagos y P-0921). Ensaya todo y enséñame el resultado antes de aplicar» y, con el ensayo a la vista, «sí, aplica GAS NOEL» (12:05:06). Sin cambio de código ni de la base: sólo datos.
