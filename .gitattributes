@@ -2,3 +2,6 @@
 .githooks/* text eol=lf
 # v10.84.214 — las migraciones de texto llevan su ancla tal cual en pg_get_functiondef: con CRLF no cuadra (no hacen nada y lo dicen).
 docs/migrations/v10.84.214*.sql text eol=lf
+# v10.84.218 — la vuelta atrás deja el disparador letra por letra como estaba; y lo que se despliega de la función es lo del commit.
+docs/migrations/v10.84.218*.sql text eol=lf
+supabase/functions/telegram-avisos/* text eol=lf

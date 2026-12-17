@@ -9,67 +9,43 @@
 //     disparador que descarta los avisos fuera de horario (copiado de la base el 16-dic: la parte de la base revisa que siga igual). cron, de mentira.
 //   · la base (sólo lectura, con SUPABASE_ACCESS_TOKEN; sin él, FALLA): lo instalado es lo del archivo, el trabajo está programado y activo, nadie más
 //     puede correr la función, y su cuenta es la de la tarjeta.
-// Uso: node tests/romper/aviso-ctp.mjs                                    (lo corre scripts/probar.mjs)
+// Uso: node tests/romper/aviso-ctp.mjs                                    (lo corre scripts/probar.mjs; con --local, sin la base viva)
 //      node tests/romper/aviso-ctp.mjs --sabotajes   le quita a la migración un candado a la vez (local) y revisa que su prueba se ponga roja
 //      node tests/romper/aviso-ctp.mjs --ensayar docs/migrations/<archivo>.sql   esa migración y sus casos contra la base viva, en una transacción que
 //        termina en RAISE: se deshace todo (Telegram va por pg_net, que encola en la transacción: no sale nada)
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { abrirBaseDeAvisos, leerLF, MX, SILENCIO, SQL_EXECUTE } from "../base-local.mjs";   // v10.84.218: la base local, compartida con la tanda telegram
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PROYECTO = "uvhardaeooaxjrrgdjwa";
 const MIGRACION = path.join(RAIZ, "docs", "migrations", "v10.84.217_aviso_a_los_300_m2.sql");
+const COMPLEMENTO = path.join(RAIZ, "docs", "migrations", "v10.84.217b_el_aviso_lo_corre_solo_la_base.sql");   // service_role tampoco la corre
 const VUELTA_ATRAS = path.join(RAIZ, "docs", "migrations", "v10.84.217_aviso_a_los_300_m2_vuelta_atras.sql");
 const iEnsayo = process.argv.indexOf("--ensayar"), SABOTAJES = process.argv.includes("--sabotajes");
-const leerLF = f => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 let res = [];
 const ok = (n, c, x = "") => { res.push({ ok: !!c, t: (c ? "PASA  " : "FALLA ") + n + (x ? "  · " + x : "") }); };
 const prueba = async (n, fn) => { try { const [c, x] = await fn(); ok(n, c, x); } catch (e) { ok(n, false, "se cayó: " + String(e.message).split("\n")[0]); } };
 
-// El disparador de public.notifications que descarta los avisos fuera de horario, como está en la base (16-dic, 21:09). La parte de la base compara.
-const SILENCIO = `
-BEGIN
-  IF NOT public.is_business_hours() THEN
-    RETURN NULL;  -- aborta INSERT silenciosamente
-  END IF;
-  RETURN NEW;
-END;
-`;
 const TEXTO = dia => `El CTP llegó a 300 m² de placa desde el mantenimiento del ${dia}. Toca llamar a Scan Pro para la visita de la póliza.`;
-const MX = f => f.replace(" ", "T") + "-06:00";   // hora de México, sin horario de verano desde 2022
+const FUNCIONES = ["public.ctp_avisar_mantenimiento()", "public.ctp_m2_desde_mantenimiento()"];
 
 // ── La parte local ──
-async function local(migracion = leerLF(MIGRACION)) {
-  const pgl = path.join(RAIZ, "..", "sygma-almacen", "node_modules", "@electric-sql", "pglite", "dist", "index.js");
-  if (!fs.existsSync(pgl)) return ok("avi-00-sin-pglite", true, "no se corrió lo local: esta copia no tiene ../sygma-almacen con PGlite");
-  const { PGlite } = await import(pathToFileURL(pgl).href);
-  const db = new PGlite();
-  const q = async (s, p) => (await db.query(s, p)).rows;
+async function local(migracion = leerLF(MIGRACION) + "\n" + leerLF(COMPLEMENTO)) {
+  const base = await abrirBaseDeAvisos(RAIZ);
+  if (!base) return ok("avi-00-sin-pglite", true, "no se corrió lo local: esta copia no tiene ../sygma-almacen con PGlite");
+  const { db, q, reloj } = base;
   await db.exec(`
-    create role anon; create role authenticated; create role service_role;
-    create schema almacen; create schema cron;
-    create table cron.job (jobid bigserial primary key, jobname text unique, schedule text, command text, active boolean not null default true);
-    create function cron.schedule(n text, c text, q text) returns bigint language sql as $$ insert into cron.job (jobname, schedule, command) values (n, c, q)
-      on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname = n returning true $$;
-    create table public.notifications (id uuid primary key default gen_random_uuid(), target_role text not null, order_id text, type text not null, message text not null,
-      reason text, by_user text, read boolean default false, created_at timestamptz default now(), by_uid uuid);
+    create schema almacen;
     create table public.ctp_maintenance (id uuid primary key default gen_random_uuid(), performed_at timestamptz not null, notes text, registered_by text,
       registered_by_uid uuid, voided_at timestamptz, voided_by text, created_at timestamptz not null default now());
     create table almacen.ctp_placas (id bigint generated always as identity primary key, hostname text not null default 'DELL', job_raw text, folio text, separacion text,
       expuesta_at timestamptz, estado text, linea_hash text not null default gen_random_uuid()::text, recibido_at timestamptz not null default now(), tamano text,
-      m2 numeric, cliente text, jid text);
-    create table public.reloj_de_la_prueba (ahora timestamptz not null); insert into public.reloj_de_la_prueba values (now());
-    create function public.reloj() returns timestamptz language sql stable as $$ select ahora from public.reloj_de_la_prueba $$;`);
-  // lo de la base, tal cual: la 189 (con el reloj de la prueba) y la 216
-  await db.exec(leerLF(path.join(RAIZ, "docs", "migrations", "v10.84.189_avisos_respetan_festivos.sql")).replace(/NOW\(\) AT TIME ZONE/g, "public.reloj() AT TIME ZONE"));
-  await db.exec(`create function public.skip_silent_window_notifications() returns trigger language plpgsql as $f$${SILENCIO}$f$;
-    create trigger trg_skip_silent_window before insert on public.notifications for each row execute function public.skip_silent_window_notifications();`);
-  await db.exec(leerLF(path.join(RAIZ, "docs", "migrations", "v10.84.216_cada_exposicion_es_placa.sql")));
+      m2 numeric, cliente text, jid text);`);
+  await db.exec(leerLF(path.join(RAIZ, "docs", "migrations", "v10.84.216_cada_exposicion_es_placa.sql")));   // v_ctp_placas, tal cual
   const vueltaAtras = leerLF(VUELTA_ATRAS);
 
-  const reloj = f => q("update public.reloj_de_la_prueba set ahora = $1::timestamptz", [MX(f)]);
   const mant = async f => (await q("insert into public.ctp_maintenance (performed_at, registered_by) values ($1::timestamptz, 'german') returning id", [MX(f)]))[0].id;
   const anular = id => q("update public.ctp_maintenance set voided_at = now(), voided_by = 'admin' where id = $1", [id]);
   const placa = (f, m2, estado = "done") => q("insert into almacen.ctp_placas (expuesta_at, m2, estado, tamano) values ($1::timestamptz, $2, $3, 'grande')", [MX(f), m2, estado]);
@@ -157,10 +133,11 @@ async function local(migracion = leerLF(MIGRACION)) {
       const a = await avisos(); if (a[0]?.message !== TEXTO("15 de " + meses[m])) malos.push(`${f}: «${(a[0]?.message || "sin aviso").slice(30, 75)}»`); }
     return [malos.length === 0, malos.join("; ") || "los 12 meses, con el mantenimiento a las 9 de la noche (en UTC ya es el 16)"]; });
 
-  await prueba("avi-20-nadie-mas-la-corre", async () => { const p = await q(`select r, has_function_privilege(r, 'public.ctp_avisar_mantenimiento()', 'EXECUTE') as a, has_function_privilege(r, 'public.ctp_m2_desde_mantenimiento()', 'EXECUTE') as m,
-      has_table_privilege(r, 'public.ctp_avisos_mantenimiento', 'SELECT') or has_table_privilege(r, 'public.ctp_avisos_mantenimiento', 'INSERT') or has_table_privilege(r, 'public.ctp_avisos_mantenimiento', 'UPDATE') or has_table_privilege(r, 'public.ctp_avisos_mantenimiento', 'DELETE') as t
-      from unnest(array['anon','authenticated']) r`); const [{ rls }] = await q("select relrowsecurity as rls from pg_class where oid = 'public.ctp_avisos_mantenimiento'::regclass");
-    return [p.every(x => !x.a && !x.m && !x.t) && rls, dice(p) + " · RLS " + rls]; });
+  // con los permisos que Supabase da de más (tests/base-local.mjs): sin ellos ésta pasaba aquí y en la base salió en rojo (service_role, avi-31, 16-dic)
+  await prueba("avi-20-nadie-mas-la-corre", async () => { const p = (await q(SQL_EXECUTE(FUNCIONES))).filter(x => x.si);
+    const t = await q(`select r, p from unnest(array['anon','authenticated']) r, unnest(array['SELECT','INSERT','UPDATE','DELETE']) p where has_table_privilege(r, 'public.ctp_avisos_mantenimiento', p)`);
+    const [{ rls }] = await q("select relrowsecurity as rls from pg_class where oid = 'public.ctp_avisos_mantenimiento'::regclass");
+    return [p.length === 0 && t.length === 0 && rls, `la corren: ${p.map(x => x.r + " " + x.f).join(", ") || "nadie más"} · tocan la tabla: ${t.map(x => x.r + " " + x.p).join(", ") || "nadie más"} · RLS ${rls}`]; });
   await prueba("avi-21-el-trabajo-cada-hora-al-25", async () => { const [j] = await q("select schedule, command, active from cron.job where jobname = 'printflow-ctp-aviso'");
     return [j?.schedule === "25 * * * *" && /^select public\.ctp_avisar_mantenimiento\(\)$/.test(j?.command) && j?.active, dice(j)]; });
   await prueba("avi-22-la-vuelta-atras-y-volver-a-aplicarla", async () => { await limpio(); await mant("2027-01-15 11:00"); await placa("2027-01-18 12:00", 120);
@@ -195,7 +172,7 @@ const sql = async s => { const { status, txt } = await pedir(s); if (status >= 3
 // el cuerpo de cada función, del archivo (lo que guarda Postgres en prosrc es ese texto, tal cual)
 const cuerpoDe = (archivo, funcion) => { const t = leerLF(archivo), i = t.indexOf("function public." + funcion + "("), a = t.indexOf("$function$", i); return i < 0 || a < 0 ? null : t.slice(a + 10, t.indexOf("$function$", a + 10)); };
 async function enLaBase() {
-  const funciones = ["ctp_m2_desde_mantenimiento", "ctp_avisar_mantenimiento"];
+  const funciones = FUNCIONES.map(f => f.slice(7, -2));
   await prueba("avi-30-lo-instalado-es-lo-del-archivo", async () => { const filas = await sql(`select proname, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in (${funciones.map(f => `'${f}'`).join(",")}, 'skip_silent_window_notifications')`);
     const malas = funciones.filter(f => (filas.find(x => x.proname === f)?.prosrc || "").replace(/\r\n/g, "\n") !== cuerpoDe(MIGRACION, f));
     const silencio = (filas.find(x => x.proname === "skip_silent_window_notifications")?.prosrc || "").replace(/\r\n/g, "\n") === SILENCIO;
@@ -280,10 +257,11 @@ const SIN = [
   ["con la fecha en UTC", "  v_dia := c.desde at time zone 'America/Mexico_City';", "  v_dia := c.desde at time zone 'UTC';", ["avi-19"]],
   ["marcando el ciclo de hoy aunque no llegue", " where maintenance_id is not null and m2 >= 300;", " where maintenance_id is not null;", ["avi-22"]],
   ["abierta a cualquiera con sesión", "revoke all on function public.ctp_avisar_mantenimiento() from public, anon, authenticated;", "revoke all on function public.ctp_avisar_mantenimiento() from public, anon;\ngrant execute on function public.ctp_avisar_mantenimiento() to authenticated;", ["avi-20"]],
+  ["sin la 217b: la llave interna la corre", "revoke execute on function public.ctp_avisar_mantenimiento(), public.ctp_m2_desde_mantenimiento() from service_role;", "", ["avi-20"]],
   ["cada noche y no cada hora", "select cron.schedule('printflow-ctp-aviso', '25 * * * *',", "select cron.schedule('printflow-ctp-aviso', '25 6 * * *',", ["avi-21"]],
 ];
 async function sabotajes() {
-  const buena = leerLF(MIGRACION); let mal = 0;
+  const buena = leerLF(MIGRACION) + "\n" + leerLF(COMPLEMENTO); let mal = 0;
   for (const [que, antes, despues, deben] of SIN) {
     if (buena.split(antes).length !== 2) { mal++; console.log(`MAL  sabotaje «${que}»: su ancla no está una vez en la migración`); continue; }
     const guardados = res; res = []; await local(buena.replace(antes, () => despues)); const rojas = res.filter(r => !r.ok).map(r => /avi-\d+/.exec(r.t)?.[0]); res = guardados;
@@ -297,7 +275,7 @@ async function sabotajes() {
 if (SABOTAJES) process.exitCode = (await sabotajes()) ? 0 : 1;
 else {
   if (iEnsayo >= 0) await ensayar(process.argv.slice(iEnsayo + 1).filter(a => !a.startsWith("--")));
-  else { await local(); await enLaBase(); }
+  else { await local(); if (!process.argv.includes("--local")) await enLaBase(); }
   for (const r of res) console.log(r.t);
   process.exitCode = res.every(r => r.ok) ? 0 : 1;
 }

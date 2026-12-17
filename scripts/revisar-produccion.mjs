@@ -30,7 +30,7 @@ const TIPOS = { js: /javascript/i, css: /^text\/css/i, png: /^image\/png/i, html
 // la función pública con tope de espera: si se queda callada, la revisión lo dice y sigue (13-dic: el 413 sin leer el cuerpo se quedaba colgado)
 const aLaFuncion = (url, init, seg = 30) => fetch(url, { ...init, signal: AbortSignal.timeout(seg * 1000) })
   .catch(e => ({ status: 0, error: e.name === "TimeoutError" ? `se quedó esperando ${seg} s` : e.message, headers: new Headers(), json: async () => null }));
-let funcionRevisada = false;
+let funcionRevisada = false, telegramRevisado = false;
 
 for (const base of DOMINIOS) {
   resultados.push("", base);
@@ -132,6 +132,17 @@ for (const base of DOMINIOS) {
         const quiza = await aLaFuncion(fn, { method: "POST", headers: { "content-type": "application/json", origin: "https://produccion.sygma.mx" }, body: JSON.stringify({ accion: "decidir", decision: "quiza" }) });
         const jq = await quiza.json().catch(() => null);
         ok(quiza.status === 400 && jq?.mensaje === "No sé qué decidiste.", "la función: decidir sin decisión dice qué falta, sin llegar a la base", quiza.error || `${quiza.status} ${JSON.stringify(jq)}`);
+      }
+    }
+
+    // 8. v10.84.218 — la función que manda los avisos a Telegram: sin el secreto de la base contesta 401 y no hace nada (ni llega a la base), también con un
+    //   cuerpo grande; y sólo acepta POST. Una vez: es la misma para los dos dominios
+    if (!telegramRevisado && fn) {
+      telegramRevisado = true;
+      const tg = fn.replace(/evidencia-publica$/, "telegram-avisos");
+      for (const [que, init, espera] of [["sin el secreto", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, 401], ["sin el secreto y con 300 KB", { method: "POST", body: "x".repeat(300 * 1024) }, 401], ["un GET", {}, 405]]) {
+        const r = await aLaFuncion(tg, init), j = await r.json().catch(() => null);
+        ok(r.status === espera && ["no", "invalido"].includes(j?.estado), `la función de Telegram: ${que} contesta ${espera}`, r.error || `contestó ${r.status} ${JSON.stringify(j)}`);
       }
     }
 
