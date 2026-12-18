@@ -12,6 +12,57 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.221c (datos) — Las ventas repetidas de Cuadra de octubre y noviembre, deshechas (OC-1029 y OC-1174) — 18-dic-2026
+
+Marcelo, 18-dic (10:24, en la conversación de PrintFlow): «Sí: cancela las órdenes repetidas de la OC-1029 y la OC-1174 hoy, y las de la OC-1314 cuando la F-437 quede cancelada ante el SAT (Central te avisa).» No cambia el código ni la base: son datos.
+
+**Qué pasaba.** Tres veces, una venta de inventario de Cuadra cuya factura había que corregir se rehízo con otra venta del carrito. La OC vieja se quedó con sus órdenes «entregadas» y su factura cancelada:
+
+| OC vieja | Factura cancelada ante el SAT | Dónde quedó la venta | Contado de más (sin IVA) |
+|---|---|---|---|
+| OC-1029 (23-oct) | F-215 (24-oct) | OC-1030 (F-217), 31 minutos después | $78,720 en octubre |
+| OC-1174 (23-nov) | F-321 (23-nov) | OC-1176 (F-324) y OC-1177 (F-325, el Soporte CH-25) | $92,630 en noviembre |
+| OC-1314 (14-dic) | F-437 (Marcelo la cancela en el portal del SAT) | OC-1353 (F-451) | $62,020 en diciembre |
+
+- PrintFlow contaba esas órdenes en el ingreso entregado, y el inventario las descontó dos veces.
+- Nadie las podía volver a facturar. Una OC de venta de inventario nace con `folios_locked`, y con eso no pasan ni «Liberar folio» de PrintFlow ni «Re-facturar» de CobranzaFlow. Ninguna función quita el bloqueo (medido y ensayado el 18-dic).
+- **Por qué Karla rehace la venta:** para una venta del carrito la app no tiene otro camino. CobranzaFlow manda arreglarla «en PrintFlow, desde la OC» (`_pasar_oc_que_frena`), y PrintFlow pide desbloquearla, cosa que ningún botón hace.
+
+**Qué se hizo** (10:28:11, por la API, como Marcelo —Dirección, firmado «admin»—, en una sola transacción de 104 ms, con el ENTRA de Central):
+- «Cancelar con su folio» (`cancel_invoiced_order`, la función de la app) en las 11 órdenes: 5 de la OC-1029 y 6 de la OC-1174.
+- Cada orden lleva su renglón en la bitácora, como lo escribe la app: «❌ Cancelada con su folio F-… · en CobranzaFlow F-… ya estaba cancelada ante el SAT; la venta quedó en la OC-… · Razón: …». No se mandaron avisos.
+- La función regresó sola lo vendido al inventario, con 11 movimientos «Reverso de inventario por cancelación de venta»: china blanco +80,000, china impreso +33,000, etiqueta colgante +25,000, soporte 3-25 +9,000, soporte CH-25 +10,000 y tarjeta de billetera +4,000. El inventario de Cuadra no es real (Marcelo, 18-dic), así que no se hizo ningún otro ajuste.
+- El puente sólo anotó `bridge_cancel_orphan_folio` por cada orden: las facturas ya estaban canceladas y no se tocó ninguna.
+- Las dos OC quedan completadas, bloqueadas y con total 0.
+
+**Cómo se probó.**
+- **Ensayo de la OC-1314** (10:18, se deshizo):
+  - Mientras su factura siga timbrada, la base frena `cancel_invoiced_order` (`guard_invoice_timbrada`: «ese total es inmutable»).
+  - Con la aceptación del SAT simulada, el bloqueo frena «Liberar folio» y «Re-facturar».
+  - Cancelar las tres órdenes deja todo lo demás igual.
+- **Ensayo de estas dos** (10:27:33, 130 ms, se deshizo). Antes de escribir, revisa que cada OC siga como se midió:
+  - la factura, cancelada ante el SAT;
+  - sus reemplazos, vivos;
+  - las órdenes, entregadas y sin partes, sin plan y sin otros movimientos.
+
+  Después de escribir, revisa:
+  - que no cambiaron las OC nuevas (OC-1030, OC-1176 y OC-1177), sus órdenes, las cinco facturas, sus pagos ni sus comisiones;
+  - que la cobranza sólo anotó el folio huérfano de cada orden;
+  - que no salió ningún aviso;
+  - que el inventario regresó exactamente lo vendido.
+
+  Al aplicar, el mismo bloque: todo o nada.
+- **Después, sólo leyendo:** las 11 órdenes están canceladas por admin. Las OC nuevas y sus facturas siguen igual: F-217, F-324 y F-325, pendientes con su saldo completo. Desde las 10:28 hay 11 movimientos de inventario, todos de esta operación, y ningún aviso.
+- Invariantes de CobranzaFlow: 111 de 111 antes y después. Central lo verificó.
+
+**Lo que hay que saber.**
+- El ingreso entregado de PrintFlow (Analytics) baja $78,720 en octubre y $92,630 en noviembre.
+- «Indicadores del mes» no cambia: el 9.1.3 no cuenta ventas de inventario, y noviembre, el único mes guardado, no mide ingreso.
+- «Lo que se llevó cada cliente del apartado» (Inventario Cuadra, v10.84.156) lee sólo las ventas (SOLD), no los reversos: sigue contando estas salidas.
+- La OC-1314 sigue igual. Se deshace de la misma forma cuando la F-437 quede cancelada ante el SAT; Central avisa.
+
+**Vuelta atrás.** No hay un botón para esto. Con el OK de Marcelo se regresaría por la base, orden por orden: la etapa, la cancelación y el reverso de inventario de cada una. El estado de antes está en esta entrada y en el historial de cada orden (`order_change_log`).
+
 ## v10.84.221b (datos) — El Flexrider con los datos del SAT de «Etiqueta colgante» — 18-dic-2026
 
 Marcelo, 18-dic (10:02, en el texto que armó Central): «Sí, ponle al producto ETIQUETA COLGANTE FLEXRIDER AZUL los datos del SAT de «Etiqueta colgante»: 55121600 · H87 · PIEZA, 1 pieza por unidad.» No cambia el código ni la base: es un dato.
@@ -34,7 +85,7 @@ update public.client_products
 
 **Lo que hay que saber.**
 - Desde la siguiente venta del carrito, el renglón del Flexrider nace con 55121600 · H87 · PIEZA. Ninguna factura ya hecha cambia; la F-451 ya traía esa clave porque Karla la corrigió a mano.
-- La F-437 se cancela ante el SAT desde CobranzaFlow: Karla la pide hoy, con motivo 02. Deshacer la OC-1314 es otra cosa y espera el OK de Marcelo.
+- La F-437 la cancela Marcelo en el portal del SAT, por el acuse, y CobranzaFlow lo detecta al consultarle al SAT. Deshacer la OC-1314 es otra cosa: va en la v10.84.221c.
 
 **Vuelta atrás**, con su OK: `update public.client_products set specs = specs - 'cfdi' where id = '9758799a-c2d6-4211-bfb3-d8e8eda0ee9a';`. La siembra vuelve a poner la clave genérica.
 
