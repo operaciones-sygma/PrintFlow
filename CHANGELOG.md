@@ -71,8 +71,21 @@ venta) sigue aquí.
   los de un producto y `falla=cambiado-una|cambiado-y-lectura|cambiado-sin-cambio` simula a otra persona o un permiso. Es de dinero (vende): sin
   segunda oportunidad.
 
-**Vuelta atrás:** promover en Vercel el despliegue de la 221, o `git revert` del commit de la pantalla y subir. La base no cambió, así que no hay nada
-que regresar allá; lo que alguien haya guardado con la ventana nueva se queda en `specs.cfdi`, que es donde la siembra ya lo lee.
+**En producción** desde el 18-dic a las 16:15:28 (READY `dpl_HMMYgfApaSCatB9T6ub4yvVGBY6c`, ba20ceb, con el YA de Central). Subieron juntos 4a26c9c y
+6d47212 (la 222), 8da87d8 (el recorrido de mover etapas, del 17-dic: sólo `tests/`) y ba20ceb (la prueba del arrastre a la franja).
+- **El primer candado** (15:04-15:22, de a 4) frenó: 4364 de 4365. partes/spl-18 cayó por un error de consola `net::ERR_NO_BUFFER_SPACE` (es de dinero,
+  sin segunda oportunidad; sola, 3 de 3) y tablero/tab-85 pasó a la segunda. tab-85 era la prueba, que arrastraba con esperas fijas; quedó arreglada en
+  ba20ceb (espera a que el destino se quede quieto y a que se anote el drop) y revisada.
+- **El segundo** (15:33-16:15, de a 2): 4365 de 4365 (72 nuevas), en 2532 s. sesion-5/ses-433 pasó a la segunda: la app no bajó `assets/react-…js`
+  (`ERR_NO_BUFFER_SPACE` a los 14 ms). Es la red de Windows; quedó revisada. Fue la tercera `ERR_NO_BUFFER_SPACE` del día, sin eventos Tcpip 4231/4266
+  (avisado a Central).
+- **Revisado en producción sin escribir:** `npm run revisar-produccion` 157 de 157; los dos dominios sirven `index-DK1HKMLG.js`, el de la compilación del
+  candado.
+
+**Vuelta atrás:** promover `dpl_6a3aCJ8Mbz9rX5SpLohHkvMSx5aP` (a60218d, la app de la 221) desde la lista de despliegues de Vercel. Deja de ser de un clic
+con el despliegue del commit de docs que anotó esto. Si no, `git revert --no-edit 6d47212 4a26c9c` y subir: ensayada en una copia aparte, sin conflictos,
+deja `src` idéntico a a60218d; el recorrido y la prueba del tablero se quedan. La base no cambió, así que no hay nada que regresar allá. Lo que alguien
+haya guardado con la ventana nueva se queda en `specs.cfdi`, que es donde la siembra ya lo lee.
 
 ## v10.84.221c (datos) — Las ventas repetidas de Cuadra de octubre y noviembre, deshechas (OC-1029 y OC-1174) — 18-dic-2026
 
