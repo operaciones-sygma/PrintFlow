@@ -7,6 +7,7 @@ import { queLigar, planParaLigar, subtotalDeFactura, cabeEnLaFactura, listaDeFol
 import { fechaEstandar, porQueEsaFecha, diaLocal as diaDeHoy, fechaEnPalabras, queNoCuenta, habilesHasta, riesgoDeFechaCorta, queSeRecorre, RECORRE_LA_OC } from "./lib/fechaEstandar.js"; // v10.84.189 — la fecha de entrega estándar (8 días hábiles, +2 por tiraje, +3 por productos), probada con Node; v10.84.192: +3 a libros, libretas y calendarios, la OC entera, la fecha en palabras y el riesgo de una fecha corta
 import { proponerPiezas, descripcionDeOrden } from "./lib/proponerPiezas.js"; // v10.84.102 — casar los conceptos de un CFDI con las órdenes del plan, probado con Node
 import { CATEGORIAS, categoriaSugerida, nombreDeCategoria, esVentaDeInventario } from "./lib/categorias.js"; // v10.84.91 — la categoría del trabajo (las reglas, una vez: la forma sugiere y la base genera su SQL de ellas)
+import { CLAVE_GENERICA, datosSatDe, camposDeDatos, camposSatDe, mismosCampos, revisarCamposSat, specsConDatosSat, textoDatosSat, paraCopiarDatosSat } from "./lib/datosSat.js"; // v10.84.222 — los datos del SAT de cada producto del catálogo, con la regla de la siembra de CobranzaFlow, probada con Node
 import { Broadcast as BroadcastIcon, Blueprint as BlueprintIcon, SquaresFour as SquaresFourIcon, ListChecks as ListChecksIcon, Plus as PlusIcon, ShoppingCart as ShoppingCartIcon, Globe as GlobeIcon, Factory as FactoryIcon, CalendarDots as CalendarDotsIcon, ListBullets as ListBulletsIcon, Archive as ArchiveIcon, ChartBar as ChartBarIcon, CurrencyDollar as CurrencyDollarIcon, Heartbeat as HeartbeatIcon, FileText as FileTextIcon, FolderOpen as FolderOpenIcon, Flask as FlaskIcon, CaretLeft as CaretLeftIcon, CaretRight as CaretRightIcon, Package as PackageIcon, Wallet as WalletIcon, DownloadSimple as DownloadSimpleIcon, DotsSixVertical as DotsSixVerticalIcon, DotsThree as DotsThreeIcon, Receipt as ReceiptIcon, Lock as LockIcon, Gear as GearIcon, Printer as PrinterIcon, Wrench as WrenchIcon, Truck as TruckIcon, Warning as WarningIcon, Trophy as TrophyIcon, CaretUp as CaretUpIcon, CaretDown as CaretDownIcon, Clock as ClockIcon, Megaphone as MegaphoneIcon, Eye as EyeIcon, NotePencil as NotePencilIcon, BellSlash as BellSlashIcon, Fire as FireIcon, User as UserIcon, CheckCircle as CheckCircleIcon, Circle as CircleIcon, Check as CheckIcon, BellRinging as BellRingingIcon, WarningOctagon as WarningOctagonIcon, Users as UsersIcon, Hourglass as HourglassIcon, WarningCircle as WarningCircleIcon, Broom as BroomIcon, Link as LinkIcon, X as XIcon, ChatCircle as ChatCircleIcon, Palette as PaletteIcon, ClipboardText as ClipboardTextIcon, Disc as DiscIcon, Envelope as EnvelopeIcon, WhatsappLogo as WhatsappLogoIcon, Camera as CameraIcon, DeviceMobile as DeviceMobileIcon, Copy as CopyIcon, BookOpen as BookOpenIcon, UserPlus as UserPlusIcon, Lightbulb as LightbulbIcon, ArrowsClockwise as ArrowsClockwiseIcon, FloppyDisk as FloppyDiskIcon, Ruler as RulerIcon, Lightning as LightningIcon, CircleHalf as CircleHalfIcon, Files as FilesIcon, Diamond as DiamondIcon, Paperclip as PaperclipIcon, Tag as TagIcon, FastForward as FastForwardIcon, Export as ExportIcon, HandPointing as HandPointingIcon, ArrowUUpLeft as ArrowUUpLeftIcon, CopySimple as CopySimpleIcon, FlowArrow as FlowArrowIcon, ArrowsLeftRight as ArrowsLeftRightIcon, Trash as TrashIcon, ClockCounterClockwise as ClockCounterClockwiseIcon, Play as PlayIcon, Ticket as TicketIcon, TrendUp as TrendUpIcon, Drop as DropIcon, PuzzlePiece as PuzzlePieceIcon, Folder as FolderIcon, Sparkle as SparkleIcon, Tray as TrayIcon, MagnifyingGlass as MagnifyingGlassIcon, MagicWand as MagicWandIcon, Scissors as ScissorsIcon, Books as BooksIcon, ArrowsSplit as ArrowsSplitIcon, ArrowRight as ArrowRightIcon, ListNumbers as ListNumbersIcon, XCircle as XCircleIcon, Phone as PhoneIcon, Bank as BankIcon, CreditCard as CreditCardIcon, Money as MoneyIcon, Sun as SunIcon, Alarm as AlarmIcon, Mouse as MouseIcon, Target as TargetIcon, PushPin as PushPinIcon, HandWaving as HandWavingIcon, Divide as DivideIcon, UploadSimple as UploadSimpleIcon, Medal as MedalIcon, Command as CommandIcon, SignOut as SignOutIcon, Info as InfoIcon } from "@phosphor-icons/react";
 // v10.81.7 — CTP contador: cierre de los P3 restantes del scan (wf wzsz8pawt). Se retiró código muerto
 //   (aCh/aGr/live/agg + prop `plates`, residuo del cálculo por plate_log previo a v10.81.0; el m² del ciclo
@@ -2598,12 +2599,15 @@ const db = {
   },
   // v10.84.167 — el precio de lista y el nombre en la factura de un producto del catálogo. Sólo si nadie lo cambió desde que se leyó (updated_at; el
   //   disparador de la tabla lo pone en cada cambio) y confirmando que se guardó: sin renglón de vuelta, no se guardó (la regla 2)
+  // v10.84.222 — devuelve el renglón como lo dejó la base (con sus datos del SAT y su nueva hora: el carrito deja de frenar con lo que de verdad se guardó),
+  //   y «alguien más lo cambió» lleva su código (PF_CAMBIADO): la ventana ofrece «Volver a leer» (antes, «ciérralo y vuelve a abrirlo» traía lo mismo)
   async guardarPrecioDeProducto(producto, {unit_price, specs}) {
     let q=supabase.from("client_products").update({unit_price,specs}).eq("id",producto.id);
     q=producto.updated_at?q.eq("updated_at",producto.updated_at):q.is("updated_at",null);
-    const {data,error}=await q.select("id");
+    const {data,error}=await q.select("id,unit_price,specs,updated_at");
     if(error)throw new Error(error.message);
-    if(!data||data.length===0)throw new Error("Alguien más cambió este producto mientras lo editabas: ciérralo y vuelve a abrirlo");
+    if(!data||data.length===0)throw Object.assign(new Error("Alguien más cambió este producto mientras lo editabas"),{code:"PF_CAMBIADO"});
+    return data[0];
   },
   // v10.46.0 — Karla carga orden a stock desde InvoiceModal (3ra opción Cuadra)
   async loadOrderToStock({order_id, client_product_id, user}) {
@@ -7118,6 +7122,11 @@ function InventoryModal({onClose, user, userLogin, clients, showToast, onOpenInv
     setLectura({productos:bien(prods),movimientos:bien(movs),clientes:bien(scs),historial:bien(hist),apartado:bien(apar)});
     setLoading(false);
   };
+  // v10.84.222 — sólo el catálogo, sin tapar la ventana con el esqueleto: «Volver a leer» de «Precio y nombre» y de la ventana del carrito. Si falla, lanza
+  //   (quien lo pidió lo dice) y lo de antes se queda. Y lo que guardó una de esas ventanas entra al catálogo tal como lo devolvió la base
+  const [releidoDe,setReleidoDe]=useState(null);
+  const recargarProductos=async()=>{const ps=await db.loadClientProducts();setProducts(ps);setLectura(l=>({...l,productos:true}));return ps};
+  const productoGuardado=fila=>{if(fila&&fila.id)setProducts(ps=>ps.map(x=>x.id===fila.id?{...x,...fila}:x))};
   // v10.84.130 — quitar del catálogo con la pregunta en la app (antes confirm() del navegador) y una sola vez aunque haya doble clic
   const quitarDelCatalogo=async p=>{
     if(quitandoRef.current)return; quitandoRef.current=true; setQuitando(true);
@@ -7204,6 +7213,11 @@ function InventoryModal({onClose, user, userLogin, clients, showToast, onOpenInv
                         {/* v10.84.167 — su precio de lista (por kilo o por pieza: con él arranca la venta) y cómo sale en la factura */}
                         <div style={{fontSize:12,color:textoPrecioDeLista(p)?C.tx:C.wnTx,marginTop:4,fontWeight:600}}>{textoPrecioDeLista(p)||"Sin precio de lista"}</div>
                         <div style={{fontSize:11,color:C.t2,marginTop:2,overflowWrap:"anywhere"}}>En la factura: {nombreEnFactura(p)||<>{p.name} <span style={{color:C.t2}}>(el del catálogo)</span></>}{(()=>{const m=(p.specs&&p.specs.nombre_factura_cliente)||{};const otros=Object.keys(m).filter(k=>String(m[k]||"").trim());return otros.length?" · otro para "+otros.map(k=>clientName(k)).join(", "):null})()}</div>
+                        {/* v10.84.222 — sus datos del SAT (con ellos sale en la factura; sin ellos, o si no sirven, el carrito no lo vende como factura). A quien
+                            los puede poner se le dice dónde */}
+                        {(()=>{const d=datosSatDe(p.specs),hay=!revisarCamposSat(camposSatDe(p.specs)).vacio,pone=user==="admin"||user==="karla";
+                          return <div data-sat-producto style={{fontSize:11,color:d?C.t2:C.wnTx,fontWeight:d?400:600,marginTop:2,overflowWrap:"anywhere"}}>{d?"Para el SAT: "+textoDatosSat(d)
+                            :(hay?"Sus datos del SAT no sirven":"Sin datos del SAT")+": el carrito no lo vende como factura"+(pone?" (se ponen en «Precio y nombre»)":"")}</div>})()}
                       </div>
                       <div style={{textAlign:"right"}}>
                         <div style={{fontSize:18,fontWeight:800,color:p.stock_actual>0?C.emrInk:C.dnInk}}>{p.stock_actual}</div>
@@ -7301,20 +7315,24 @@ function InventoryModal({onClose, user, userLogin, clients, showToast, onOpenInv
         </div>
       }
     </div>
-    {editing?.mode==="new"&&<ProductFormModal clients={clients} userLogin={userLogin} onSave={async row=>{
+    {editing?.mode==="new"&&<ProductFormModal clients={clients} catalogo={products} userLogin={userLogin} onSave={async row=>{
       try{await db.saveClientProduct(row);showToast("✅ Producto agregado al catálogo");setEditing(null);await reload()}
       catch(e){showToast("❌ "+e.message,"error")}
     }} onClose={()=>setEditing(null)}/>}
     {/* v10.84.167 — el precio de lista y el nombre en la factura; con key por producto (la regla 14). Guarda sólo si nadie lo cambió desde que se abrió */}
-    {editing?.mode==="precio"&&<PrecioDeProductoModal key={editing.product.id} producto={editing.product}
-      clientes={editing.product.stock_pool_id?stockClients.filter(c=>c.stock_pool_id===editing.product.stock_pool_id):[]}
-      onGuardado={async()=>{showToast("Precio y nombre guardados: "+editing.product.name);setEditing(null);await reload()}} onClose={()=>setEditing(null)}/>}
+    {/* v10.84.222 — sobre el producto VIVO del catálogo (la regla 14) y con su hora en la llave: «Volver a leer» la vuelve a montar con lo de ahora */}
+    {editing?.mode==="precio"&&(()=>{const pv=products.find(x=>x.id===editing.product.id)||editing.product;
+      return <PrecioDeProductoModal key={pv.id+"@"+(pv.updated_at||"")} producto={pv} catalogo={products} releido={releidoDe===pv.id}
+        clientes={pv.stock_pool_id?stockClients.filter(c=>c.stock_pool_id===pv.stock_pool_id):[]}
+        onVolverALeer={async()=>{const ps=await recargarProductos();setReleidoDe(pv.id);return ps.find(x=>x.id===pv.id)||null}}
+        onGuardado={async fila=>{showToast("Guardado: "+pv.name);productoGuardado(fila);setReleidoDe(null);setEditing(null);await reload()}} onClose={()=>{setReleidoDe(null);setEditing(null)}}/>})()}
     {editing?.mode==="adjust"&&<AdjustStockModal product={editing.product} userLogin={userLogin} onSave={async(qty,notes)=>{
       try{await db.recordStockMovement({client_product_id:editing.product.id,kind:"ADJUST",qty,notes,created_by:userLogin||user});showToast("✅ Ajuste registrado");setEditing(null);await reload()}
       catch(e){showToast(humanizeStockError(e),"error")}
     }} onClose={()=>setEditing(null)}/>}
     {/* v10.55.0 — Carrito de venta batch: N productos + folio fiscal compartido */}
-    {editing?.mode==="bulk_sell"&&<BulkSellModal products={products} userLogin={userLogin} showToast={showToast} onSuccess={()=>{setEditing(null);reload().catch(e=>console.warn("[InventoryModal] post-bulk reload:",e))}} onClose={()=>setEditing(null)}/>}
+    {editing?.mode==="bulk_sell"&&<BulkSellModal products={products} userLogin={userLogin} showToast={showToast} onSuccess={()=>{setEditing(null);reload().catch(e=>console.warn("[InventoryModal] post-bulk reload:",e))}} onClose={()=>setEditing(null)}
+      onProductoGuardado={productoGuardado} onRecargarProductos={recargarProductos}/>}
     {editing?.mode==="sell"&&<SellFromStockModal product={editing.product} userLogin={userLogin} onSell={async args=>{
       try{
         // v10.46.0 — sell_from_stock RETURNS orders (la orden creada).
@@ -7339,14 +7357,22 @@ function InventoryModal({onClose, user, userLogin, clients, showToast, onOpenInv
   </div>;
 }
 
-function ProductFormModal({clients, userLogin, onSave, onClose}) {
-  useEscClose(onClose);
+// v10.84.222 — EL ALTA TAMBIÉN PIDE LOS DATOS DEL SAT (opcionales, con «Copiar de otro producto»): así nació el Flexrider el 23-nov, sin ellos, y la F-437
+//   salió con la clave genérica. Sin datos se puede dar de alta (el carrito no lo vende como factura hasta que los tenga); a medias, no. Y es un diálogo con
+//   su nombre: el foco entra, el Tab no se sale y Esc con algo escrito pregunta (antes cerraba y se perdía lo capturado).
+function ProductFormModal({clients, catalogo=[], userLogin, onSave, onClose}) {
   const [clientId,setClientId]=useState("");
   const [name,setName]=useState("");
   const [sku,setSku]=useState("");
   // v10.84.167 — vuelven el precio (de lista, por pieza: con él arranca la venta del carrito) y el nombre en la factura (cómo lo pide el cliente)
   const [precio,setPrecio]=useState("");
   const [nombreFactura,setNombreFactura]=useState("");
+  const [sat,setSat]=useState(()=>camposDeDatos(null));   // v10.84.222
+  const [preguntaSalir,setPreguntaSalir]=useState(false);
+  useDevolverFoco();
+  const clienteRef=useRef(null), seguirRef=useRef(null);
+  useEffect(()=>{clienteRef.current?.focus({preventScroll:true})},[]);
+  useEffect(()=>{if(preguntaSalir)seguirRef.current?.focus({preventScroll:true})},[preguntaSalir]);
   // v10.46.0 — Quitado campo "Precio unitario" del form (poco usado, lo captura SellFromStockModal).
   // v10.42.1 — `clients` del App se deriva de las órdenes (no incluye id ni billing_mode).
   // Cargamos los clientes stock vía RPC list_stock_clients (schema cobranza no expuesto a PostgREST).
@@ -7366,13 +7392,16 @@ function ProductFormModal({clients, userLogin, onSave, onClose}) {
   },[]);
   const pr=precio.trim();
   const errPrecio=pr===""?null:/^-/.test(pr)?"El precio no puede ser negativo":precioValido(pr)==null?"Escribe el precio con números, hasta 4 decimales y sin comas":null;
-  const canSave=clientId&&name.trim()&&!errPrecio;
-  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000}}>
-    <div style={{background:C.bg,borderRadius:20,padding:22,maxWidth:440,width:"94%"}}>
-      <h3 style={{display:"flex",alignItems:"center",gap:8,fontSize:16,fontWeight:800,margin:"0 0 14px"}}><PlusIcon size={17} weight="bold"/>Nuevo Producto al Catálogo</h3>
+  const revSat=revisarCamposSat(sat);   // v10.84.222 — vacío se puede; a medias o mal escrito, no
+  const canSave=clientId&&name.trim()&&!errPrecio&&(revSat.vacio||!!revSat.datos);
+  const algoEscrito=!!(clientId||name.trim()||sku.trim()||pr||nombreFactura.trim()||!revSat.vacio);
+  useEscClose(()=>{if(preguntaSalir){setPreguntaSalir(false);return}if(algoEscrito){setPreguntaSalir(true);return}onClose()});
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:20}}>
+    <div role="dialog" aria-modal="true" aria-labelledby="pf-nuevo-titulo" onKeyDown={atraparTab} style={{background:C.bg,borderRadius:20,padding:22,maxWidth:480,width:"100%",maxHeight:"92vh",overflowY:"auto"}}>
+      <h3 id="pf-nuevo-titulo" style={{display:"flex",alignItems:"center",gap:8,fontSize:16,fontWeight:800,margin:"0 0 14px"}}><PlusIcon size={17} weight="bold" aria-hidden="true"/>Nuevo Producto al Catálogo</h3>
       <div style={{marginBottom:10}}>
-        <label style={lbl}>Cliente (stock) *</label>
-        <select style={inp} value={clientId} onChange={e=>setClientId(e.target.value)} disabled={loadingClients||stockClients.length===0}>
+        <label style={lbl} htmlFor="pf-nuevo-cliente">Cliente (stock) *</label>
+        <select id="pf-nuevo-cliente" ref={clienteRef} style={{...inp,outline:undefined}} value={clientId} onChange={e=>setClientId(e.target.value)} disabled={loadingClients||stockClients.length===0}>
           <option value="">{loadingClients?"Cargando…":(stockClients.length===0?"— sin clientes stock —":"Selecciona cliente…")}</option>
           {stockClients.map(c=><option key={c.id} value={c.id}>{c.name}{c.pool_name?" · pool "+c.pool_name:""}</option>)}
         </select>
@@ -7385,10 +7414,10 @@ function ProductFormModal({clients, userLogin, onSave, onClose}) {
         })()}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
-        <div><label style={lbl}>Nombre *</label><input style={inp} value={name} onChange={e=>setName(e.target.value)} placeholder="ej. Tarjeta Presentación A"/></div>
-        <div><label style={lbl}>SKU</label><input style={inp} value={sku} onChange={e=>setSku(e.target.value.toUpperCase())} placeholder="CUA-001"/></div>
+        <div><label style={lbl} htmlFor="pf-nuevo-nombre">Nombre *</label><input id="pf-nuevo-nombre" style={inp} value={name} onChange={e=>setName(e.target.value)} placeholder="ej. Tarjeta Presentación A"/></div>
+        <div><label style={lbl} htmlFor="pf-nuevo-sku">SKU</label><input id="pf-nuevo-sku" style={inp} value={sku} onChange={e=>setSku(e.target.value.toUpperCase())} placeholder="CUA-001"/></div>
       </div>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1.4fr",gap:10,marginBottom:16}}>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1.4fr",gap:10,marginBottom:12}}>
         <div>
           <label style={lbl} htmlFor="pf-nuevo-precio">Precio de lista (por pieza, sin IVA)</label>
           <input id="pf-nuevo-precio" style={{...inp,fontFamily:"'Geist Mono',monospace",boxShadow:"0 0 0 1px "+(errPrecio?C.dnInk:C.bd)}} type="text" inputMode="decimal" autoComplete="off" value={precio} onChange={e=>setPrecio(e.target.value.replace(/[$\s]/g,""))} placeholder="Opcional" aria-invalid={!!errPrecio||undefined} aria-describedby="pf-nuevo-precio-nota"/>
@@ -7399,6 +7428,17 @@ function ProductFormModal({clients, userLogin, onSave, onClose}) {
           <input id="pf-nuevo-nombre-factura" style={inp} value={nombreFactura} onChange={e=>setNombreFactura(e.target.value)} placeholder={name.trim()||"Igual que el nombre"} maxLength={1000}/>
         </div>
       </div>
+      {/* v10.84.222 — los datos del SAT, opcionales: sin ellos el carrito no lo vende como factura hasta que los tenga */}
+      <fieldset style={{border:"none",padding:0,margin:"0 0 16px",minWidth:0}}>
+        <legend style={{...lbl,marginBottom:4,padding:0}}>Datos del SAT (para la factura)</legend>
+        <div style={{fontSize:11,color:C.t2,marginBottom:8,lineHeight:1.4}}>Sin ellos se da de alta, pero el carrito no lo vende como factura hasta que los tenga.</div>
+        <CamposDatosSat idBase="pf-nuevo-sat" campos={sat} onChange={setSat} catalogo={catalogo}/>
+      </fieldset>
+      {preguntaSalir&&<div role="alertdialog" aria-labelledby="pf-nuevo-salir" style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:12,padding:"8px 10px",borderRadius:8,background:C.wn+"14",border:"1px solid "+C.wn+"55"}}>
+        <span id="pf-nuevo-salir" style={{flex:1,minWidth:180,fontSize:12,fontWeight:600,color:C.wnTx}}>¿Salir sin guardar? Se pierde lo que escribiste.</span>
+        <button ref={seguirRef} onClick={()=>setPreguntaSalir(false)} style={{...bs(C.ac),padding:"6px 12px"}}>Seguir editando</button>
+        <button onClick={()=>{setPreguntaSalir(false);onClose()}} style={{...bs(C.bg,C.dnInk),padding:"6px 12px",border:"1px solid "+C.dn+"55"}}>Salir sin guardar</button>
+      </div>}
       <div style={{display:"flex",gap:8}}>
         <button onClick={onClose} style={{...bt(C.sf,C.t2),flex:1,justifyContent:"center",border:"0.5px solid "+C.bd}}>Cancelar</button>
         <button onClick={()=>{
@@ -7410,7 +7450,11 @@ function ProductFormModal({clients, userLogin, onSave, onClose}) {
           const payload=sel?.stock_pool_id
             ? {client_id:null,stock_pool_id:sel.stock_pool_id,name:name.trim(),sku:sku.trim()||null,unit_price,created_by:userLogin||null}
             : {client_id:clientId,stock_pool_id:null,name:name.trim(),sku:sku.trim()||null,unit_price,created_by:userLogin||null};
-          if(nombreFactura.trim())payload.specs={nombre_factura:nombreFactura.trim()};
+          // v10.84.222 — el nombre en la factura y los datos del SAT van en specs; sin ninguno, no se manda (la base pone {})
+          let specs={};
+          if(nombreFactura.trim())specs.nombre_factura=nombreFactura.trim();
+          if(revSat.datos)specs=specsConDatosSat(specs,revSat.datos);
+          if(Object.keys(specs).length)payload.specs=specs;
           onSave(payload);
         }} disabled={!canSave} style={{...bt(C.emr),flex:1,justifyContent:"center",opacity:canSave?1:.4,cursor:canSave?"pointer":"not-allowed"}}><FloppyDiskIcon size={14} weight="bold"/>Guardar</button>
       </div>
@@ -7418,68 +7462,168 @@ function ProductFormModal({clients, userLogin, onSave, onClose}) {
   </div>;
 }
 
+// v10.84.222 — LOS DATOS DEL SAT DE UN PRODUCTO (el camino del carrito, parte 3; Marcelo, 18-dic-2026): la clave del producto, la clave de unidad, el
+//   nombre de la unidad y cuántas piezas lleva una unidad, con «Copiar de otro producto». La regla es la de la siembra de CobranzaFlow (src/lib/datosSat.js):
+//   lo que aquí sirve, allá sale con su clave. La misma forma en las tres puertas: «Precio y nombre», la ventana del carrito («Ponerle sus datos») y el alta.
+//   `mostrarErrores`: lo mal escrito se dice campo por campo (lo vacío, no: vacío es «sin datos del SAT»).
+function CamposDatosSat({idBase, campos, onChange, catalogo, productoId=null, unidadesPorKilo=null, disabled=false, copiarRef=null, claveRef=null, mostrarErrores=true}) {
+  const opciones=useMemo(()=>paraCopiarDatosSat(catalogo,productoId),[catalogo,productoId]);
+  const [elegido,setElegido]=useState("");   // de cuál se copió: se olvida en cuanto se escribe a mano
+  const r=revisarCamposSat(campos,{unidadesPorKilo});
+  const cambiar=(k,v)=>{setElegido("");onChange({...campos,[k]:v})};
+  const AYUDA={clave:"8 números, como 55121600",claveUnidad:"Como H87 (pieza), KGM (kilo) o T3 (millar)",unidad:"Opcional: PIEZA, KILOGRAMOS, MILLAR…",piezas:"Vacío es 1; 80 si va por kilo, 1000 si va por millar"};
+  const campo=(k,etq,extra={})=>{
+    const id=idBase+"-"+k, e=mostrarErrores&&!r.vacio?r.errores[k]:null;
+    return <div style={{minWidth:0}}>
+      <label style={lbl} htmlFor={id}>{etq}</label>
+      <input id={id} ref={extra.ref||undefined} style={{...inp,fontSize:12,padding:"8px 10px",fontFamily:extra.mono?"'Geist Mono',monospace":inp.fontFamily,boxShadow:"0 0 0 1px "+(e?C.dnInk:C.bd)}}
+        value={campos[k]} onChange={ev=>cambiar(k,extra.mayusculas?ev.target.value.toUpperCase():ev.target.value)} disabled={disabled} autoComplete="off"
+        inputMode={extra.inputMode} maxLength={extra.maxLength} placeholder={extra.placeholder} aria-invalid={!!e||undefined} aria-describedby={id+"-nota"}/>
+      <div id={id+"-nota"} style={{fontSize:11,marginTop:3,color:e?C.dnInk:C.t2,fontWeight:e?600:400,lineHeight:1.35}}>{e||AYUDA[k]}</div>
+    </div>;
+  };
+  const deCual=elegido?opciones.find(o=>o.id===elegido):null;
+  return <div data-datos-sat>
+    {opciones.length>0&&<div style={{marginBottom:10}}>
+      <label style={lbl} htmlFor={idBase+"-copiar"}>Copiar de otro producto</label>
+      <select id={idBase+"-copiar"} ref={copiarRef||undefined} style={{...inp,outline:undefined,fontSize:12,padding:"8px 10px"}} value={elegido} disabled={disabled}
+        onChange={e=>{const o=opciones.find(x=>x.id===e.target.value);setElegido(o?o.id:"");if(o)onChange(camposDeDatos(o.datos))}}>
+        <option value="">Elegir de cuál…</option>
+        {opciones.map(o=><option key={o.id} value={o.id}>{o.nombre} — {textoDatosSat(o.datos)}</option>)}
+      </select>
+      {deCual&&<div role="status" style={{fontSize:11,color:C.t2,marginTop:3,overflowWrap:"anywhere"}}>Copiados de «{deCual.nombre}»: revísalos antes de guardar.</div>}
+    </div>}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:"8px 10px"}}>
+      {campo("clave","Clave del producto",{ref:claveRef,mono:true,inputMode:"numeric",maxLength:20,placeholder:"55121600"})}
+      {campo("claveUnidad","Clave de unidad",{mono:true,mayusculas:true,maxLength:10,placeholder:"H87"})}
+      {campo("unidad","Nombre de la unidad",{maxLength:60,placeholder:"PIEZA"})}
+      {campo("piezas","Piezas por unidad",{mono:true,inputMode:"decimal",maxLength:20,placeholder:"1"})}
+    </div>
+    {r.avisos.map(a=><div key={a} role="status" style={{display:"flex",gap:6,alignItems:"flex-start",marginTop:8,padding:"6px 10px",borderRadius:8,background:C.wn+"12",border:"1px solid "+C.wn+"40",fontSize:11.5,color:C.wnTx,fontWeight:600,lineHeight:1.4}}><WarningIcon size={12} weight="fill" style={{flexShrink:0,marginTop:2}} aria-hidden="true"/>{a}</div>)}
+  </div>;
+}
+
 // v10.84.167 — EL PRECIO DE LISTA Y EL NOMBRE EN LA FACTURA de un producto del catálogo (Marcelo, 22-oct-2026: «Nosotros lo conocemos como china, pero
 //   el cliente a veces lo pide con nombre en la factura»). El precio es por kilo si el producto se vende por kilo (specs.sell_unit) y por pieza si no: con
 //   él arranca cada renglón del carrito. El nombre es el que la base pone en la descripción de la venta (auto_description) y cada cliente del apartado
 //   puede tener el suyo (specs.nombre_factura_cliente). Lo demás de specs (los kilos) se conserva. Esc o el clic afuera con algo escrito preguntan.
-function PrecioDeProductoModal({producto, clientes, onGuardado, onClose}) {
+// v10.84.222 — Y SUS DATOS DEL SAT (el camino del carrito, parte 3), con «Copiar de otro producto». Con `soloSat` es la ventana del carrito («Ponerle sus
+//   datos»): sólo los datos del SAT (el precio del renglón ya está en el carrito) y vacía no se guarda. Lo guardado que no sirve se dice y, si no se toca, se
+//   queda como estaba: cambiar el precio no obliga a corregirlo. Si alguien más cambió el producto, «Volver a leer» trae lo de ahora (antes decía «ciérralo
+//   y vuelve a abrirlo», y al volver a abrirlo traía lo mismo de antes: no se podía guardar hasta cerrar el inventario).
+function PrecioDeProductoModal({producto, clientes=[], catalogo=[], soloSat=false, releido=false, onGuardado, onVolverALeer, onClose}) {
   const porKilo = porUnidadDeVenta(producto.specs)==="kg";
   const specs0 = producto.specs && typeof producto.specs==="object" ? producto.specs : {};
+  const upk = porKilo ? (Number(specs0.units_per_kg)||null) : null;
   const [inicial] = useState(()=>({
     precio: producto.unit_price==null ? "" : String(producto.unit_price),
     nombre: String(specs0.nombre_factura||""),
-    porCliente: Object.fromEntries(clientes.map(c=>[c.id, String((specs0.nombre_factura_cliente||{})[c.id]||"")]))
+    porCliente: Object.fromEntries(clientes.map(c=>[c.id, String((specs0.nombre_factura_cliente||{})[c.id]||"")])),
+    sat: camposSatDe(specs0)
   }));
   const [precio,setPrecio]=useState(inicial.precio);
   const [nombre,setNombre]=useState(inicial.nombre);
   const [porCliente,setPorCliente]=useState(inicial.porCliente);
+  const [sat,setSat]=useState(inicial.sat);
   const [busy,setBusy]=useState(false);
   const busyRef=useRef(false);
   const [error,setError]=useState("");
+  const [conflicto,setConflicto]=useState(false);       // v10.84.222 — la base dijo que alguien más lo cambió
+  const [leyendo,setLeyendo]=useState(false), [errorLeer,setErrorLeer]=useState("");
   const [preguntaSalir,setPreguntaSalir]=useState(false);
   useDevolverFoco();
-  const precioRef=useRef(null), seguirRef=useRef(null);
-  useEffect(()=>{precioRef.current?.focus({preventScroll:true})},[]);
+  const precioRef=useRef(null), seguirRef=useRef(null), copiarRef=useRef(null), claveRef=useRef(null);
+  useEffect(()=>{(soloSat?(copiarRef.current||claveRef.current):precioRef.current)?.focus({preventScroll:true})},[]);
   useEffect(()=>{if(preguntaSalir)seguirRef.current?.focus({preventScroll:true})},[preguntaSalir]);
   const p=precio.trim();
-  const errPrecio=p===""?null:/^-/.test(p)?"El precio no puede ser negativo":precioValido(p)==null?"Escribe el precio con números, hasta 4 decimales y sin comas":null;
-  const cambio=precio!==inicial.precio||nombre!==inicial.nombre||clientes.some(c=>(porCliente[c.id]||"")!==(inicial.porCliente[c.id]||""));
+  const errPrecio=soloSat||p===""?null:/^-/.test(p)?"El precio no puede ser negativo":precioValido(p)==null?"Escribe el precio con números, hasta 4 decimales y sin comas":null;
+  // v10.84.222 — los datos del SAT: lo que hay guardado, lo escrito y si sirve
+  const satHabia=!revisarCamposSat(inicial.sat).vacio, satServia=!!datosSatDe(specs0);
+  const satCambio=!mismosCampos(sat,inicial.sat);
+  const revSat=revisarCamposSat(sat,{unidadesPorKilo:upk});
+  const errSat=(soloSat||satCambio)&&!revSat.vacio&&!revSat.datos;   // lo escrito no sirve: no se guarda
+  const satVacioSolo=soloSat&&revSat.vacio;                          // desde el carrito, vacía no tiene caso
+  const cambioPrecioNombre=!soloSat&&(precio!==inicial.precio||nombre!==inicial.nombre||clientes.some(c=>(porCliente[c.id]||"")!==(inicial.porCliente[c.id]||"")));
+  const cambio=cambioPrecioNombre||satCambio;
   const salir=()=>{if(busyRef.current)return;if(cambio){setPreguntaSalir(true);return}onClose()};
   useEscClose(()=>{if(busyRef.current)return;if(preguntaSalir){setPreguntaSalir(false);return}salir()});
+  const puedeGuardar=!busy&&!errPrecio&&!errSat&&!satVacioSolo&&!conflicto;
   const guardar=async()=>{
-    if(busyRef.current||errPrecio)return;
+    if(busyRef.current||!puedeGuardar)return;
     if(!cambio){onClose();return}
     busyRef.current=true;setBusy(true);setError("");
-    const specs={...specs0};
-    const n=nombre.trim();if(n)specs.nombre_factura=n;else delete specs.nombre_factura;
-    const m={};
-    // el nombre de un cliente que ya no está en el apartado se conserva: no se ve aquí, pero abrir el diálogo no lo borra
-    for(const [k,v] of Object.entries(specs0.nombre_factura_cliente||{}))if(!clientes.some(c=>c.id===k)&&String(v||"").trim())m[k]=String(v).trim();
-    for(const c of clientes){const v=(porCliente[c.id]||"").trim();if(v)m[c.id]=v}
-    if(Object.keys(m).length)specs.nombre_factura_cliente=m;else delete specs.nombre_factura_cliente;
-    try{await db.guardarPrecioDeProducto(producto,{unit_price:p===""?null:precioValido(p),specs});await onGuardado()}
-    catch(e){console.warn("[PrecioDeProductoModal]",e);setError("No se guardó: "+motivoDeLaBase(e))}
+    let specs={...specs0};
+    if(!soloSat){
+      const n=nombre.trim();if(n)specs.nombre_factura=n;else delete specs.nombre_factura;
+      const m={};
+      // el nombre de un cliente que ya no está en el apartado se conserva: no se ve aquí, pero abrir el diálogo no lo borra
+      for(const [k,v] of Object.entries(specs0.nombre_factura_cliente||{}))if(!clientes.some(c=>c.id===k)&&String(v||"").trim())m[k]=String(v).trim();
+      for(const c of clientes){const v=(porCliente[c.id]||"").trim();if(v)m[c.id]=v}
+      if(Object.keys(m).length)specs.nombre_factura_cliente=m;else delete specs.nombre_factura_cliente;
+    }
+    // v10.84.222 — los datos del SAT sólo se escriben si se cambiaron (lo guardado que no se tocó se queda tal cual, aunque no sirva)
+    if(satCambio)specs=specsConDatosSat(specs,revSat.vacio?null:revSat.datos);
+    const unit_price=soloSat?producto.unit_price:(p===""?null:precioValido(p));
+    try{const fila=await db.guardarPrecioDeProducto(producto,{unit_price,specs});await onGuardado(fila)}
+    catch(e){console.warn("[PrecioDeProductoModal]",e);
+      if(e?.code==="PF_CAMBIADO"||/Alguien más cambió/.test(String(e?.message||"")))setConflicto(true);   // v10.84.222 — con su salida
+      else setError("No se guardó: "+motivoDeLaBase(e))}
     finally{busyRef.current=false;setBusy(false)}
   };
-  return <div onClick={salir} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:20}}>
-    <div role="dialog" aria-modal="true" aria-busy={busy} aria-labelledby="pf-precio-titulo" onKeyDown={atraparTab} onClick={e=>e.stopPropagation()} style={{background:C.bg,borderRadius:20,padding:22,maxWidth:480,width:"100%",maxHeight:"92vh",overflowY:"auto"}}>
-      <h3 id="pf-precio-titulo" style={{fontSize:16,fontWeight:800,margin:"0 0 4px",overflowWrap:"anywhere"}}>Precio y nombre · {producto.name}</h3>
-      <div style={{fontSize:12,color:C.t2,marginBottom:14,lineHeight:1.45}}>Con este precio arranca cada venta del carrito, y ahí se puede cambiar. El nombre es el que sale en la factura.</div>
+  // v10.84.222 — «Volver a leer»: quien abrió esta ventana relee el catálogo y la vuelve a montar con lo de ahora (lo escrito aquí se pierde: lo dice). Si
+  //   regresa con la misma hora, nadie lo había cambiado: la base no guardó por otra cosa (un permiso) y eso es lo que se dice, no «alguien más»
+  const volverALeer=async()=>{
+    if(leyendo||!onVolverALeer)return;
+    setLeyendo(true);setErrorLeer("");
+    try{
+      const fresco=await onVolverALeer();
+      if(fresco&&fresco.updated_at===producto.updated_at){setConflicto(false);setError("No se guardó, y nadie más lo había cambiado: la base no lo dejó (puede ser un permiso). Avísale a Dirección.")}
+    }catch(e){setErrorLeer(motivoDeLaBase(e))}finally{setLeyendo(false)}
+  };
+  const titulo=soloSat?"Datos del SAT · "+producto.name:"Precio y nombre · "+producto.name, idTitulo=soloSat?"pf-sat-titulo":"pf-precio-titulo";
+  const camposSat=<CamposDatosSat idBase={soloSat?"pf-sat":"pf-precio-sat"} campos={sat} onChange={v=>{setSat(v);setError("")}} catalogo={catalogo} productoId={producto.id}
+    unidadesPorKilo={upk} disabled={busy||conflicto} copiarRef={copiarRef} claveRef={claveRef} mostrarErrores={soloSat||satCambio||satHabia}/>;
+  // lo guardado que no sirve, sin tocar: se dice (la factura saldría con la genérica) y no frena el precio
+  const satNoServia=satHabia&&!satServia&&!satCambio;
+  return <div onClick={salir} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:soloSat?1010:1000,padding:20}}>
+    <div role="dialog" aria-modal="true" aria-busy={busy} aria-labelledby={idTitulo} onKeyDown={atraparTab} onClick={e=>e.stopPropagation()} style={{background:C.bg,borderRadius:20,padding:22,maxWidth:soloSat?520:480,width:"100%",maxHeight:"92vh",overflowY:"auto"}}>
+      <h3 id={idTitulo} style={{fontSize:16,fontWeight:800,margin:"0 0 4px",overflowWrap:"anywhere"}}>{titulo}</h3>
+      <div style={{fontSize:12,color:C.t2,marginBottom:14,lineHeight:1.45}}>{soloSat
+        ?<>Con estos datos sale en la factura. Sin ellos saldría con la clave genérica ({CLAVE_GENERICA}) y el carrito no lo vende como factura.</>
+        :<>Con este precio arranca cada venta del carrito, y ahí se puede cambiar. El nombre y los datos del SAT son con los que sale en la factura.</>}</div>
+      {releido&&<div role="status" style={{display:"flex",gap:6,alignItems:"flex-start",marginBottom:12,padding:"8px 10px",borderRadius:8,background:C.sf,border:"1px solid "+C.bd,fontSize:12,color:C.tx,lineHeight:1.45}}><InfoIcon size={13} weight="bold" style={{flexShrink:0,marginTop:2}} aria-hidden="true"/>Lo volví a leer: así está ahora. Si sigue haciendo falta, vuelve a hacer tu cambio.</div>}
+      {!soloSat&&<>
       <label style={lbl} htmlFor="pf-precio-lista">Precio de lista ({porKilo?"por kilo":"por pieza"}, sin IVA)</label>
-      <input id="pf-precio-lista" ref={precioRef} style={{...inp,fontFamily:"'Geist Mono',monospace",boxShadow:"0 0 0 1px "+(errPrecio?C.dnInk:C.bd)}} type="text" inputMode="decimal" autoComplete="off" value={precio} onChange={e=>setPrecio(e.target.value.replace(/[$\s]/g,""))} placeholder="Sin precio de lista" aria-invalid={!!errPrecio||undefined} aria-describedby="pf-precio-lista-nota" disabled={busy}/>
+      <input id="pf-precio-lista" ref={precioRef} style={{...inp,fontFamily:"'Geist Mono',monospace",boxShadow:"0 0 0 1px "+(errPrecio?C.dnInk:C.bd)}} type="text" inputMode="decimal" autoComplete="off" value={precio} onChange={e=>setPrecio(e.target.value.replace(/[$\s]/g,""))} placeholder="Sin precio de lista" aria-invalid={!!errPrecio||undefined} aria-describedby="pf-precio-lista-nota" disabled={busy||conflicto}/>
       <div id="pf-precio-lista-nota" aria-live="polite" style={{minHeight:17,fontSize:11,marginTop:4,color:errPrecio?C.dnInk:C.t2,fontWeight:errPrecio?600:400}}>{errPrecio||(p===""?"Vacío: el carrito lo pide en cada venta.":"")}</div>
       <label style={{...lbl,marginTop:10}} htmlFor="pf-nombre-factura">Nombre en la factura</label>
-      <input id="pf-nombre-factura" style={inp} value={nombre} onChange={e=>setNombre(e.target.value)} placeholder={producto.name} maxLength={1000} aria-describedby="pf-nombre-factura-nota" disabled={busy}/>
+      <input id="pf-nombre-factura" style={inp} value={nombre} onChange={e=>setNombre(e.target.value)} placeholder={producto.name} maxLength={1000} aria-describedby="pf-nombre-factura-nota" disabled={busy||conflicto}/>
       <div id="pf-nombre-factura-nota" style={{fontSize:11,color:C.t2,marginTop:4,overflowWrap:"anywhere"}}>Como lo pide el cliente. Vacío: sale «{producto.name}».</div>
       {clientes.length>1&&<fieldset style={{border:"none",padding:0,margin:"14px 0 0",minWidth:0}}>
         <legend style={{...lbl,marginBottom:4,padding:0}}>Otro nombre para un cliente (opcional)</legend>
         <div style={{fontSize:11,color:C.t2,marginBottom:8}}>Si un cliente lo pide con su propio nombre. Vacío: el de arriba.</div>
         {clientes.map(c=><div key={c.id} style={{marginBottom:8}}>
           <label htmlFor={"pf-nf-"+c.id} style={{display:"block",fontSize:11,fontWeight:600,color:C.tx,marginBottom:3,overflowWrap:"anywhere"}}>{c.name}</label>
-          <input id={"pf-nf-"+c.id} style={{...inp,fontSize:12,padding:"8px 12px"}} value={porCliente[c.id]||""} onChange={e=>{const v=e.target.value;setPorCliente(x=>({...x,[c.id]:v}))}} placeholder={nombre.trim()||producto.name} maxLength={1000} disabled={busy}/>
+          <input id={"pf-nf-"+c.id} style={{...inp,fontSize:12,padding:"8px 12px"}} value={porCliente[c.id]||""} onChange={e=>{const v=e.target.value;setPorCliente(x=>({...x,[c.id]:v}))}} placeholder={nombre.trim()||producto.name} maxLength={1000} disabled={busy||conflicto}/>
         </div>)}
       </fieldset>}
+      </>}
+      {/* v10.84.222 — los datos del SAT: en «Precio y nombre», debajo del nombre; en la ventana del carrito, solos */}
+      <fieldset data-sat-seccion style={{border:"none",padding:0,margin:soloSat?0:"16px 0 0",minWidth:0}}>
+        {!soloSat&&<legend style={{...lbl,marginBottom:4,padding:0}}>Datos del SAT (para la factura)</legend>}
+        {!soloSat&&!satHabia&&!satCambio&&<div style={{fontSize:11,color:C.wnTx,fontWeight:600,marginBottom:8,lineHeight:1.4}}>Sin datos del SAT: como factura saldría con la clave genérica ({CLAVE_GENERICA}) y el carrito no lo vende como factura.</div>}
+        {satNoServia&&<div role="status" style={{display:"flex",gap:6,alignItems:"flex-start",marginBottom:8,padding:"6px 10px",borderRadius:8,background:C.wn+"12",border:"1px solid "+C.wn+"40",fontSize:11.5,color:C.wnTx,fontWeight:600,lineHeight:1.4}}><WarningIcon size={12} weight="fill" style={{flexShrink:0,marginTop:2}} aria-hidden="true"/>Así como están guardados, sus datos del SAT no sirven: la factura saldría con la clave genérica ({CLAVE_GENERICA}). Corrígelos aquí.</div>}
+        {camposSat}
+        {satVacioSolo&&<div style={{fontSize:11.5,color:C.t2,marginTop:8}}>Escribe sus datos o cópialos de otro producto.</div>}
+      </fieldset>
       {error&&<div role="alert" style={{display:"flex",gap:6,alignItems:"flex-start",marginTop:12,padding:"8px 10px",borderRadius:8,background:C.dn+"12",border:"1px solid "+C.dn+"40",fontSize:12,fontWeight:600,color:C.dnInk}}><WarningIcon size={13} weight="fill" style={{flexShrink:0,marginTop:1}}/>{error}</div>}
+      {/* v10.84.222 — alguien más lo cambió: «Volver a leer» trae lo de ahora (y si la relectura falla, lo dice y se puede repetir) */}
+      {conflicto&&<div role="alert" style={{marginTop:12,padding:"8px 10px",borderRadius:8,background:C.wn+"12",border:"1px solid "+C.wn+"55",fontSize:12,color:C.tx,lineHeight:1.45}}>
+        <div style={{display:"flex",gap:6,alignItems:"flex-start",fontWeight:700,color:C.wnInk}}><WarningIcon size={13} weight="fill" style={{flexShrink:0,marginTop:2}} aria-hidden="true"/>Alguien más cambió este producto mientras lo editabas.</div>
+        <div style={{color:C.t2,marginTop:3}}>«Volver a leer» trae lo que tiene ahora; lo que escribiste aquí se pierde.</div>
+        {errorLeer&&<div style={{color:C.dnInk,fontWeight:600,marginTop:4}}>No se pudo volver a leer: {conPunto(errorLeer)} Inténtalo otra vez.</div>}
+        <button type="button" onClick={volverALeer} disabled={leyendo} style={{...bs(C.bg,C.tx),border:"0.5px solid "+C.bdSt,marginTop:8,cursor:leyendo?"wait":"pointer"}}>{leyendo?"Leyendo…":"Volver a leer"}</button>
+      </div>}
       {preguntaSalir&&<div role="alertdialog" aria-labelledby="pf-precio-salir" style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginTop:12,padding:"8px 10px",borderRadius:8,background:C.wn+"14",border:"1px solid "+C.wn+"55"}}>
         <span id="pf-precio-salir" style={{flex:1,minWidth:180,fontSize:12,fontWeight:600,color:C.wnTx}}>¿Salir sin guardar? Se pierde lo que escribiste.</span>
         <button ref={seguirRef} onClick={()=>setPreguntaSalir(false)} style={{...bs(C.ac),padding:"6px 12px"}}>Seguir editando</button>
@@ -7487,7 +7631,7 @@ function PrecioDeProductoModal({producto, clientes, onGuardado, onClose}) {
       </div>}
       <div style={{display:"flex",gap:8,marginTop:16}}>
         <button onClick={onClose} disabled={busy} style={{...bt(C.sf,C.t2),flex:1,justifyContent:"center",border:"0.5px solid "+C.bd}}>Cancelar</button>
-        <button onClick={guardar} disabled={busy||!!errPrecio} style={{...bt(C.okInk),flex:1,justifyContent:"center",opacity:busy||errPrecio?.5:1,cursor:busy?"wait":errPrecio?"not-allowed":"pointer"}}><FloppyDiskIcon size={14} weight="bold" aria-hidden="true"/>{busy?"Guardando…":"Guardar"}</button>
+        <button onClick={guardar} disabled={!puedeGuardar} style={{...bt(C.okInk),flex:1,justifyContent:"center",opacity:puedeGuardar?1:.5,cursor:busy?"wait":puedeGuardar?"pointer":"not-allowed"}}><FloppyDiskIcon size={14} weight="bold" aria-hidden="true"/>{busy?"Guardando…":"Guardar"}</button>
       </div>
     </div>
   </div>;
@@ -7548,7 +7692,7 @@ function AdjustStockModal({product, userLogin, onSave, onClose}) {
 // v10.84.167 — CADA PRODUCTO CON SU PRECIO (antes Karla capturaba UN total y la base lo repartía por piezas; ver porUnidadDeVenta). El precio de lista
 //   viene del catálogo y se puede cambiar; el total se calcula (subtotal + IVA renglón por renglón, como el CFDI) y ya no se teclea. Esc, el clic afuera o
 //   la × con algo en el carrito preguntan antes de tirarlo (antes se perdía todo lo capturado). Un diálogo con su nombre y el Tab adentro.
-function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
+function BulkSellModal({products, userLogin, onSuccess, onClose, showToast, onProductoGuardado, onRecargarProductos}) {
   const busyRef = useRef(false);
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState([]);
@@ -7591,6 +7735,9 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
   //   se vuelve a leer: la que frenó sale arriba para ligarla o decir «No es de esta venta»
   const [freno, setFreno] = useState(null);
   const [anuncio, setAnuncio] = useState("");                // la región viva
+  // v10.84.222 — la ventana de los datos del SAT de un renglón («Ponerle sus datos»): qué producto, si ya se volvió a leer, y los botones y renglones (el foco)
+  const [satDe, setSatDe] = useState(null), [satReleido, setSatReleido] = useState(false);
+  const refsSat = useRef({}), refsRenglon = useRef({});
   const focoA = useRef(null);                                // a dónde va el foco después de un cambio de camino: "deshacer" | "liga" | "zona"
   const refLiga = useRef(null), refDeshacer = useRef(null), refZonaAd = useRef(null), refRechazo = useRef(null), refFreno = useRef(null), ofrecidaAntes = useRef(null);
   // sync ref con state para que ESC handler lea el valor actual sin re-binding
@@ -7818,9 +7965,17 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
     : adelantadas===null && !revisoSinLeer ? {mal:true, texto:"No se pudo revisar si "+nombreCliente+" tiene facturas hechas por adelantado: «Reintentar» o «Ya revisé en CobranzaFlow», arriba."}
     : pagosAlLigar && !pagosVistos ? {mal:false, texto:"Marca arriba qué haces con "+(paymentRefs.length===1?"el pago capturado":"los pagos capturados")+"."}
     : null) : null;
+  // v10.84.222 — LOS DATOS DEL SAT DE CADA PRODUCTO (el camino del carrito, parte 3; Marcelo, 18-dic: el producto sin clave NO se vende como factura y se
+  //   ofrece «Ponerle sus datos» ahí mismo; la F-437 del Flexrider salió con la genérica y para corregirla Karla volvió a vender). Sólo cuando la venta
+  //   acuña una factura nueva: la remisión no lleva CFDI y la que se liga ya existe. Con el producto VIVO del catálogo (lo que se guarda en la ventana entra
+  //   ahí) y la regla de la siembra de CobranzaFlow (datosSatDe): «bien», «sin» datos o datos que no sirven («mala»)
+  const vivoDe = id => products.find(p=>p.id===id) || null;
+  const pideSat = invoiceType==="factura" && !ligarA;
+  const estadoSat = c => { const sp = vivoDe(c.client_product_id)?.specs; return datosSatDe(sp) ? "bien" : revisarCamposSat(camposSatDe(sp)).vacio ? "sin" : "mala"; };
+  const sinSat = pideSat ? cart.filter(c => estadoSat(c) !== "bien") : [];
   const canSubmit = !busy && validCart && (!!ligarA || folioOK) && validDest && totalOK && agentOK
     && !mixedPools && !mixedClientsNoPool && !mixedPooledAndNonPooled && (!!ligarA || validPayments)
-    && revisadoAd && (!pagosAlLigar || pagosVistos) && !rechazo;
+    && revisadoAd && (!pagosAlLigar || pagosVistos) && !rechazo && sinSat.length===0;
   const sigueSinLigar = !!rechazo && paraLigar.some(f=>f.doc_number===rechazo.folio);
   // v10.84.170 — después del freno, ¿la relectura ya trae lo que frenó? (sin folios en el detalle, basta con que haya una del mismo importe)
   const frenoSeVe = !!freno && (freno.folios.length ? freno.folios.every(x=>paraLigar.some(f=>f.doc_number===x)) : paraLigar.length>0);
@@ -7828,6 +7983,9 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
   // v10.84.169 — el foco no cae al <body> cuando el botón apretado desaparece: va a lo nuevo (DESIGN.md, v10.84.70)
   useEffect(()=>{
     const a = focoA.current; if (!a) return;
+    // v10.84.222 — guardados los datos del SAT de un renglón, su botón ya no está: al del siguiente que le falten, o a su renglón
+    if (a.startsWith("sat:")) { const id = a.slice(4), sig = sinSat.find(c=>c.client_product_id!==id), el = sig ? refsSat.current[sig.client_product_id] : refsRenglon.current[id];
+      if (el) { focoA.current = null; el.focus({preventScroll:true}); el.scrollIntoView?.({block:"nearest", behavior:"instant"}); } return; }
     const el = a==="deshacer" ? refDeshacer.current : a==="liga" ? refLiga.current : a==="zona" ? refZonaAd.current : null;
     if (el) { focoA.current = null; el.focus({preventScroll:true}); el.scrollIntoView?.({block:"nearest", behavior:"instant"}); }
   });
@@ -7921,7 +8079,10 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
   const filtered = products.filter(p=>p.stock_actual>0 && (!search || (p.name||"").toLowerCase().includes(search.toLowerCase()) || (p.sku||"").toLowerCase().includes(search.toLowerCase())));
 
   // v10.84.169 — anclada arriba (DESIGN.md, v10.84.72): con lo que aparece al elegir el cliente la ventana cambia de alto, y centrada se movía bajo el cursor
-  return <div onClick={cerrarConX} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:1000,padding:"3vh 20px"}}>
+  // v10.84.222 — la ventana de los datos del SAT va JUNTO al carrito, no adentro: sus clics y sus teclas no pasan por los del carrito (el clic afuera de ella
+  //   no pregunta si salir del carrito). Al guardar, lo guardado entra al catálogo y el foco va al siguiente renglón que le falten
+  return <>
+  <div onClick={cerrarConX} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:1000,padding:"3vh 20px"}}>
     <div role="dialog" aria-modal="true" aria-busy={busy} aria-labelledby="pf-venta-titulo" onKeyDown={atraparTab} onClick={e=>e.stopPropagation()} style={{background:C.bg,borderRadius:20,padding:0,maxWidth:980,width:"100%",maxHeight:"94vh",display:"flex",flexDirection:"column"}}>
       <div style={{padding:"16px 20px",borderBottom:"0.5px solid "+C.bd,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div>
@@ -7988,7 +8149,8 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
                 const precioOk = precioValido(c.precio)!=null;
                 const importe = centavosDe(c);
                 const etq = {color:C.t2,fontSize:10,textTransform:"uppercase",fontWeight:600,marginBottom:2};
-                return <div key={c.client_product_id} style={{padding:10,borderRadius:8,background:C.bg,border:"1px solid "+(qtyOk&&precioOk?C.bd:C.amb),marginBottom:8}}>
+                const sat = pideSat ? estadoSat(c) : "bien";   // v10.84.222
+                return <div key={c.client_product_id} ref={el=>{refsRenglon.current[c.client_product_id]=el}} tabIndex={-1} data-renglon={c.client_product_id} style={{padding:10,borderRadius:8,background:C.bg,border:"1px solid "+(qtyOk&&precioOk&&sat==="bien"?C.bd:C.amb),marginBottom:8}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,gap:6}}>
                     <div style={{fontSize:12,fontWeight:700,color:C.tx,flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={c.name}>{c.name}</div>
                     <button onClick={()=>removeFromCart(c.client_product_id)} disabled={busy} aria-label={"Quitar "+c.name+" del carrito"} style={{...bt(C.sf,C.dnInk),padding:"2px 8px",fontSize:11,border:"0.5px solid "+C.dn+"40"}}><XIcon size={12} weight="bold"/></button>
@@ -8015,6 +8177,11 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
                       : <>de <b>{c.stock_actual.toLocaleString("es-MX")}</b> disponibles</>}
                     {!precioOk && <span style={{color:C.wnInk,fontWeight:600}}> · {String(c.precio).trim()===""?"Sin precio":"Escribe el precio con números (hasta 4 decimales)"}</span>}
                   </div>
+                  {/* v10.84.222 — como factura nueva, sin sus datos del SAT (o con unos que no sirven) no se vende: se dice aquí, con su salida */}
+                  {sat!=="bien" && <div data-sin-sat style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginTop:8,padding:"6px 8px",borderRadius:6,background:C.wn+"12",border:"1px solid "+C.wn+"40"}}>
+                    <span style={{flex:"1 1 220px",display:"flex",gap:5,alignItems:"flex-start",fontSize:11.5,color:C.wnTx,fontWeight:600,lineHeight:1.4}}><WarningIcon size={12} weight="fill" style={{flexShrink:0,marginTop:2}} aria-hidden="true"/><span>{sat==="mala"?"Sus datos del SAT no sirven":"Sin datos del SAT"}: como factura saldría con la clave genérica ({CLAVE_GENERICA}).</span></span>
+                    <button ref={el=>{refsSat.current[c.client_product_id]=el}} type="button" onClick={()=>{escudoDeClics(400);setSatReleido(false);setSatDe(c.client_product_id)}} disabled={busy} aria-label={(sat==="mala"?"Corregir":"Ponerle")+" sus datos del SAT a "+c.name} style={{...bt(C.bg,C.tx),border:"0.5px solid "+C.bdSt,fontSize:11.5,padding:"6px 12px"}}>{sat==="mala"?"Corregir sus datos":"Ponerle sus datos"}</button>
+                  </div>}
                 </div>;
               })}
             </>}
@@ -8186,13 +8353,23 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast}) {
             {hasPooled && !destClientId && cart.length>0 && <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,marginTop:6}}><WarningIcon size={11} weight="fill"/>Selecciona el cliente destino del pool</div>}
             {!agentOK && cart.length>0 && <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,marginTop:6}}><WarningIcon size={11} weight="fill"/>Selecciona el vendedor — sin él la venta no genera comisión</div>}
             {totalOK && !ligarA && !validPayments && <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,marginTop:6}}><WarningIcon size={11} weight="fill"/>Revisa el estado de pago y los montos</div>}
+            {/* v10.84.222 — sin sus datos del SAT, cuáles y dónde se ponen */}
+            {sinSat.length>0 && (()=>{ const malas = sinSat.filter(c=>estadoSat(c)==="mala").length, sinNada = sinSat.length - malas;
+              const donde = sinNada && malas ? "«Ponerle sus datos» o «Corregir sus datos»" : malas ? "«Corregir sus datos»" : "«Ponerle sus datos»";
+              return <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,fontWeight:600,marginTop:6,textAlign:"center",overflowWrap:"anywhere"}}><WarningIcon size={11} weight="fill" style={{flexShrink:0}}/>{sinSat.map(c=>c.name).join(", ")}: como factura no se vende sin sus datos del SAT. {donde}, en su renglón.</div>; })()}
             </div>{/* fin de pf-venta-falta */}
           </div>{/* fin del pie fijo */}
           </div>
         </div>
       </div>
     </div>
-  </div>;
+  </div>
+  {satDe && (()=>{ const pv = vivoDe(satDe); if (!pv) return null;
+    return <PrecioDeProductoModal key={pv.id+"@"+(pv.updated_at||"")} soloSat producto={pv} catalogo={products} releido={satReleido}
+      onVolverALeer={async()=>{ const ps = await onRecargarProductos?.(); setSatReleido(true); return (ps||[]).find(x=>x.id===pv.id)||null; }}
+      onGuardado={fila=>{ onProductoGuardado?.(fila); setSatDe(null); setSatReleido(false); focoA.current="sat:"+pv.id; setAnuncio("Se guardaron los datos del SAT de "+pv.name+"."); }}
+      onClose={()=>{ setSatDe(null); setSatReleido(false); }}/>; })()}
+  </>;
 }
 
 function SellFromStockModal({product, userLogin, onSell, onClose}) {

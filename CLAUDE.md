@@ -26,7 +26,9 @@ a las dos apps**: `grep` en los dos repos antes de tocar una RPC compartida.
 - **Frontend:** React 18 + Vite, **un solo archivo** `src/App.jsx` (~20,000 líneas). Estilos inline con
   el objeto `C`; sin CSS externo ni Tailwind. Módulos aparte sólo cuando hay que probarlos con Node
   (`src/lib/cuadrarPartes.js`; desde v10.84.189 `src/lib/fechaEstandar.js`, la fecha de entrega estándar; desde v10.84.91 `src/lib/categorias.js`: la lista de categorías y sus reglas, una sola vez para la
-  forma y para la base, que las recibe por `scripts/categorias-sql.mjs`). 🔑 **Una pantalla grande que sólo usan uno o dos roles va en su
+  forma y para la base, que las recibe por `scripts/categorias-sql.mjs`; 🔑 desde v10.84.222 `src/lib/datosSat.js`: los datos del SAT de un producto del catálogo
+  (`client_products.specs.cfdi`, la forma que fijó CobranzaFlow), con la MISMA regla que la siembra de CobranzaFlow, `datosCfdiDelProducto`: la tanda `datos-sat-regla` las
+  compara, y si un día cambia la de allá, frena; el carrito no vende como factura un producto sin ellos). 🔑 **Una pantalla grande que sólo usan uno o dos roles va en su
   módulo DIFERIDO** (desde v10.84.119, `src/plano/`: «Planta», `React.lazy` con su guarda de carga `CargaDelPlano` en App; su geometría en
   `src/lib/plano.js`; `hooks.mjs` y `probar-alcance.sh` también revisan `src/plano/`). Lo fijo de la planta (`src/plano/plantaBaja.js`) lo
   generan `scripts/plano/*.py` desde el PDF del levantamiento: no se edita a mano.

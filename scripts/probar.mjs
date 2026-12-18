@@ -185,6 +185,11 @@ const TANDAS = [
   // v10.84.167 — la venta desde inventario con el precio de cada producto (Marcelo, 22-oct: «PrintFlow infla el precio por dividirlos… podemos asustar
   //   al cliente»): el carrito pedía UN total y la base lo repartía por piezas; el precio de lista y el nombre en la factura de cada producto del catálogo
   { nombre: "venta-inventario", gen: "tests/banco/gen-venta-inventario.mjs", romper: "tests/romper/venta-inventario.mjs", puerto: 5492 },
+  // v10.84.222 — los datos del SAT de cada producto (el camino del carrito, parte 3): el carrito no vende como factura un producto sin ellos, «Ponerle sus
+  //   datos» ahí mismo, «Precio y nombre» y el alta con «Copiar de otro producto». El banco es el de la venta de inventario (sat=… quita o daña los datos)
+  { nombre: "datos-sat", gen: "tests/banco/gen-venta-inventario.mjs", romper: "tests/romper/datos-sat.mjs", puerto: 5495 },
+  // sin banco ni navegador (v10.84.222): la regla de los datos del SAT (src/lib/datosSat.js), comparada con la de la siembra de CobranzaFlow
+  { nombre: "datos-sat-regla", romper: "tests/romper/datos-sat-regla.mjs" },
   // v10.84.175 — «Tiempo por etapa» (Marcelo, 4-nov: «no sé quién tardó, Gerardo o Noemí» y «diseño o CTP aparece varias veces»), con las bitácoras de producción y el reloj fijo
   { nombre: "tiempos", gen: "tests/banco/gen-tiempos.mjs", romper: "tests/romper/tiempos.mjs", puerto: 5493 },
   // v10.84.184 — «Tiempos» de Analytics (Marcelo, 5-nov: la tabla por responsable y etapa): la misma cuenta del panel, por periodo; el banco es el de Analytics, con la bitácora que pone cada caso
@@ -198,7 +203,7 @@ const TANDAS = [
 // las demás (cortas), completas.
 // 🔑 27-nov (Marcelo: «sí, da una segunda oportunidad»; la misma en las cuatro apps) — salvo el caso que ni empezó: el `caso` de las de dinero
 // con navegador prende `page.empezo` justo antes de sus pruebas, y lo que se cayó antes lleva NO_EMPEZO y se repite una vez (tanda no-empezo).
-const TANDAS_DE_DINERO = ["folio", "oc", "plan", "partes", "cancelar", "orden", "orden-2", "corregir", "cancelaciones", "venta-inventario"];   // cancelar mueve facturas y saldos; orden, el precio de una facturada; corregir, el de una por facturar: sin segunda oportunidad
+const TANDAS_DE_DINERO = ["folio", "oc", "plan", "partes", "cancelar", "orden", "orden-2", "corregir", "cancelaciones", "venta-inventario", "datos-sat"];   // cancelar mueve facturas y saldos; orden, el precio de una facturada; corregir, el de una por facturar: sin segunda oportunidad
 const sinSegundaDe = tanda => hacerSinSegunda({ tandasDeDinero: TANDAS_DE_DINERO, tanda });
 const TOPE_MS = 12 * 60 * 1000;   // una tanda colgada no puede detener el candado para siempre
 

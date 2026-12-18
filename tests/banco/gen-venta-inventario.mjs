@@ -21,6 +21,13 @@
 // de leer: al vender aparece F-234 y la base frena; la relectura ya la trae) · falla=frena-y-lectura (igual, y la relectura falla) · falla=frena-otra
 // (con «No es de esta venta» llega F-241, que no se vio: la base frena por ella) · falla=frena-sin-leer (la primera lectura falla, «Ya revisé», y al
 // vender la base frena por F-234; la relectura ya la trae)
+// v10.84.222 (el camino del carrito, parte 3: los datos del SAT de cada producto): los productos traen specs.cfdi como en producción el 18-dic (la lectura de
+// las 13:23 con el ENTRA de Central). sat=… (separadas por coma): flexrider (agrega «ETIQUETA COLGANTE FLEXRIDER AZUL» como nació el 23-nov, sin datos
+// del SAT) · sin-<id> (ese producto sin datos: sin-pe, sin-pb…) · mala-<id> (con datos que no sirven: la clave de 7 números) · ninguno (nadie tiene) ·
+// kgm100 (China blanco en KGM con 100 piezas por unidad, y el carrito lo vende a 80 por kilo). falla=cambiado-una (la primera vez que se guarda el
+// producto, otra persona ya le había puesto los datos de «Etiqueta colgante»: la base dice que cambió; volver a leer los trae y lo demás se guarda) ·
+// falla=cambiado-y-lectura (igual, y la primera relectura del catálogo falla) · falla=cambiado-sin-cambio (la base no lo guarda y nadie lo cambió: lo que haría
+// un permiso que falta). Guardar el producto devuelve el renglón como lo deja la base.
 import fs from "node:fs";
 import path from "node:path";
 import { LIGA_FUENTES, copiarFuentes } from "./fuentes.mjs";
@@ -51,17 +58,20 @@ const T = s => new Date(s).toISOString();
 const POOL = "pool-cuadra";
 // Como en producción (22-oct-2026): el apartado de Cuadra con sus tres razones sociales, el papel de china sin impresión por kilo (80 hojas/kg), el
 // impreso, la etiqueta y el soporte con su precio de lista, y el cordón todavía sin precio.
+// v10.84.222 — cada uno con sus datos del SAT de producción (specs.cfdi, 18-dic)
+const SAT_PIEZA = clave => ({ unidad: "PIEZA", clave_unidad: "H87", clave_prod_serv: clave, piezas_por_unidad: 1 });
 let PRODUCTOS = [
   { id: "pb", name: "China blanco (relleno)", sku: "CHIN-BLA", stock_pool_id: POOL, client_id: null, unit_price: 40, stock_actual: 400000, active: true,
-    specs: { sell_unit: "kg", units_per_kg: 80, nombre_factura: "PAPEL KRAFT PARA RELLENAR 25", nombre_factura_cliente: { "c-fac": "PAPEL KRAFT BLANCO PARA RELLENO" } }, updated_at: T("2026-10-20T10:00:00-06:00") },
+    specs: { sell_unit: "kg", units_per_kg: 80, nombre_factura: "PAPEL KRAFT PARA RELLENAR 25", nombre_factura_cliente: { "c-fac": "PAPEL KRAFT BLANCO PARA RELLENO" },
+      cfdi: { unidad: "KILOGRAMOS", clave_unidad: "KGM", clave_prod_serv: "60121117", piezas_por_unidad: 80 } }, updated_at: T("2026-10-20T10:00:00-06:00") },
   { id: "pi", name: "China impreso", sku: "CHIN-IMP", stock_pool_id: POOL, client_id: null, unit_price: 0.62, stock_actual: 20000, active: true,
-    specs: { nombre_factura: "PAPEL ESTAMPADO CUADRA CHINA" }, updated_at: T("2026-10-20T10:00:00-06:00") },
+    specs: { nombre_factura: "PAPEL ESTAMPADO CUADRA CHINA", cfdi: { unidad: "MILLAR", clave_unidad: "T3", clave_prod_serv: "60121117", piezas_por_unidad: 1000 } }, updated_at: T("2026-10-20T10:00:00-06:00") },
   { id: "pe", name: "Etiqueta colgante", sku: "ETIQ-COLG", stock_pool_id: POOL, client_id: null, unit_price: 2.1, stock_actual: 50000, active: true,
-    specs: { nombre_factura: "ETIQUETA CUADRA COLGANTE 25 CR" }, updated_at: T("2026-10-20T10:00:00-06:00") },
+    specs: { nombre_factura: "ETIQUETA CUADRA COLGANTE 25 CR", cfdi: SAT_PIEZA("55121600") }, updated_at: T("2026-10-20T10:00:00-06:00") },
   { id: "ps", name: "Soporte 3-25 (grande)", sku: "SOP-3-25", stock_pool_id: POOL, client_id: null, unit_price: 3.41, stock_actual: 20000, active: true,
-    specs: {}, updated_at: T("2026-10-20T10:00:00-06:00") },
+    specs: { cfdi: SAT_PIEZA("24141508") }, updated_at: T("2026-10-20T10:00:00-06:00") },
   { id: "pc", name: "Cordón para Etiqueta", sku: "CORD-ETIQ", stock_pool_id: POOL, client_id: null, unit_price: null, stock_actual: 4000, active: true,
-    specs: {}, updated_at: null },
+    specs: { cfdi: SAT_PIEZA("55121505") }, updated_at: null },
 ];
 if (RAROS) PRODUCTOS.push(
   { id: "pl", name: "Etiqueta colgante «Edición Navidad» — Niño & Señora 🎄 con cordón dorado extra largo para botas de piel", sku: "ETIQ-NAV-2026-ÑÑ", stock_pool_id: POOL, client_id: null, unit_price: 2.75, stock_actual: 3000, active: true,
@@ -73,6 +83,19 @@ if (RAROS) PRODUCTOS.push(
     specs: { nombre_factura: "ملصق عربي" }, updated_at: T("2026-10-20T10:00:00-06:00") });
 for (let i = 1; i <= MUCHOS; i++) PRODUCTOS.push({ id: "m" + i, name: "Producto " + String(i).padStart(4, "0"), sku: "M-" + i, stock_pool_id: POOL, client_id: null,
   unit_price: Math.round(i * 37) / 100, stock_actual: 100 + i, active: true, specs: {}, updated_at: T("2026-10-20T10:00:00-06:00") });
+// v10.84.222 — los raros y los mil también con sus datos del SAT (como todo el catálogo de producción): las pruebas de antes venden igual
+for (const prod of PRODUCTOS) if (!prod.specs.cfdi) prod.specs.cfdi = SAT_PIEZA("55121600");
+const SAT = (Q.get("sat") || "").split(",").map(s => s.trim()).filter(Boolean);
+if (SAT.includes("flexrider")) PRODUCTOS.push({ id: "pf", name: "ETIQUETA COLGANTE FLEXRIDER AZUL", sku: "ETIQ- FLEX", stock_pool_id: POOL, client_id: null, unit_price: 7.51,
+  stock_actual: 3000, active: true, specs: { nombre_factura: "ETIQUETA COLGANTE FLEXRIDER AZUL" }, updated_at: T("2026-11-23T10:24:22-06:00") });
+for (const s of SAT) {
+  const m = /^(sin|mala)-(.+)$/.exec(s); if (!m) continue;
+  const prod = PRODUCTOS.find(x => x.id === m[2]); if (!prod) continue;
+  if (m[1] === "sin") delete prod.specs.cfdi; else prod.specs.cfdi = { ...SAT_PIEZA("5512160") };
+}
+if (SAT.includes("ninguno")) for (const prod of PRODUCTOS) delete prod.specs.cfdi;
+if (SAT.includes("kgm100")) PRODUCTOS[0].specs.cfdi.piezas_por_unidad = 100;
+let lecturasCatalogo = 0, yaCambiado = false;   // falla=cambiado-una / cambiado-y-lectura
 const CLIENTES = [
   { id: "c-man", name: "MANUFACTURERA DE BOTAS CUADRA", stock_pool_id: POOL, pool_name: "Cuadra" },
   { id: "c-tie", name: "TIENDAS CUADRA", stock_pool_id: POOL, pool_name: "Cuadra" },
@@ -107,7 +130,12 @@ const freno = (lista, args) => Object.assign(new Error((CLIENTES.find(c => c.id 
   + ", el importe de esta venta: véndela ligándola («Vender y ligar») o, si de verdad es otra venta, elige «No es de esta venta» (si no lo ves,"
   + " actualiza la página). Si no, se le cobraría dos veces."), { code: "PFADL", details: lista.map(f => f.doc_number).join(",") });
 const db = {
-  loadClientProducts: async () => { await espera(40); anota("db loadClientProducts"); return PRODUCTOS.map(x => ({ ...x, specs: x.specs ? JSON.parse(JSON.stringify(x.specs)) : x.specs })); },
+  loadClientProducts: async () => {
+    await espera(40); anota("db loadClientProducts"); lecturasCatalogo++;
+    // falla=cambiado-y-lectura: la primera relectura después de que la base dijo «cambió» falla (la de al abrir, no)
+    if (FALLA === "cambiado-y-lectura" && yaCambiado && lecturasCatalogo === 2) throw new Error("loadClientProducts: Failed to fetch");
+    return PRODUCTOS.map(x => ({ ...x, specs: x.specs ? JSON.parse(JSON.stringify(x.specs)) : x.specs }));
+  },
   loadStockMovements: async () => { await espera(40); return []; },
   loadSalidasDelApartado: async () => { await espera(40); return []; },
   loadCuadraOrdersHistory: async () => { await espera(40); return []; },
@@ -166,9 +194,22 @@ const db = {
     await espera(LENTO ? 1500 : 80);
     anota("db guardarPrecioDeProducto " + producto.id + " " + JSON.stringify(cambios));
     if (FALLA === "precio") throw new Error("la base no contestó");
-    // lo que dice db.guardarPrecioDeProducto cuando el updated_at ya no es el que se leyó
-    if (FALLA === "cambiado") throw new Error("Alguien más cambió este producto mientras lo editabas: ciérralo y vuelve a abrirlo");
-    PRODUCTOS = PRODUCTOS.map(p => p.id === producto.id ? { ...p, unit_price: cambios.unit_price, specs: cambios.specs, updated_at: new Date().toISOString() } : p);
+    // lo que dice db.guardarPrecioDeProducto cuando el updated_at ya no es el que se leyó (v10.84.222: con su código, para ofrecer «Volver a leer»)
+    const cambio = () => Object.assign(new Error("Alguien más cambió este producto mientras lo editabas"), { code: "PF_CAMBIADO" });
+    if (FALLA === "cambiado") throw cambio();
+    // falla=cambiado-sin-cambio: la base no devuelve el renglón y nadie lo cambió (lo que haría un permiso que falta): volver a leer trae la misma hora
+    if (FALLA === "cambiado-sin-cambio") throw cambio();
+    // falla=cambiado-una / cambiado-y-lectura: otra persona ya le había puesto los datos de «Etiqueta colgante» (y otra hora): la primera vez dice «cambió»
+    const actual = PRODUCTOS.find(p => p.id === producto.id);
+    if ((FALLA === "cambiado-una" || FALLA === "cambiado-y-lectura") && !yaCambiado) {
+      yaCambiado = true;
+      PRODUCTOS = PRODUCTOS.map(p => p.id === producto.id ? { ...p, specs: { ...p.specs, cfdi: SAT_PIEZA("55121600") }, updated_at: T("2026-12-18T13:40:00-06:00") } : p);
+      throw cambio();
+    }
+    if (actual && actual.updated_at !== producto.updated_at) throw cambio();   // como la base: sólo si nadie lo cambió desde que se leyó
+    const nuevo = { unit_price: cambios.unit_price, specs: cambios.specs, updated_at: new Date(Date.now() + 1000 * (lecturasCatalogo + 1)).toISOString() };
+    PRODUCTOS = PRODUCTOS.map(p => p.id === producto.id ? { ...p, ...nuevo } : p);
+    return { id: producto.id, ...JSON.parse(JSON.stringify(nuevo)) };   // el renglón como lo deja la base (id, unit_price, specs, updated_at)
   },
 };
 const supabase = { rpc: async (fn, a) => {

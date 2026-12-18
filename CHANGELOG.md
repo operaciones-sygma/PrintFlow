@@ -12,6 +12,63 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.222 — Los datos del SAT de cada producto: el carrito no vende como factura un producto sin ellos — 18-dic-2026
+
+Marcelo, 18-dic (en la conversación de PrintFlow): «sí, pásale la parte 1 a CobranzaFlow y empieza con la 3». Es la parte 3 del camino del carrito
+(la memoria `camino-del-carrito-propuesta-18dic`): con el producto sin clave, que el carrito **no lo venda como factura** y ofrezca «Ponerle sus datos»
+ahí mismo. La parte 1 («Corregir esta factura» para la factura de una OC) la lleva CobranzaFlow; la 2 (el carrito que pregunta antes de repetir una
+venta) sigue aquí.
+
+**Qué pasaba.**
+- El Flexrider («ETIQUETA COLGANTE FLEXRIDER AZUL») se dio de alta el 23-nov **sin sus datos del SAT**: el alta no los pedía y «Precio y nombre» no los
+  tenía; sólo se ponían por SQL.
+- La siembra de CobranzaFlow (v3.7.1035) le puso la clave genérica 82121500. La F-437 salió así y, para corregirla, Karla volvió a vender
+  (OC-1314 → OC-1353): el ingreso dos veces.
+- El carrito lo vendía como factura sin revisarlo. Hoy los 10 productos del catálogo tienen sus datos (medido a las 13:23 con el ENTRA de Central);
+  el hueco era el producto nuevo.
+
+**Qué cambió.**
+- 🔑 **Una sola regla, la de CobranzaFlow** (`src/lib/datosSat.js`, `datosSatDe`): «tiene sus datos» es lo mismo que la siembra usa
+  (`datosCfdiDelProducto`): la clave del producto, 8 números; la de unidad, de 1 a 3 letras o números; las piezas por unidad, un número mayor que 0
+  (vacío es 1). La tanda `datos-sat-regla` lo compara con el archivo de CobranzaFlow (59 specs raros y los 10 de producción, y 2,880 combinaciones de
+  lo que se puede escribir, guardadas y releídas). Si un día cambia la regla de allá, esa tanda frena.
+- **El carrito** (`BulkSellModal`): cuando la venta acuña una factura nueva (no la remisión ni la que se liga a una hecha por adelantado), un producto
+  sin datos, o con datos que no sirven, no se vende. Su renglón dice «Sin datos del SAT: como factura saldría con la clave genérica (82121500)» con
+  «Ponerle sus datos» (o «Corregir sus datos»), y el porqué va junto al botón (`aria-describedby`). La ventana se abre **encima** del carrito, con
+  «Copiar de otro producto», y sólo con los datos del SAT (el precio del renglón ya está en el carrito). Al guardar, lo que devolvió la base entra al
+  catálogo, el carrito deja vender y el foco va al siguiente renglón que le falten (o al suyo). «No es de esta venta» los vuelve a pedir.
+- **«Precio y nombre»**: los datos del SAT debajo del nombre, con «Copiar de otro producto». Lo guardado que no sirve se dice y, si no se toca, se queda
+  como estaba: cambiar el precio no obliga a corregirlo. Quitar los cuatro campos los borra.
+- **El alta del producto**: los datos del SAT, opcionales y con «Copiar de otro producto»; a medias no se guarda. Ahora es un diálogo con su nombre (el
+  foco entra, el Tab no se sale) y Esc con algo escrito pregunta (antes cerraba y se perdía lo capturado).
+- **La tarjeta del catálogo** dice sus datos («Para el SAT: 55121600 · H87 (PIEZA)») o que no tiene; a Dirección y a Karla, dónde se ponen.
+- **KGM** con otras piezas por unidad que las hojas por kilo con las que el carrito vende el producto avisa, sin frenar: la factura diría otros kilos.
+- **«Alguien más cambió este producto»** ya tiene salida: «Volver a leer» trae lo de ahora (antes decía «ciérralo y vuelve a abrirlo», y al volver a
+  abrirlo traía lo mismo: no se podía guardar hasta cerrar el inventario). `db.guardarPrecioDeProducto` devuelve el renglón como lo dejó la base y
+  marca ese caso con `PF_CAMBIADO`; si la relectura regresa con la misma hora, nadie lo había cambiado y se dice que la base no lo dejó (un permiso).
+
+**Lo que no se tocó:** la base (ni funciones, ni permisos, ni datos), CobranzaFlow y el resto de la app. Los datos viven donde ya vivían
+(`client_products.specs.cfdi`, la forma que fijó CobranzaFlow) y el guardado es el de siempre, con la misma guarda de `updated_at`.
+
+**Cómo se probó.**
+- **Vuelta 1** (`tests/romper/datos-sat.mjs`, 33 casos, escritos antes del cambio y corridos contra el App.jsx de la 221): fallaban 30. Las 3 que
+  pasaban cuidan que el freno no estorbe donde no toca: la remisión, el ligado a una factura hecha por adelantado y el alta sin datos.
+- **Vuelta 2** (17 casos, por donde no se diseñó): espacios, minúsculas, emoji y árabe; el clic afuera (pregunta la ventana, no el carrito); el Tab;
+  Esc mientras guarda; todo con el teclado; una sin datos y una que no sirve; lo guardado desde el carrito se ve en el catálogo; la base que no guarda
+  sin que nadie lo cambiara; un nombre sin espacios; mil productos para copiar; KGM en la ventana del carrito; doble clic en «Ponerle sus datos»; el
+  alta mal escrita y con nombre; sin cambios cierra; borrar y Esc; remisión → factura → remisión.
+- **Sabotajes:** los 17 de la pantalla (una copia de App.jsx sin un pedazo del arreglo cada uno) y los 8 de la regla caen; el control, en verde. Dos
+  destaparon supuestos de las pruebas, corregidos y dichos en la tanda: sat-33 hacía el clic afuera dentro del escudo de 400 ms contra el doble clic,
+  y sat-09 leía el texto de toda la página cuando el foco se perdía.
+- Con el código nuevo, `datos-sat` 50 de 50, `datos-sat-regla` 21 de 21, `venta-inventario` 135 de 135, `inventario` 24 de 24 y `hooks`. vin-79 cayó
+  una vez por `ERR_NO_BUFFER_SPACE` (la red de Windows) y sola pasó 3 de 3. `vite build` y `probar-alcance`, bien.
+- La tanda `datos-sat` usa el banco de la venta de inventario (puerto 5495) con sus productos y los datos del SAT de producción; `sat=…` quita o daña
+  los de un producto y `falla=cambiado-una|cambiado-y-lectura|cambiado-sin-cambio` simula a otra persona o un permiso. Es de dinero (vende): sin
+  segunda oportunidad.
+
+**Vuelta atrás:** promover en Vercel el despliegue de la 221, o `git revert` del commit de la pantalla y subir. La base no cambió, así que no hay nada
+que regresar allá; lo que alguien haya guardado con la ventana nueva se queda en `specs.cfdi`, que es donde la siembra ya lo lee.
+
 ## v10.84.221c (datos) — Las ventas repetidas de Cuadra de octubre y noviembre, deshechas (OC-1029 y OC-1174) — 18-dic-2026
 
 Marcelo, 18-dic (10:24, en la conversación de PrintFlow): «Sí: cancela las órdenes repetidas de la OC-1029 y la OC-1174 hoy, y las de la OC-1314 cuando la F-437 quede cancelada ante el SAT (Central te avisa).» No cambia el código ni la base: son datos.
