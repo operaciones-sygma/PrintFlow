@@ -33,11 +33,13 @@ venta) sigue aquí.
   (vacío es 1). La tanda `datos-sat-regla` lo compara con el archivo de CobranzaFlow (59 specs raros y los 10 de producción, y 2,880 combinaciones de
   lo que se puede escribir, guardadas y releídas). Si un día cambia la regla de allá, esa tanda frena.
 - **El carrito** (`BulkSellModal`): cuando la venta acuña una factura nueva (no la remisión ni la que se liga a una hecha por adelantado), un producto
-  sin datos, o con datos que no sirven, no se vende. Su renglón dice «Sin datos del SAT: como factura saldría con la clave genérica (82121500)» con
-  «Ponerle sus datos» (o «Corregir sus datos»), y el porqué va junto al botón (`aria-describedby`). La ventana se abre **encima** del carrito, con
+  sin datos, o con datos que no sirven, no se vende. Su renglón dice «Sin datos del SAT: como factura saldría con la clave genérica (82121500)», y
+  en el **pie fijo**, junto al botón de vender, va un renglón por producto con «Ponerle sus datos» (o «Corregir sus datos»), que el botón nombra
+  (`aria-describedby`): a 1366 la lista del carrito mide ~130 px y en el renglón el botón quedaba cortado (lo vieron las capturas de la tanda,
+  no la prueba). La ventana se abre **encima** del carrito, con
   «Copiar de otro producto», y sólo con los datos del SAT (el precio del renglón ya está en el carrito). Al guardar, lo que devolvió la base entra al
   catálogo, el carrito deja vender y el foco va al siguiente renglón que le falten (o al suyo). «No es de esta venta» los vuelve a pedir.
-- **«Precio y nombre»**: los datos del SAT debajo del nombre, con «Copiar de otro producto». Lo guardado que no sirve se dice y, si no se toca, se queda
+- **«Precio y nombre»**: los datos del SAT debajo del nombre (antes que los nombres por cliente, que casi no se usan), con «Copiar de otro producto». Lo guardado que no sirve se dice y, si no se toca, se queda
   como estaba: cambiar el precio no obliga a corregirlo. Quitar los cuatro campos los borra.
 - **El alta del producto**: los datos del SAT, opcionales y con «Copiar de otro producto»; a medias no se guarda. Ahora es un diálogo con su nombre (el
   foco entra, el Tab no se sale) y Esc con algo escrito pregunta (antes cerraba y se perdía lo capturado).
@@ -57,10 +59,13 @@ venta) sigue aquí.
   Esc mientras guarda; todo con el teclado; una sin datos y una que no sirve; lo guardado desde el carrito se ve en el catálogo; la base que no guarda
   sin que nadie lo cambiara; un nombre sin espacios; mil productos para copiar; KGM en la ventana del carrito; doble clic en «Ponerle sus datos»; el
   alta mal escrita y con nombre; sin cambios cierra; borrar y Esc; remisión → factura → remisión.
+- **Vuelta 3** (lo que destaparon las capturas): a 1366 «Ponerle sus datos» quedaba cortado dentro de la lista del carrito y sat-30 pasaba, porque
+  sólo medía que el botón estuviera en la pantalla. sat-30 y la nueva sat-49 (dos productos sin datos: los dos botones y «Vender» se ven sin bajar)
+  miden con `elementFromPoint`, y contra la primera versión caían.
 - **Sabotajes:** los 17 de la pantalla (una copia de App.jsx sin un pedazo del arreglo cada uno) y los 8 de la regla caen; el control, en verde. Dos
   destaparon supuestos de las pruebas, corregidos y dichos en la tanda: sat-33 hacía el clic afuera dentro del escudo de 400 ms contra el doble clic,
   y sat-09 leía el texto de toda la página cuando el foco se perdía.
-- Con el código nuevo, `datos-sat` 50 de 50, `datos-sat-regla` 21 de 21, `venta-inventario` 135 de 135, `inventario` 24 de 24 y `hooks`. vin-79 cayó
+- Con el código nuevo, `datos-sat` 51 de 51, `datos-sat-regla` 21 de 21, `venta-inventario` 135 de 135, `inventario` 24 de 24 y `hooks`. vin-79 cayó
   una vez por `ERR_NO_BUFFER_SPACE` (la red de Windows) y sola pasó 3 de 3. `vite build` y `probar-alcance`, bien.
 - La tanda `datos-sat` usa el banco de la venta de inventario (puerto 5495) con sus productos y los datos del SAT de producción; `sat=…` quita o daña
   los de un producto y `falla=cambiado-una|cambiado-y-lectura|cambiado-sin-cambio` simula a otra persona o un permiso. Es de dinero (vende): sin

@@ -7599,14 +7599,6 @@ function PrecioDeProductoModal({producto, clientes=[], catalogo=[], soloSat=fals
       <label style={{...lbl,marginTop:10}} htmlFor="pf-nombre-factura">Nombre en la factura</label>
       <input id="pf-nombre-factura" style={inp} value={nombre} onChange={e=>setNombre(e.target.value)} placeholder={producto.name} maxLength={1000} aria-describedby="pf-nombre-factura-nota" disabled={busy||conflicto}/>
       <div id="pf-nombre-factura-nota" style={{fontSize:11,color:C.t2,marginTop:4,overflowWrap:"anywhere"}}>Como lo pide el cliente. Vacío: sale «{producto.name}».</div>
-      {clientes.length>1&&<fieldset style={{border:"none",padding:0,margin:"14px 0 0",minWidth:0}}>
-        <legend style={{...lbl,marginBottom:4,padding:0}}>Otro nombre para un cliente (opcional)</legend>
-        <div style={{fontSize:11,color:C.t2,marginBottom:8}}>Si un cliente lo pide con su propio nombre. Vacío: el de arriba.</div>
-        {clientes.map(c=><div key={c.id} style={{marginBottom:8}}>
-          <label htmlFor={"pf-nf-"+c.id} style={{display:"block",fontSize:11,fontWeight:600,color:C.tx,marginBottom:3,overflowWrap:"anywhere"}}>{c.name}</label>
-          <input id={"pf-nf-"+c.id} style={{...inp,fontSize:12,padding:"8px 12px"}} value={porCliente[c.id]||""} onChange={e=>{const v=e.target.value;setPorCliente(x=>({...x,[c.id]:v}))}} placeholder={nombre.trim()||producto.name} maxLength={1000} disabled={busy||conflicto}/>
-        </div>)}
-      </fieldset>}
       </>}
       {/* v10.84.222 — los datos del SAT: en «Precio y nombre», debajo del nombre; en la ventana del carrito, solos */}
       <fieldset data-sat-seccion style={{border:"none",padding:0,margin:soloSat?0:"16px 0 0",minWidth:0}}>
@@ -7616,6 +7608,15 @@ function PrecioDeProductoModal({producto, clientes=[], catalogo=[], soloSat=fals
         {camposSat}
         {satVacioSolo&&<div style={{fontSize:11.5,color:C.t2,marginTop:8}}>Escribe sus datos o cópialos de otro producto.</div>}
       </fieldset>
+      {/* v10.84.222 — los nombres por cliente (opcionales, casi no se usan) después de los datos del SAT */}
+      {!soloSat&&clientes.length>1&&<fieldset style={{border:"none",padding:0,margin:"14px 0 0",minWidth:0}}>
+        <legend style={{...lbl,marginBottom:4,padding:0}}>Otro nombre para un cliente (opcional)</legend>
+        <div style={{fontSize:11,color:C.t2,marginBottom:8}}>Si un cliente lo pide con su propio nombre. Vacío: el de arriba.</div>
+        {clientes.map(c=><div key={c.id} style={{marginBottom:8}}>
+          <label htmlFor={"pf-nf-"+c.id} style={{display:"block",fontSize:11,fontWeight:600,color:C.tx,marginBottom:3,overflowWrap:"anywhere"}}>{c.name}</label>
+          <input id={"pf-nf-"+c.id} style={{...inp,fontSize:12,padding:"8px 12px"}} value={porCliente[c.id]||""} onChange={e=>{const v=e.target.value;setPorCliente(x=>({...x,[c.id]:v}))}} placeholder={nombre.trim()||producto.name} maxLength={1000} disabled={busy||conflicto}/>
+        </div>)}
+      </fieldset>}
       {error&&<div role="alert" style={{display:"flex",gap:6,alignItems:"flex-start",marginTop:12,padding:"8px 10px",borderRadius:8,background:C.dn+"12",border:"1px solid "+C.dn+"40",fontSize:12,fontWeight:600,color:C.dnInk}}><WarningIcon size={13} weight="fill" style={{flexShrink:0,marginTop:1}}/>{error}</div>}
       {/* v10.84.222 — alguien más lo cambió: «Volver a leer» trae lo de ahora (y si la relectura falla, lo dice y se puede repetir) */}
       {conflicto&&<div role="alert" style={{marginTop:12,padding:"8px 10px",borderRadius:8,background:C.wn+"12",border:"1px solid "+C.wn+"55",fontSize:12,color:C.tx,lineHeight:1.45}}>
@@ -8177,10 +8178,10 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast, onPr
                       : <>de <b>{c.stock_actual.toLocaleString("es-MX")}</b> disponibles</>}
                     {!precioOk && <span style={{color:C.wnInk,fontWeight:600}}> · {String(c.precio).trim()===""?"Sin precio":"Escribe el precio con números (hasta 4 decimales)"}</span>}
                   </div>
-                  {/* v10.84.222 — como factura nueva, sin sus datos del SAT (o con unos que no sirven) no se vende: se dice aquí, con su salida */}
-                  {sat!=="bien" && <div data-sin-sat style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginTop:8,padding:"6px 8px",borderRadius:6,background:C.wn+"12",border:"1px solid "+C.wn+"40"}}>
-                    <span style={{flex:"1 1 220px",display:"flex",gap:5,alignItems:"flex-start",fontSize:11.5,color:C.wnTx,fontWeight:600,lineHeight:1.4}}><WarningIcon size={12} weight="fill" style={{flexShrink:0,marginTop:2}} aria-hidden="true"/><span>{sat==="mala"?"Sus datos del SAT no sirven":"Sin datos del SAT"}: como factura saldría con la clave genérica ({CLAVE_GENERICA}).</span></span>
-                    <button ref={el=>{refsSat.current[c.client_product_id]=el}} type="button" onClick={()=>{escudoDeClics(400);setSatReleido(false);setSatDe(c.client_product_id)}} disabled={busy} aria-label={(sat==="mala"?"Corregir":"Ponerle")+" sus datos del SAT a "+c.name} style={{...bt(C.bg,C.tx),border:"0.5px solid "+C.bdSt,fontSize:11.5,padding:"6px 12px"}}>{sat==="mala"?"Corregir sus datos":"Ponerle sus datos"}</button>
+                  {/* v10.84.222 — como factura nueva, sin sus datos del SAT (o con unos que no sirven) no se vende: se dice aquí; el botón para ponerlos va en
+                      el pie fijo, junto al de vender (a 1366 la lista del carrito mide ~130 px y aquí el botón quedaba cortado: había que bajar dentro de ella) */}
+                  {sat!=="bien" && <div data-sin-sat style={{display:"flex",gap:5,alignItems:"flex-start",marginTop:8,padding:"6px 8px",borderRadius:6,background:C.wn+"12",border:"1px solid "+C.wn+"40",fontSize:11.5,color:C.wnTx,fontWeight:600,lineHeight:1.4}}>
+                    <WarningIcon size={12} weight="fill" style={{flexShrink:0,marginTop:2}} aria-hidden="true"/><span>{sat==="mala"?"Sus datos del SAT no sirven":"Sin datos del SAT"}: como factura saldría con la clave genérica ({CLAVE_GENERICA}).</span>
                   </div>}
                 </div>;
               })}
@@ -8353,10 +8354,18 @@ function BulkSellModal({products, userLogin, onSuccess, onClose, showToast, onPr
             {hasPooled && !destClientId && cart.length>0 && <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,marginTop:6}}><WarningIcon size={11} weight="fill"/>Selecciona el cliente destino del pool</div>}
             {!agentOK && cart.length>0 && <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,marginTop:6}}><WarningIcon size={11} weight="fill"/>Selecciona el vendedor — sin él la venta no genera comisión</div>}
             {totalOK && !ligarA && !validPayments && <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,marginTop:6}}><WarningIcon size={11} weight="fill"/>Revisa el estado de pago y los montos</div>}
-            {/* v10.84.222 — sin sus datos del SAT, cuáles y dónde se ponen */}
-            {sinSat.length>0 && (()=>{ const malas = sinSat.filter(c=>estadoSat(c)==="mala").length, sinNada = sinSat.length - malas;
-              const donde = sinNada && malas ? "«Ponerle sus datos» o «Corregir sus datos»" : malas ? "«Corregir sus datos»" : "«Ponerle sus datos»";
-              return <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,fontWeight:600,marginTop:6,textAlign:"center",overflowWrap:"anywhere"}}><WarningIcon size={11} weight="fill" style={{flexShrink:0}}/>{sinSat.map(c=>c.name).join(", ")}: como factura no se vende sin sus datos del SAT. {donde}, en su renglón.</div>; })()}
+            {/* v10.84.222 — sin sus datos del SAT no se vende como factura: cuáles, y el botón para ponerlos aquí mismo, en el pie que siempre se ve (uno por
+                producto, hasta 3; los demás aparecen al ir poniéndolos) */}
+            {sinSat.length>0 && <div data-falta-sat style={{marginTop:6}}>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:4,fontSize:11,color:C.wnInk,fontWeight:600,textAlign:"center",overflowWrap:"anywhere"}}><WarningIcon size={11} weight="fill" style={{flexShrink:0}}/>Como factura no se vende sin los datos del SAT de cada producto:</div>
+              {sinSat.slice(0,3).map(c=>{ const mala = estadoSat(c)==="mala";
+                return <div key={c.client_product_id} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,flexWrap:"wrap",marginTop:5}}>
+                  <span style={{fontSize:11.5,color:C.tx,fontWeight:600,minWidth:0,maxWidth:"60%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={c.name}>{c.name}</span>
+                  <span style={{fontSize:11,color:C.wnTx}}>{mala?"no sirven":"no tiene"}</span>
+                  <button ref={el=>{refsSat.current[c.client_product_id]=el}} type="button" onClick={()=>{escudoDeClics(400);setSatReleido(false);setSatDe(c.client_product_id)}} disabled={busy} aria-label={(mala?"Corregir":"Ponerle")+" sus datos del SAT a "+c.name} style={{...bt(C.bg,C.tx),border:"0.5px solid "+C.bdSt,fontSize:11.5,padding:"5px 12px"}}>{mala?"Corregir sus datos":"Ponerle sus datos"}</button>
+                </div>; })}
+              {sinSat.length>3 && <div style={{fontSize:11,color:C.t2,marginTop:4,textAlign:"center"}}>y {sinSat.length-3} más: salen aquí al ir poniéndolos.</div>}
+            </div>}
             </div>{/* fin de pf-venta-falta */}
           </div>{/* fin del pie fijo */}
           </div>

@@ -98,6 +98,9 @@ const seVe = async loc => {
   const v = loc.first().page().viewportSize();
   return r.y >= 0 && r.y + r.height <= v.height && r.x >= 0 && r.x + r.width <= v.width;
 };
+// 🔑 lo que de verdad se ve: el elemento que está en el centro del botón ES el botón (una caja con su propio desplazamiento lo puede tapar aunque quede
+//   dentro de la pantalla: así quedó cortado «Ponerle sus datos» en la lista del carrito a 1366, y `seVe` decía que sí)
+const seVeDeVerdad = async loc => (await seVe(loc)) && await loc.first().evaluate(el => { const r = el.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === el || el.contains(e)); });
 const sinAA = (p, sel = null) => p.evaluate(sel => {
   const nums = c => (c.match(/[\d.]+/g) || []).map(Number);
   const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -406,7 +409,7 @@ await caso("sat-29-alta-esc-con-algo-escrito-pregunta", "", async p => {
 for (const [nombre, ancho, alto] of [["1366", 1366, 768], ["1920", 1920, 1080]]) {
   await caso(`sat-30-el-renglon-se-ve-y-se-lee-${nombre}`, "sat=flexrider", async p => {
     await ventaFlex(p);
-    const b = ponerDatos(p, FLEX), visible = await seVe(b), malos = await b.count() ? await sinAA(p, '[role="dialog"][aria-labelledby="pf-venta-titulo"]') : ["no hay renglón que medir"];
+    const b = ponerDatos(p, FLEX), visible = await seVeDeVerdad(b), malos = await b.count() ? await sinAA(p, '[role="dialog"][aria-labelledby="pf-venta-titulo"]') : ["no hay renglón que medir"];
     ok(`sat-30-el-renglon-se-ve-y-se-lee-${nombre}`, visible && malos.length === 0, `«Ponerle sus datos» ${visible ? "a la vista" : "NO se ve"}; ${malos.length ? "sin AA: " + malos.slice(0, 6).join(" | ") : "se lee"}`);
   }, { viewport: { width: ancho, height: alto } });
   await caso(`sat-31-la-ventana-cabe-y-se-lee-${nombre}`, "sat=flexrider", async p => {
@@ -487,8 +490,11 @@ await caso("sat-37-una-sin-datos-y-una-que-no-sirven", "sat=flexrider,mala-pe", 
   const t = await textoDe(pie(p)), corr = await carrito(p).getByRole("button", { name: /^Corregir sus datos del SAT a Etiqueta colgante/ }).count();
   let vals = [], err = "";
   if (corr) { await carrito(p).getByRole("button", { name: /^Corregir sus datos del SAT a Etiqueta colgante/ }).click(); await espera(p, 400); vals = await valores(satDialogo(p)); err = await textoDe(satDialogo(p)); }
-  ok("sat-37-una-sin-datos-y-una-que-no-sirven", /«Ponerle sus datos» o «Corregir sus datos»/.test(t) && corr === 1 && vals[0] === "5512160" && /son 8 números/.test(err),
-    `junto al botón: «${t.slice(0, 140)}»; la etiqueta ${corr ? "ofrece «Corregir sus datos»" : "NO ofrece corregirlos"} y su ventana trae ${JSON.stringify(vals)} ${/8 números/.test(err) ? "con el porqué" : "sin decir qué está mal"}`);
+  // 🔧 Ajustada al cambio del pie (los botones bajaron al pie fijo, uno por producto, porque en el renglón quedaban cortados a 1366): antes buscaba la frase
+  //   «"«Ponerle sus datos» o «Corregir sus datos»"» junto al botón
+  const pon = await pie(p).getByRole("button", { name: new RegExp("^Ponerle sus datos del SAT a " + FLEX) }).count();
+  ok("sat-37-una-sin-datos-y-una-que-no-sirven", pon === 1 && /no sirven/.test(t) && /no tiene/.test(t) && corr === 1 && vals[0] === "5512160" && /son 8 números/.test(err),
+    `junto al botón: «${t.slice(0, 160)}»; el Flexrider ${pon ? "con «Ponerle sus datos»" : "SIN botón"}; la etiqueta ${corr ? "ofrece «Corregir sus datos»" : "NO ofrece corregirlos"} y su ventana trae ${JSON.stringify(vals)} ${/son 8 números/.test(err) ? "con el porqué" : "sin decir qué está mal"}`);
 });
 await caso("sat-38-lo-guardado-desde-el-carrito-se-ve-en-el-catalogo", "sat=flexrider", async p => {
   await ventaFlex(p);
@@ -587,6 +593,14 @@ await caso("sat-48-remision-factura-y-de-regreso", "sat=flexrider", async p => {
   const v = (await ventas(p))[0];
   ok("sat-48-remision-factura-y-de-regreso", r1 && !f && pd === 1 && r2 && v?.invoice_type === "remision",
     `remisión ${r1 ? "deja" : "NO deja"}; a factura ${f ? "DEJA vender sin datos" : "frena"} ${pd ? "con" : "sin"} «Ponerle sus datos»; de regreso a remisión ${r2 ? "deja" : "NO deja"}; ${v ? "vendió " + v.invoice_type : "no vendió"}`);
+});
+
+// ── vuelta 3: lo que destaparon las capturas ─────────────────────────────────────────────────────────────────────────────────────────
+await caso("sat-49-los-botones-se-ven-sin-bajar-1366", "sat=flexrider,sin-pe", async p => {
+  await abrirCarrito(p); await agregar(p, FLEX); await agregar(p, "Etiqueta colgante");
+  await piezas(p, FLEX, 100); await piezas(p, "Etiqueta colgante", 200); await elegirCliente(p); await espera(p, 300);
+  const f = await seVeDeVerdad(ponerDatos(p, FLEX)), e = await seVeDeVerdad(ponerDatos(p, "Etiqueta colgante")), v = await seVeDeVerdad(botonVender(p));
+  ok("sat-49-los-botones-se-ven-sin-bajar-1366", f && e && v, `a 1366, sin bajar: «Ponerle sus datos» del Flexrider ${f ? "se ve" : "NO se ve"}, el de la etiqueta ${e ? "se ve" : "NO se ve"}, y «Vender» ${v ? "se ve" : "NO se ve"}`);
 });
 
 await browser.close();
