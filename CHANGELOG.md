@@ -12,6 +12,32 @@ Registro cronológico de cambios. Los 3 archivos base (Contexto, Roadmap, Docume
 
 ---
 
+## v10.84.221b (datos) — El Flexrider con los datos del SAT de «Etiqueta colgante» — 18-dic-2026
+
+Marcelo, 18-dic (10:02, en el texto que armó Central): «Sí, ponle al producto ETIQUETA COLGANTE FLEXRIDER AZUL los datos del SAT de «Etiqueta colgante»: 55121600 · H87 · PIEZA, 1 pieza por unidad.» No cambia el código ni la base: es un dato.
+
+**Qué pasaba.** Cuadra pidió cancelar la F-437 (OC-1314, 14-dic) porque la etiqueta Flexrider salió con 82121500, la clave genérica del SAT. El producto del catálogo (`client_products` 9758799a…, dado de alta el 23-nov) no tenía `specs.cfdi`, y la siembra de CobranzaFlow (v3.7.1035) sólo pone la clave del producto cuando el producto la trae; si no, pone la genérica. En la F-322 (23-nov) Karla la corrigió a mano; en la F-437, no. PrintFlow no tiene pantalla para esos datos: «Precio y nombre» sólo cambia el precio y el nombre en la factura.
+
+**Qué se hizo** (10:18:22, por la API, como Marcelo —la cuenta de Dirección, por la tabla y con sus permisos—, con el ENTRA de Central). `specs.cfdi` quedó con el mismo objeto que «Etiqueta colgante» (ceeab980…). Sólo se escribe si el producto sigue sin datos del SAT y con su nombre. Lo demás de `specs` (`nombre_factura`), el precio ($7.51) y el inventario (44,000) no cambian.
+
+```sql
+update public.client_products
+   set specs = specs || jsonb_build_object('cfdi', '{"unidad":"PIEZA","clave_unidad":"H87","clave_prod_serv":"55121600","piezas_por_unidad":1}'::jsonb)
+ where id = '9758799a-c2d6-4211-bfb3-d8e8eda0ee9a' and specs -> 'cfdi' is null;
+```
+
+**Cómo se probó.**
+- **El ensayo** (10:17:48): la misma escritura como Marcelo, en una transacción que terminó en RAISE. Cambió una fila, su `specs.cfdi` quedó igual al de «Etiqueta colgante» y el precio, el inventario y el nombre no cambiaron. Afuera, el producto seguía como estaba.
+- **Al aplicar**, el mismo bloque revisa todo eso y, si algo no cuadra, no escribe nada.
+- **Después, sólo leyendo:** los datos son iguales a los de «Etiqueta colgante», y desde las 10:18 no cambió ningún otro producto.
+- La siembra de CobranzaFlow los acepta: `datosCfdiDelProducto` pide una clave de 8 dígitos, la clave de unidad y piezas por unidad positivas.
+
+**Lo que hay que saber.**
+- Desde la siguiente venta del carrito, el renglón del Flexrider nace con 55121600 · H87 · PIEZA. Ninguna factura ya hecha cambia; la F-451 ya traía esa clave porque Karla la corrigió a mano.
+- La F-437 se cancela ante el SAT desde CobranzaFlow: Karla la pide hoy, con motivo 02. Deshacer la OC-1314 es otra cosa y espera el OK de Marcelo.
+
+**Vuelta atrás**, con su OK: `update public.client_products set specs = specs - 'cfdi' where id = '9758799a-c2d6-4211-bfb3-d8e8eda0ee9a';`. La siembra vuelve a poner la clave genérica.
+
 ## v10.84.221 — PrintFlow entra a Supabase con la llave nueva (publishable) — 17-dic-2026
 
 Central, 17-dic, para la meta del 31-dic: las llaves viejas de Supabase («anon» y «service_role») sirven hasta fin de 2026, sin día exacto, y PrintFlow era la única app que todavía entraba con la vieja (75,614 llamadas en 24 h el 16-dic). El día que la apaguen, nadie entraba. OK de Marcelo: «sí, súbelo» (17-dic, 14:41).
