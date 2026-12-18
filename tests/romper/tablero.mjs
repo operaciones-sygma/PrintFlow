@@ -709,9 +709,21 @@ const alaFranja = async (p, pn, destino) => {
   const src = ficha(p, pn); await src.scrollIntoViewIfNeeded(); const b = await src.boundingBox();
   await p.mouse.move(b.x + 20, b.y + 12); await p.mouse.down();
   await p.mouse.move(b.x + 40, b.y + 30, { steps: 4 }); await p.mouse.move(b.x + 40, 40, { steps: 12 }); await quieto(b.x + 40, 40, 30);
-  const d = await destino.boundingBox();
+  // 🔧 18-dic (tab-85 salió INESTABLE en el candado de la v10.84.222, de a 4: «no llegó»; sola, 5 de 5): con esperas fijas, bajo la carga del candado la
+  //   franja podía seguir moviéndose cuando se medía el destino, o el banco anotar el drop después de los 500 ms. Ahora se mide hasta que su caja se queda
+  //   quieta (hasta 2 s, sin soltar la orden) y, después de soltar, se espera a que el banco anote algo (hasta 2.5 s). tab-89, que pide que NO se mueva,
+  //   espera lo mismo: así también ve un drop que llega tarde.
+  let d = await destino.boundingBox();
+  for (let i = 0; i < 20; i++) {
+    await p.mouse.move(b.x + 40 + (i % 2), 40); await espera(p, 100);
+    const d2 = await destino.boundingBox();
+    if (d && d2 && Math.abs(d2.x - d.x) < 1 && Math.abs(d2.y - d.y) < 1) break;
+    d = d2;
+  }
   if (d) { await p.mouse.move(d.x + d.width / 2, d.y + d.height / 2, { steps: 8 }); await quieto(d.x + d.width / 2, d.y + d.height / 2, 4); }
-  await p.mouse.up(); await espera(p, 500); return !!d;
+  await p.mouse.up();
+  for (let i = 0; i < 25 && !/drop:/.test(await log(p)); i++) await espera(p, 100);
+  await espera(p, 200); return !!d;
 };
 await caso("tab-85-de-una-maquina-a-la-franja-arrastrando", "vista=produccion", async p => {
   // como lo haría Gerardo: la orden que corre en la PM52 (abajo de la pantalla) a una libre de la franja
